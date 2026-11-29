@@ -705,12 +705,12 @@ def test_evidence_citing_a_result_by_either_name_gets_that_results_status(pair: 
 FROM_COMMIT = """\
 spec_version: "0.1.0"
 analyses:
-  lib: {path: lib, commit: "%s"}
+  lib: %s
 outputs:
   result:
     type: table
     format: csv
-    inputs: [lib.out#v1]
+    inputs: [%s]
     recipe:
       command: python make.py {inputs} '{output}'
 findings:
@@ -719,8 +719,8 @@ findings:
     evidence:
       - artifact: lib.once
 """
-"""A root that reads `lib`'s `out` in `lib`'s own `v1`, and cites `lib`'s `once`, `lib` read at
-a commit that holds its records."""
+"""A root that reads something of `lib`, and cites `lib`'s `once`: given `lib`'s declaration
+(a flow map), at a commit that holds its records, and what `result` reads of it."""
 
 
 def test_results_of_an_analysis_from_a_commit_are_read_through_their_records(
@@ -734,8 +734,8 @@ def test_results_of_an_analysis_from_a_commit_are_read_through_their_records(
     build(remote)
     holding = git(repository(remote, {}), "rev-parse", "HEAD").strip()
     url = remote.as_uri()
-    text = FROM_COMMIT.replace('{path: lib, commit: "%s"}', f"{{url: '{url}', commit: '%s'}}")
-    top = repository(tmp_path / "top", {"astra.yaml": text % holding})
+    text = FROM_COMMIT % (f"{{url: '{url}', commit: '{holding}'}}", "lib.out#v1")
+    top = repository(tmp_path / "top", {"astra.yaml": text})
     report = api.status(top)
     assert statuses(report) == {
         "lib:out#v1": ("unchanged", "present"),
@@ -777,8 +777,8 @@ def test_a_result_of_an_analysis_from_a_commit_that_a_planned_result_reads_has_i
     build(top, top / "lib")
     (top / "lib" / "results" / "once.json").unlink()
     holding = git(repository(top, {}), "rev-parse", "HEAD").strip()
-    root = FROM_COMMIT.split("findings:")[0].replace("lib.out#v1", "lib.twice")
-    report = api.status(repository(top, {"astra.yaml": root % holding}))
+    root = FROM_COMMIT.split("findings:")[0] % (f"{{path: lib, commit: '{holding}'}}", "lib.twice")
+    report = api.status(repository(top, {"astra.yaml": root}))
     assert statuses(report) == {
         "lib:twice": ("unchanged", "present"),
         "lib:once": ("unchanged", "absent"),
@@ -802,7 +802,8 @@ def test_a_result_of_an_analysis_from_a_commit_is_stale_where_its_commit_changed
     build(top, top / "lib")
     edited = CHAINED.replace("python make.py {inputs}", "python3 make.py {inputs}")
     holding = git(repository(top, {"lib/astra.yaml": edited}), "rev-parse", "HEAD").strip()
-    repository(top, {"astra.yaml": FROM_COMMIT.replace("lib.out#v1", "lib.twice") % holding})
+    root = FROM_COMMIT % (f"{{path: lib, commit: '{holding}'}}", "lib.twice")
+    repository(top, {"astra.yaml": root})
     build(top)
     report = api.status(top)
     assert statuses(report)["lib:twice"] == ("stale", "present")

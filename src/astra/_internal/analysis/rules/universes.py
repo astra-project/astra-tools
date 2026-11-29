@@ -33,7 +33,6 @@ the selection.
 
 from __future__ import annotations
 
-import posixpath
 from collections.abc import Iterator, Mapping
 
 from astra._internal.analysis.rules.context import Context
@@ -45,6 +44,7 @@ from astra._internal.analysis.universes import (
     own_universes,
 )
 from astra._internal.documents import document
+from astra._internal.sources import paths
 from astra.model.diagnostic import Diagnostic, Location
 
 CODES = frozenset(
@@ -91,7 +91,7 @@ def _in_sub_analysis(context: Context) -> Iterator[Diagnostic]:
         identity = member.identity
         if not identity.folder:
             continue
-        top = posixpath.relpath(".", identity.folder)
+        top = paths.to_top(identity.folder)
         for id_ in analysis.universes:
             message = (
                 f"`{id_}` is in the `universes` of a sub-analysis, which has none: the analysis at "

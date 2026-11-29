@@ -20,7 +20,8 @@ from astra._internal.analysis.rules.context import Context
 from astra._internal.analysis.stack import bind
 from astra._internal.documents import contract, load
 from astra._internal.documents.catalogue import Catalogue
-from astra._internal.sources.reader import CommitReader, Reader
+from astra._internal.sources import paths
+from astra._internal.sources.reader import Reader, read_at
 from astra._internal.sources.remote import Remotes
 from astra.model.diagnostic import Diagnostic, Location
 from astra.model.validation_report import ValidationReport
@@ -43,8 +44,8 @@ def _top(reader: Reader, root: str, catalogue: Catalogue) -> list[Diagnostic]:
     entry = reader.stat("astra.yaml")
     if entry is not None and entry.kind == "file":
         return []
-    top = posixpath.relpath(".", root or ".")
-    commit, url = (reader.commit, reader.url) if isinstance(reader, CommitReader) else (None, None)
+    top = paths.to_top(root)
+    commit, url = read_at(reader)
     if commit is None:
         message = (
             f"the top of this analysis's repository, `{top}` from its folder, holds no astra.yaml "

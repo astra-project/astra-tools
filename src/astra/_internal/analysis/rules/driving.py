@@ -35,7 +35,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 
 from astra._internal.analysis.rules.context import Context
-from astra._internal.analysis.stack import Declaration, Element, Identity, Resolution
+from astra._internal.analysis.stack import Element, Identity, Resolution
 from astra._internal.analysis.universes import Chain, Selection, built, looping, unlooped
 from astra._internal.documents import document
 from astra.model.diagnostic import Diagnostic
@@ -98,10 +98,9 @@ def _through_commit(context: Context, own: tuple[Resolution, ...]) -> Iterator[D
         through = _from_commit(key.chain)
         if through is None:
             continue
-        spelled = ".".join(declaration.id for declaration in through)
         message = (
-            f"`{key.key}` goes through `{spelled}`, {_read_only(through[-1])}: remove the key, "
-            "and read that analysis's results pinned to one of its own universes"
+            f"`{key.key}` goes through {_read_only(through)}: remove the key, and read that "
+            "analysis's results pinned to one of its own universes"
         )
         location = context.at(key.file, key.pointer, key.key)
         yield context.diagnostic("KEY_THROUGH_COMMIT", message, location)
@@ -113,11 +112,12 @@ def _from_commit(chain: Chain) -> Chain | None:
     return None if end is None else chain[:end]
 
 
-def _read_only(declaration: Declaration) -> str:
-    """That `declaration`, which has a `commit`, leads to an analysis only read, as a message
-    says it."""
-    how = "by `url` and `commit`" if declaration.declared.url is not None else "with a `commit`"
-    return f"declared {how}, whose analysis is only read, never driven"
+def _read_only(through: Chain) -> str:
+    """`through`, whose last declaration has a `commit`, and that it leads to an analysis only
+    read, as a message says it."""
+    spelled = ".".join(declaration.id for declaration in through)
+    how = "by `url` and `commit`" if through[-1].declared.url is not None else "with a `commit`"
+    return f"`{spelled}`, declared {how}, whose analysis is only read, never driven"
 
 
 def _duplicates(
@@ -278,9 +278,7 @@ def _not_built(context: Context, uses: Uses) -> Iterator[Diagnostic]:
         )
         through = _from_commit(entry.chain)
         if through is not None:  # an analysis from a commit, which no universe here drives
-            spelled = ".".join(declaration.id for declaration in through)
-            message += f"it is read through `{spelled}`, {_read_only(through[-1])}. "
-            message += _instead(element)
+            message += f"it is read through {_read_only(through)}. " + _instead(element)
         else:
             message += "no declaration those universes drive reaches it. Drive one from them"
             if element.kind != "decision":
@@ -304,18 +302,19 @@ def _undriven(context: Context, uses: Uses) -> Iterator[Diagnostic]:
         if entry.chain in driven:
             continue
         end = next(end for end in range(1, len(entry.chain) + 1) if entry.chain[:end] not in driven)
-        first = ".".join(declaration.id for declaration in entry.chain[:end])
+        first = entry.chain[:end]
         where = "to" if entry.pin is not None else "in"
         message = (
             f"`{entry.written}` {_used(entry)} {_kind(element)} {where} "
-            f"{context.named(theirs, entry.file)} through `{first}`, "
+            f"{context.named(theirs, entry.file)} through "
         )
-        if entry.chain[end - 1].declared.commit is not None:  # only read: no universe drives it
-            message += f"{_read_only(entry.chain[end - 1])}: " + _instead(element).lower()
+        if first[-1].declared.commit is not None:  # only read: no universe drives it
+            message += f"{_read_only(first)}: " + _instead(element).lower()
         else:
+            spelled = ".".join(declaration.id for declaration in first)
             message += (
-                "which this file's universes don't drive: set a decision through it in their "
-                "`decisions`, or reach it through a declaration they drive"
+                f"`{spelled}`, which this file's universes don't drive: set a decision through "
+                "it in their `decisions`, or reach it through a declaration they drive"
             )
         location = context.at(entry.file, entry.pointer)
         yield context.diagnostic("UNDRIVEN_DECLARATION", message, location)

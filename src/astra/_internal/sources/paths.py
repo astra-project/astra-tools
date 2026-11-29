@@ -27,3 +27,9 @@ def lies_inside(path: str, folder: str) -> bool:
     the path's, and the path has more. `results/u1/output1.csv` lies inside `results`, and
     `results2/x.csv` doesn't."""
     return path.startswith(folder + "/") if folder else path != ""
+
+
+def to_top(folder: str) -> str:
+    """The top, as a path from the tidied `folder`: a `..` for each of its segments, and `.` from
+    the top itself."""
+    return "/".join(".." for _ in folder.split("/")) if folder else "."

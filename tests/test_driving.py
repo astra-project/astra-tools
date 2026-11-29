@@ -25,8 +25,9 @@ from astra._internal.analysis.universes import Chain, built, imports, pins
 from astra._internal.documents.catalogue import Catalogue
 from astra._internal.sources.git import Repository
 from astra._internal.sources.reader import WorktreeReader
-from tests.conftest import by_url, git, repository
+from tests.conftest import by_url, head, repository
 from tests.spec import SPEC
+from tests.test_commits import NOWHERE, ZERO
 
 OUTPUT = """\
 outputs:
@@ -202,7 +203,7 @@ def test_driving_extends_through_no_declaration_with_a_commit(tmp_path: Path) ->
     it nor what it declares is driven or built in the root's universes."""
     files = {"astra.yaml": 'spec_version: "0.1.0"\n', "lib/astra.yaml": LIB}
     top = repository(tmp_path, {**files, "lib/deep/astra.yaml": INNER})
-    first = git(top, "rev-parse", "HEAD").strip()
+    first = head(top)
     root = (
         'spec_version: "0.1.0"\n'
         "analyses:\n"
@@ -338,9 +339,6 @@ decisions:
 """ + (OUTPUT % "out").replace("    recipe:", "    decisions: [d]\n    recipe:")
 """An analysis with a decision `d`, which its `out`, built per universe, uses."""
 
-NOWHERE = "file:///nowhere/at/all.git"
-"""A remote no commit can be got from."""
-
 
 def declaring(analyses: str, text: str = DECIDED) -> str:
     """`text`, which declares `analyses` (a flow map)."""
@@ -372,10 +370,6 @@ def keyed(report: api.ValidationReport) -> list[tuple[str, str, str | None, str 
         for d in report.diagnostics
         if d.code == "KEY_THROUGH_COMMIT"
     ]
-
-
-def head(top: Path) -> str:
-    return git(top, "rev-parse", "HEAD").strip()
 
 
 @pytest.fixture
@@ -418,7 +412,7 @@ def library(tmp_path: Path) -> Path:
             "declared with a `commit`",
         ),
         (  # an unreachable remote: the key still goes through it
-            f"{{remote: {{url: '{NOWHERE}', commit: '{'0' * 40}'}}}}",
+            f"{{remote: {{url: '{NOWHERE}', commit: '{ZERO}'}}}}",
             "remote.d",
             "remote",
             "declared by `url` and `commit`",
@@ -565,10 +559,8 @@ def test_a_switch_over_a_remotes_pinned_results_keeps_key_through_commit(
     """Case 139: a switch's cases read a remote's output pinned to two of its own universes, so
     each universe of the root reads one of them, and none drives the remote."""
     universes = "universes:\n  va: {decisions: {d: a}}\n  vb: {decisions: {d: b}}\n"
-    repository(library, {"astra.yaml": DECIDED + universes})
-    root = keying(
-        f"{{remote: {{url: '{library.as_uri()}', commit: '{head(library)}'}}}}", "", SWITCHING
-    )
+    remote = by_url(library, {"astra.yaml": DECIDED + universes})
+    root = keying(f"{{remote: {remote}}}", "", SWITCHING)
     root += "  u2:\n    decisions: {decision1: b}\n"
     report = api.validate(repository(tmp_path / "root", {"astra.yaml": root}))
     assert (report.diagnostics, report.valid) == ((), True)

@@ -39,7 +39,7 @@ from astra._internal.documents.grammar import (
 )
 from astra._internal.documents.load import Document, ParseError, load_yaml
 from astra._internal.sources import paths
-from astra._internal.sources.reader import CommitReader, Reader, UnreachableError
+from astra._internal.sources.reader import CommitReader, Reader, UnreachableError, read_at
 from astra._internal.sources.remote import Remotes
 from astra.model.diagnostic import Diagnostic, Location
 
@@ -258,8 +258,8 @@ def bind(
         )
         return analysis
 
-    at = (reader.commit, reader.url) if isinstance(reader, CommitReader) else (None, None)
-    top = _Place(Identity(root, at[0]), reader, at[1])
+    commit, url = read_at(reader)
+    top = _Place(Identity(root, commit), reader, url)
     if read(top) is None or reader.repo is None:
         return None, tuple(diagnostics)
     todo = [top]

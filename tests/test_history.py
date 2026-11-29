@@ -23,7 +23,7 @@ from astra._internal.results.history import History, NotInHistoryError, RequestE
 from astra._internal.sources.remote import Remotes
 from astra.cli import main
 from astra.model.provenance_record import ProvenanceRecord, RecordedInput
-from tests.conftest import ENVIRONMENT, MINIMAL, build, git, remake, repository
+from tests.conftest import ENVIRONMENT, MINIMAL, build, git, head, remake, repository
 from tests.test_resolve import TABLES
 from tests.test_validate import WORKED_EXAMPLE
 
@@ -47,10 +47,6 @@ records."""
 
 def astra(*args: str) -> Result:
     return CliRunner().invoke(main, list(args))
-
-
-def head(top: Path) -> str:
-    return git(top, "rev-parse", "HEAD").strip()
 
 
 def commit(top: Path) -> str:

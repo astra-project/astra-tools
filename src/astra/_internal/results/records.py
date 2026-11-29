@@ -24,7 +24,7 @@ from astra._internal.documents.catalogue import Catalogue
 from astra._internal.documents.contract import Contract
 from astra._internal.documents.load import ParseError, load_json
 from astra._internal.documents.scaffold import write_text
-from astra._internal.sources.reader import CommitReader, Reader
+from astra._internal.sources.reader import Reader, read_at
 from astra.model import to_json
 from astra.model.diagnostic import Diagnostic, Location
 from astra.model.provenance_record import (
@@ -69,7 +69,7 @@ def read_record(
     entry = reader.stat(path)
     if entry is None or entry.kind != "file":
         return None
-    commit, url = (reader.commit, reader.url) if isinstance(reader, CommitReader) else (None, None)
+    commit, url = read_at(reader)
     try:
         document = load_json(reader.read(path))
     except ParseError as error:

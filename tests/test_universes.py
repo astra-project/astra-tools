@@ -23,7 +23,7 @@ from astra._internal.analysis.universes import Selection, selections, written
 from astra._internal.documents.catalogue import Catalogue
 from astra._internal.sources.git import Repository
 from astra._internal.sources.reader import WorktreeReader
-from tests.conftest import git, repository
+from tests.conftest import head, repository
 from tests.spec import SPEC
 
 SUBANALYSIS = """\
@@ -382,10 +382,6 @@ def in_sub_analysis(report: api.ValidationReport) -> list[tuple[str, str, str | 
         for d in report.diagnostics
         if d.code == "UNIVERSES_IN_SUB_ANALYSIS"
     ]
-
-
-def head(top: Path) -> str:
-    return git(top, "rev-parse", "HEAD").strip()
 
 
 @pytest.mark.parametrize(

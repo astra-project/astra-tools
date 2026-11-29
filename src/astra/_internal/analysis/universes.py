@@ -266,9 +266,8 @@ def _chains(stack: Stack, driver: Identity, counted: frozenset[Element]) -> dict
 def _extending(stack: Stack, driver: Identity, chain: Chain) -> Iterable[Declaration]:
     """The declarations that may extend `chain`: those of the analysis it ends at that reach an
     analysis, with no `commit`, and lead back to none already on it. So only a key drives through
-    a declaration with a `commit`, a `url` one included: in astra-spec 0.1.0rc2, such a
-    declaration's analysis is only read, never driven (Elements *drives*), and such a key breaks
-    a rule of its own."""
+    a declaration with a `commit`, a `url` one included: such a declaration's analysis is only
+    read, never driven (Elements *drives*), and such a key breaks a rule of its own."""
     folder = chain[-1].reached if chain else driver
     if folder is None or (chain and chain[-1].outcome != "reached"):
         return ()
