@@ -368,3 +368,9 @@ class CommitReader:
                 if (tidied := join("", path)) is not None
             }
         return self._gitmodules
+
+
+def read_at(reader: Reader) -> tuple[str | None, str | None]:
+    """The commit `reader` reads at, and the remote it was got from, if any: None each for the
+    working tree."""
+    return (reader.commit, reader.url) if isinstance(reader, CommitReader) else (None, None)

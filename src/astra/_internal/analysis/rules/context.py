@@ -114,8 +114,8 @@ class Context:
     @cached_property
     def driven(self) -> Mapping[Identity, tuple[Chain, ...]]:
         """The chains of declarations each analysis's universes drive (Elements *chain*, *drives*):
-        through a declaration with no key where none of its analysis's decisions is used, or may be,
-        in a universe of the analysis driving."""
+        through a declaration with no key and no `commit` where none of its analysis's decisions is
+        used, or may be, in a universe of the analysis driving."""
         return universes.driven(self.stack, self._used, self._maybe)
 
     @cached_property

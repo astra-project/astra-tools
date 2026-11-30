@@ -84,6 +84,11 @@ def git(top: Path, *args: str) -> str:
     return process.stdout
 
 
+def head(top: Path) -> str:
+    """The commit checked out in the working tree `top`."""
+    return git(top, "rev-parse", "HEAD").strip()
+
+
 def repository(top: Path, files: Mapping[str, str | bytes]) -> Path:
     """The git repository at `top`, made if need be, with `files` (each path from `top`, and
     its text or bytes) written and committed: a stack of analyses, say, as
@@ -97,6 +102,13 @@ def repository(top: Path, files: Mapping[str, str | bytes]) -> Path:
     git(top, "add", "--all")
     git(top, "commit", "--quiet", "--no-verify", "--allow-empty", "--message", "stack")
     return top
+
+
+def by_url(top: Path, files: Mapping[str, str | bytes]) -> str:
+    """A declaration by `url` and `commit`, as a flow map, of the analysis at the top of the
+    repository at `top`, with `files` committed (`repository`): another local repository,
+    reached by a `file://` URL at its last commit, stands for a remote."""
+    return f"{{url: '{top.as_uri()}', commit: '{head(repository(top, files))}'}}"
 
 
 def analysis(folder: Path, text: str = MINIMAL) -> Path:
@@ -134,7 +146,7 @@ def build(
     the commit its recipe ran from. What an entry reads of a result from a commit is got from
     git. Nothing is committed. Gives the planned results."""
     root = folder or top
-    commit = commit or git(top, "rev-parse", "HEAD").strip()
+    commit = commit or head(top)
     analysis = api.resolve(root)
     inputs = {each.ref: each for found in analysis.analyses for each in found.inputs}
     results = {result.id: result for result in analysis.results}
@@ -181,5 +193,5 @@ def remake(top: Path, id_: str, data: bytes, environment: api.Environment = ENVI
     ]
     listed = tuple(api.RecordedInput(entry, d.content_hash, d.size) for entry, d in found)
     made = digest_bytes(data)
-    run = api.Generation(git(top, "rev-parse", "HEAD").strip(), environment, RUNNER, listed)
+    run = api.Generation(head(top), environment, RUNNER, listed)
     api.write_records(top, result, made.content_hash, made.size, run)
