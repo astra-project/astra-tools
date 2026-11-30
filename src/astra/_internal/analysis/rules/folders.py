@@ -12,8 +12,10 @@ file of the analysis it leads to or, for a submodule's mount point, where the st
 through it.
 
 An analysis whose `results/` or `.astra/` a path is in is any folder holding an `astra.yaml`
-file, in the stack or not: a look at whether the file is there, which reads nothing of it. A
-path is judged in the tree its file is read in.
+file, in the stack or not: a look at whether the file is there, which reads nothing of it. An
+input's path is judged in the tree its file is read in, and a declaration's where binding reads
+it (`Declaration.reserved`): at its `commit`, and in a submodule at the commit its gitlink
+records.
 """
 
 from __future__ import annotations
@@ -82,21 +84,22 @@ def _in_reserved(reader: Reader, path: str) -> str | None:
 
 
 def _reserved(context: Context) -> Iterator[Diagnostic]:
-    """`RESERVED_PATH` on each input's and each declaration's `path`, in the tree its file is
-    read in, and on each address that stops at an analysis's `results` folder."""
+    """`RESERVED_PATH` on each input's and each declaration's `path`, and on each address that
+    stops at an analysis's `results` folder."""
     for member, analysis in context.stack.determined():
         folder = member.identity.folder
-        written = [
-            (("inputs", id_, "path"), input_.path, paths.join(folder, input_.path), "it")
-            for id_, input_ in analysis.inputs.items()
-        ]
-        written += [
-            (("analyses", declaration.id, "path"), path, declaration.folder, "the analysis")
-            for declaration in member.declarations.values()
-            if (path := declaration.declared.path) is not None
-        ]
-        for pointer, path, tidied, what in written:
+        written = []
+        for id_, input_ in analysis.inputs.items():
+            tidied = paths.join(folder, input_.path)
             kept = None if tidied is None else _in_reserved(member.reader, tidied)
+            written.append((("inputs", id_, "path"), input_.path, tidied, kept, "it"))
+        for declaration in member.declarations.values():
+            if (path := declaration.declared.path) is not None:
+                pointer = ("analyses", declaration.id, "path")
+                written.append(
+                    (pointer, path, declaration.folder, declaration.reserved, "the analysis")
+                )
+        for pointer, path, tidied, kept, what in written:
             if kept is not None:
                 where = "is" if tidied == kept else "lies inside"
                 message = (

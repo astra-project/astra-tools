@@ -262,3 +262,43 @@ def test_an_alias_at_a_commit_hides_the_folder_of_its_name_in_the_working_tree(
     alias = f"{{stage: {{path: stage, commit: {head(top)}}}}}"
     report = api.validate(repository(top, {"astra.yaml": reading(analyses=alias)}))
     assert found(report, "AMBIGUOUS_ID") == [("AMBIGUOUS_ID", "astra.yaml", "/analyses", "stage")]
+
+
+# --- a submodule, read where its gitlink records it ---
+
+
+def test_a_path_into_a_submodule_is_judged_at_the_commit_its_gitlink_records(
+    tmp_path: Path,
+) -> None:
+    """A declaration into the `results/` of a submodule's analysis breaks RESERVED_PATH whether
+    the submodule is checked out or not: the analysis whose folder it is is the one the commit
+    holds, not what the working tree shows of it."""
+    library = repository(
+        tmp_path / "library", {"astra.yaml": STAGE, "results/kept/astra.yaml": STAGE}
+    )
+    text = reading("kept.value", analyses="{kept: {path: module/results/kept}}")
+    top = repository(tmp_path / "top", {"astra.yaml": text})
+    git(top, "submodule", "--quiet", "add", str(library), "module")
+    repository(top, {})
+    expected = [("RESERVED_PATH", "astra.yaml", "/analyses/kept/path", None)]
+    assert found(api.validate(top), "RESERVED_PATH") == expected
+    git(top, "submodule", "--quiet", "deinit", "--force", "module")
+    assert found(api.validate(top), "RESERVED_PATH") == expected
+
+
+def test_an_alias_hides_a_committed_gitlink_whatever_the_working_tree_holds(
+    tmp_path: Path,
+) -> None:
+    """The folder `module` is HEAD's gitlink: an alias `module` for another repository hides
+    it with its checkout there, deinitialised, or removed from the working tree."""
+    library = repository(tmp_path / "library", {"astra.yaml": STAGE})
+    other = repository(tmp_path / "other", {"astra.yaml": STAGE})
+    alias = f"{{module: {{url: '{other.as_uri()}', commit: '{head(other)}'}}}}"
+    top = repository(tmp_path / "top", {"astra.yaml": reading("module.value", analyses=alias)})
+    git(top, "submodule", "--quiet", "add", str(library), "module")
+    repository(top, {})
+    expected = [("AMBIGUOUS_ID", "astra.yaml", "/analyses", "module")]
+    assert found(api.validate(top), "AMBIGUOUS_ID") == expected
+    git(top, "submodule", "--quiet", "deinit", "--force", "module")
+    (top / "module").rmdir()
+    assert found(api.validate(top), "AMBIGUOUS_ID") == expected

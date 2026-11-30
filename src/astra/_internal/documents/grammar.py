@@ -8,7 +8,7 @@ option-reference = address "." id              ; a decision's address, then an o
 ```
 
 An id is case-sensitive, and two that differ only in the case of their ASCII letters collide
-(`collides`; Elements *collide*). A folder gives an address a component where its name is an id.
+(`fold`; Elements *collide*). A folder gives an address a component where its name is an id.
 
 Binding parses only what the schema accepted, which takes its form (`INVALID_REFERENCE`), so a
 value is parsed by splitting it. An address formats as it is written, through `str()`.

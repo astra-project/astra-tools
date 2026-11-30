@@ -204,7 +204,9 @@ def _keys(stack: Stack) -> dict[Identity, str]:
         for hop in resolution.hops:
             if hop.reached is None:
                 break
-            if hop.reached.commit != current.commit:  # a gitlink, or an alias as above
+            if hop.declaration is None or hop.reached.commit != current.commit:
+                # a folder's name, one that only groups analyses or a gitlink's included, or
+                # an alias as above
                 lead(current, hop.id, hop.reached)
             current = hop.reached
     chains: dict[Identity, tuple[str, ...]] = {

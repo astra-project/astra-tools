@@ -211,7 +211,7 @@ Example
 Spec version: 0.1.0
 
 Inputs: 1 | Outputs: 1 | Decisions: 1 | Universes: 1
-Planned results: 1
+Results in scope: 1
 
 Inputs:
 ┏━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━┓

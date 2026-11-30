@@ -122,6 +122,8 @@ class Declaration:
     reached: Identity | None = None  # set where the outcome is `reached` or `invalid`
     snapshot: bool = False  # it leaves its file's tree: by a `commit`, a `url` or a gitlink
     unreachable: tuple[str | None, str] | None = None  # the URL and commit that can't be got
+    reserved: str | None = None  # the `results` or `.astra` of an analysis that its `path` is,
+    # or lies inside, in the tree it is read in, as a path from that tree's top
 
 
 @dataclass(frozen=True)
@@ -464,7 +466,12 @@ class _Binder:
         owner, declared = self.places[identity], self.declared.get(identity, {})
         if not declared:
             return
-        names = owner.reader.names(identity.folder)
+        names = dict.fromkeys(owner.reader.names(identity.folder))
+        if self.head is not None and not isinstance(owner.reader, CommitReader):
+            # A gitlink of HEAD is a folder there, whatever the working tree holds of it.
+            for name in self.head.names(identity.folder):
+                if self.head.gitlink(posixpath.join(identity.folder, name)):
+                    names[name] = None
         for id_, declaration in declared.items():
             for name in names:
                 if fold(name) != fold(id_) or reserved(name):
@@ -507,6 +514,7 @@ class _Binder:
         submodule's repository, at the commit the gitlink records."""
         commit, at = declared.commit, (owner.identity, ("analyses", id_))
         snapshot = commit is not None
+        kept: str | None = None
 
         def stop(
             outcome: Outcome,
@@ -516,7 +524,7 @@ class _Binder:
         ) -> Declaration:
             return Declaration(
                 owner.identity, id_, declared, outcome, folder, None, snapshot or crossed,
-                unreachable,
+                unreachable, kept,
             )  # fmt: skip
 
         folder: str | None
@@ -544,6 +552,7 @@ class _Binder:
                 top = _Place(Identity("", commit), self._at(repo, commit, owner.url), owner.url)
         if folder is None:
             return stop("outside", None)
+        kept = self._kept(top, folder)
         found = self._enter(top, folder, at)
         if isinstance(found, _Stop):
             crossed = found.outcome == "unreachable"  # a gitlink's commit
@@ -553,7 +562,21 @@ class _Binder:
         if member is None:
             return stop("missing", folder)
         outcome: Outcome = "reached" if member.analysis is not None else "invalid"
-        return Declaration(owner.identity, id_, declared, outcome, folder, found.identity, snapshot)
+        return Declaration(
+            owner.identity, id_, declared, outcome, folder, found.identity, snapshot, None, kept
+        )
+
+    def _kept(self, top: _Place, folder: str) -> str | None:
+        """The folder that `folder`, a tidied path from the top of the tree `top` is the top of,
+        is or lies inside, which is the `results` or `.astra` of a folder holding an
+        `astra.yaml` file, in the tree each is read in; None where there is none."""
+        segments = folder.split("/")
+        for count, name in enumerate(segments):
+            if reserved(name):
+                above = self._enter(top, "/".join(segments[:count]), None)
+                if isinstance(above, _Place) and _holds_a_file(above):
+                    return "/".join(segments[: count + 1])
+        return None
 
     def _enter(
         self, top: _Place, folder: str, at: tuple[Identity, Pointer] | None

@@ -8,9 +8,10 @@ tree, of HEAD (`COMMIT_NOT_ANCESTOR`); and every commit the stack gets from a re
 Binding has followed each declaration and each address and kept what they reached
 (`stack.Outcome`), and the URL and commit that couldn't be got. What leads out of a file's tree
 is an entry (`Entry`): a declaration with a `commit` or a `url`, one whose `path` crosses a
-gitlink, and an address that crosses a gitlink by a folder's name, which no declaration stands
-for. A commit that can't be got is reported at the entry on the way to it in a file of the
-stack's own tree, which the author can edit, once for each. A declaration that breaks
+gitlink, and an address at each gitlink it crosses by a folder's name, which no declaration
+stands for, in whichever tree the gitlink is. A commit that can't be got is reported at the
+entry on the way to it in a file of the stack's own tree, which the author can edit, once for
+each. A declaration that breaks
 `COMMIT_NOT_FOUND`, or whose own commit can't be got, isn't checked by `COMMIT_NOT_ANCESTOR`;
 an entry whose analysis can't be got, or on the way through which a commit can't be got, isn't
 checked by `DECLARED_ANALYSIS_INVALID`, nor is an analysis from a commit whose file breaks
@@ -57,9 +58,10 @@ class Entry:
 
 
 def entries(context: Context) -> Iterator[Entry]:
-    """Each entry of each valid file: its declarations that leave its tree, then the first of
-    its addresses to cross each gitlink by a folder's name, as far as folders' names lead in
-    the submodule."""
+    """Each entry of each valid file: its declarations that leave its tree; then, for each
+    gitlink one of its addresses crosses by a folder's name, the first address to do so, with
+    the analysis it reaches in that submodule: as far as folders' names lead there, up to the
+    next gitlink or alias."""
     stack = context.stack
     for member, _ in stack.determined():
         for declaration in member.declarations.values():
@@ -75,25 +77,25 @@ def entries(context: Context) -> Iterator[Entry]:
     seen: set[tuple[Identity, Identity | None, tuple[str | None, str] | None]] = set()
     for resolution in stack.resolutions:
         hops = resolution.hops
-        crossing = next((index for index, hop in enumerate(hops) if hop.snapshot), None)
-        if crossing is None or hops[crossing].declaration is not None:
-            continue
-        reached = hops[crossing].reached
-        for hop in hops[crossing + 1 :]:
-            if hop.declaration is not None or hop.reached is None:
-                break
-            reached = hop.reached
-        target = reached if reached in stack.analyses else None
-        key = (resolution.file, target, hops[crossing].unreachable)
-        if key not in seen:
-            seen.add(key)
-            yield Entry(
-                resolution.file,
-                context.at(resolution.file, resolution.pointer, resolution.key),
-                f"`{resolution.written}`",
-                target,
-                hops[crossing].unreachable,
-            )
+        for index, crossing in enumerate(hops):
+            if not crossing.snapshot or crossing.declaration is not None:
+                continue
+            reached = crossing.reached
+            for hop in hops[index + 1 :]:
+                if hop.declaration is not None or hop.snapshot or hop.reached is None:
+                    break
+                reached = hop.reached
+            target = reached if reached in stack.analyses else None
+            key = (resolution.file, target, crossing.unreachable)
+            if key not in seen:
+                seen.add(key)
+                yield Entry(
+                    resolution.file,
+                    context.at(resolution.file, resolution.pointer, resolution.key),
+                    f"`{resolution.written}`",
+                    target,
+                    crossing.unreachable,
+                )
 
 
 def check(context: Context) -> Iterator[Diagnostic]:
@@ -175,24 +177,25 @@ def related(context: Context, found: list[Diagnostic], judged: set[Diagnostic]) 
 
 
 class _Beyond:
-    """What each analysis of a stack leads to, through what its file writes."""
+    """What each analysis of a stack leads to, through what its file writes, in the order it
+    writes it."""
 
     def __init__(self, stack: Stack) -> None:
         self.stack = stack
-        self._leads: dict[Identity, set[Identity]] = {}
+        self._leads: dict[Identity, dict[Identity, None]] = {}
         self._unreachable: dict[Identity, list[tuple[str | None, str]]] = {}
         for member in stack.analyses.values():
-            leads = self._leads.setdefault(member.identity, set())
+            leads = self._leads.setdefault(member.identity, {})
             missed = self._unreachable.setdefault(member.identity, [])
             for declaration in member.declarations.values():
                 if declaration.reached is not None:
-                    leads.add(declaration.reached)
+                    leads[declaration.reached] = None
                 if declaration.unreachable is not None:
                     missed.append(declaration.unreachable)
         for resolution in stack.resolutions:
             for hop in resolution.hops:
                 if hop.reached is not None:
-                    self._leads[resolution.file].add(hop.reached)
+                    self._leads[resolution.file][hop.reached] = None
                 if hop.unreachable is not None:
                     self._unreachable[resolution.file].append(hop.unreachable)
 

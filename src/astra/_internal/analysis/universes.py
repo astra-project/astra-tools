@@ -44,7 +44,6 @@ class Selection:
 
     universe: Element
     entries: tuple[Resolution, ...]  # the keys it selects, own and inherited, each where written
-    inherited: tuple[Resolution, ...]  # the effective selection it derives from; () without one
 
     def own(self, entry: Resolution) -> bool:
         """Whether the universe sets `entry` itself, rather than inherits it."""
@@ -121,7 +120,7 @@ def effective_selection(
     named = analysis.universes[universe.id].derived_from
     result: Selection | None = None
     if named is None:  # step 1
-        result = Selection(universe, own, ())
+        result = Selection(universe, own)
     else:
         parent = Element(universe.analysis, "universe", named)
         entry = analysis.universes.get(named)
@@ -139,7 +138,7 @@ def _derive(
     """Step 2: each own selection replaces what is inherited for its decision, under whichever
     key either names it."""
     kept = tuple(entry for entry in inherited if not any(_one_key(entry, mine) for mine in own))
-    return Selection(universe, (*kept, *own), inherited)
+    return Selection(universe, (*kept, *own))
 
 
 def _one_key(inherited: Resolution, own: Resolution) -> bool:

@@ -681,3 +681,52 @@ def test_a_relative_submodule_url_is_resolved_as_git_resolves_it(tmp_path: Path)
     git(remote, "submodule", "--quiet", "deinit", "--force", "lib")
     (remote / "astra.yaml").write_text(text)
     assert api.validate(remote).diagnostics == ()
+
+
+# --- every tree an address crosses into ---
+
+
+def test_an_address_is_judged_at_each_gitlink_it_crosses(tmp_path: Path) -> None:
+    """An analysis a gitlink selects is valid in its stack there, wherever on an address the
+    gitlink is: after an alias for a commit, where the gitlink is in that commit's tree; and
+    before another gitlink, where the first submodule is only on the way to the second. A
+    declaration's `path` that goes through a submodule to another reads only the second."""
+    inner = repository(tmp_path / "inner", {"astra.yaml": MINIMAL})
+    middle = tmp_path / "middle"
+    repository(middle, {"astra.yaml": UNRESOLVED})  # invalid, wherever it is read
+    git(middle, "submodule", "--quiet", "add", str(inner), "nested")
+    commit(middle, {})
+    top = repository(tmp_path / "top", {"astra.yaml": MINIMAL})
+    git(top, "submodule", "--quiet", "add", str(middle), "module")
+    held = commit(top, {})
+    at = ("astra.yaml", "/outputs/result/inputs/0", None)
+    for analyses, address in (
+        (f"{{whole: {{path: ., commit: '{held}'}}}}", "whole.module.result"),
+        ("{}", "module.nested.result"),
+    ):
+        text = declaring(analyses, f"[{address}]")
+        report = api.validate(repository(top, {"astra.yaml": text}))
+        assert ("DECLARED_ANALYSIS_INVALID", *at) in found(report), address
+        assert not report.valid
+    through = declaring("{nested: {path: module/nested}}", "[nested.result]")
+    assert api.validate(repository(top, {"astra.yaml": through})).diagnostics == ()
+
+
+def test_commits_that_cant_be_got_are_reported_in_one_order(tmp_path: Path) -> None:
+    """Each commit that can't be got on the way through a declaration is reported at it, in an
+    order that is the files' own, whatever the run."""
+    top = tmp_path / "top"
+    stages = {
+        f"s{n}/astra.yaml": declaring(f"{{gone: {{url: '{NOWHERE}', commit: '{str(n) * 40}'}}}}")
+        for n in range(1, 6)
+    }
+    reads = "[" + ", ".join(f"s{n}.result" for n in range(1, 6)) + "]"
+    first = commit(top, {"astra.yaml": declaring("{}", reads), **stages})
+    text = declaring(f"{{before: {{path: ., commit: '{first}'}}}}", "[before.result]")
+    report = api.validate(repository(top, {"astra.yaml": text}), offline=True)
+    named = [
+        next(n for n in range(1, 6) if str(n) * 40 in d.message)
+        for d in report.diagnostics
+        if d.code == "REMOTE_UNREACHABLE" and d.location.pointer == "/analyses/before"
+    ]
+    assert named == [5, 4, 3, 2, 1]

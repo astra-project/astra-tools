@@ -2551,3 +2551,31 @@ def test_an_invalid_analysis_resolves_to_nothing(tmp_path: Path) -> None:
     with pytest.raises(api.InvalidAnalysisError) as raised:
         api.resolve(top)
     assert [d.code for d in raised.value.report.diagnostics] == ["UNKNOWN_OPTION"]
+
+
+def test_a_submodule_below_a_grouping_folder_of_a_tree_at_a_commit_has_a_key(
+    tmp_path: Path,
+) -> None:
+    """`middle`, read at a commit by its URL, reads `vendor.lib.once`, where `vendor/` only
+    groups and `vendor/lib` is a gitlink of its own: each folder an address takes there is a
+    component of the key, so `lib` is `middle.vendor.lib`, and its result is read at the commit
+    that gitlink records."""
+    lib = repository(tmp_path / "lib", {"astra.yaml": LIB})
+    reads = MINIMAL.replace("    recipe:", "    inputs: [vendor.lib.once]\n    recipe:")
+    middle = repository(tmp_path / "middle", {"astra.yaml": reads})
+    git(middle, "submodule", "add", "--quiet", lib.as_uri(), "vendor/lib")
+    declared = by_url(middle, {})
+    text = MINIMAL.replace("    recipe:", "    inputs: [middle.result]\n    recipe:")
+    top = repository(tmp_path / "top", {"astra.yaml": text + f"analyses:\n  middle: {declared}\n"})
+    resolved = api.resolve(top)
+    assert [(each.key, each.commit and each.commit.id) for each in resolved.analyses] == [
+        ("", None),
+        ("middle", head(middle)),
+        ("middle.vendor.lib", head(lib)),
+    ]
+    assert [result.id for result in resolved.results] == [
+        "middle.vendor.lib.once",
+        "middle.result",
+        "result",
+    ]
+    assert list(api.status(top).statuses) == [result.id for result in resolved.results]

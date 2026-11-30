@@ -460,7 +460,7 @@ universe; consumers must retain that binding regardless of their current selecti
 | `universe` | `str`, optional | Evaluation universe, or the artifact's pin; absent for universe-independent evidence |
 | `output` | `str`, optional | Effective canonical output ref |
 | `target_universe` | `str`, optional | Effective output universe after following pins; absent for once-built outputs |
-| `result` | `str`, optional | Planned result ID, if any |
+| `result` | `str`, optional | The id of the result in scope, if any |
 
 ```mermaid
 classDiagram
