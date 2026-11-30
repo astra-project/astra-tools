@@ -1,5 +1,5 @@
 {
-  "head": "e3f0af5a741cf61bb13e31fb7683fcb29c1ffb93",
+  "head": "1eb5f4d9d29ec6cdeefbd7a7436b80f226568e7d",
   "statuses": {
     "stage.shared": {
       "state": "missing",
@@ -89,6 +89,44 @@
           "message": "no record is at .astra/records/alternate/comparison.json: build `comparison#alternate`, and record it there",
           "location": {
             "file": ".astra/records/alternate/comparison.json",
+            "pointer": ""
+          },
+          "related": []
+        }
+      ],
+      "stale_inputs": []
+    },
+    "stage.check#baseline": {
+      "state": "missing",
+      "bytes": {
+        "state": "absent"
+      },
+      "why": [
+        {
+          "code": "MISSING_RECORD",
+          "level": "error",
+          "message": "no record is at stage/.astra/records/baseline/check.json: build `check#baseline`, and record it there",
+          "location": {
+            "file": "stage/.astra/records/baseline/check.json",
+            "pointer": ""
+          },
+          "related": []
+        }
+      ],
+      "stale_inputs": []
+    },
+    "stage.check#alternate": {
+      "state": "missing",
+      "bytes": {
+        "state": "absent"
+      },
+      "why": [
+        {
+          "code": "MISSING_RECORD",
+          "level": "error",
+          "message": "no record is at stage/.astra/records/alternate/check.json: build `check#alternate`, and record it there",
+          "location": {
+            "file": "stage/.astra/records/alternate/check.json",
             "pointer": ""
           },
           "related": []

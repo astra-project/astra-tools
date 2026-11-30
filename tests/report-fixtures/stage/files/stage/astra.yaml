@@ -16,3 +16,8 @@ outputs:
     inputs: [shared]
     decisions: [method]
     recipe: {command: "fit {inputs.shared} {decisions.method} > {output}"}
+  check:
+    type: report
+    format: txt
+    inputs: [fit]
+    recipe: {command: "check {inputs.fit} > {output}"}

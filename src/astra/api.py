@@ -11,8 +11,8 @@ recipe, and each answered in plain data that writes as JSON (`astra.model`):
   analysis, whether its record still holds. It is what the specification's checker answers.
 
 An analysis is a repository's: the `astra.yaml` at its top, which has the universes, and those
-of the folders below it. Each function takes the folder of one of them, and reads it with the
-root of its repository and everything the two lead to.
+of the folders below it, each a part of it whether or not anything refers to it. Each function
+takes the folder of one of them, and reads every analysis of its repository.
 
 What a tool writes: `init_analysis`, an empty analysis where a folder has none, and
 `write_record`, a result's record at its place.
@@ -135,13 +135,13 @@ def validate(
     """The validator's report on the analysis whose folder is `path`, the current folder by
     default. Nothing is searched for: the folder holds the analysis's `astra.yaml`.
 
-    It is read in the working tree of the git repository that holds it, with the analysis at
-    the top of that repository, whose universes select its decisions, and every analysis the
-    two lead to. A submodule is read at the commit its gitlink has in HEAD, whatever its
-    checkout holds. A commit is got from a remote into the cache, once; `offline`, nothing is
-    fetched, and only the commits kept from earlier fetches can be got. Raises NoAnalysisError
-    where there is no analysis, GitError where git can't be run, CacheError where the cache
-    can't be used, and OSError where a file can't be read.
+    It is read in the working tree of the git repository that holds it, with every analysis of
+    that repository: the one at its top, whose universes select the decisions, and each one
+    folder names can address from there. A submodule is read at the commit its gitlink has in
+    HEAD, whatever its checkout holds. A commit is got from a remote into the cache, once;
+    `offline`, nothing is fetched, and only the commits kept from earlier fetches can be got.
+    Raises NoAnalysisError where there is no analysis, GitError where git can't be run,
+    CacheError where the cache can't be used, and OSError where a file can't be read.
     """
     return _validate(*_worktree(path), _Remotes(offline=offline))
 
@@ -154,8 +154,8 @@ def resolve(
 ) -> ResolvedAnalysis:
     """The analysis whose folder is `path`, read as `validate` reads it, resolved
     (`astra.model.resolved_analysis`), with `head`, the commit its repository is on. Its
-    results are those in scope, which start at the root of the repository, whichever folder
-    `path` is; each path is from that folder.
+    results are those in scope, which start at every analysis of the repository, whichever
+    folder `path` is; each path is from that folder.
 
     `commits` is for a runner that gives a recipe files from another commit: a folder, from the
     analysis's folder, under which it puts each such file at `<commits>/<commit id>/<its path

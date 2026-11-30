@@ -186,9 +186,8 @@ universe's `selection`) nor the folder its recipe runs in (its output's analysis
   the working tree. Its key is the shortest address that leads into its repository at that
   commit, through an alias or a submodule's folder, then the folders from there to it
   (`upstream`, `upstream.stage`, `vendor.model_fit`), the first in alphabetical order among
-  equals. One above where that address leads, as the root of a repository of which only a
-  folder is declared, has the key of the folder below it, then `^` (`inner^`): it is in the
-  model, as its universes are the repository's, though no address reaches it.
+  equals. Every analysis has such an address, since a declaration with a `commit` names the
+  top of a repository and a submodule is entered at its top.
 - A **ref** names an element among all the analyses of the stack: its analysis's key, the
   collection the file writes it in, and its id, joined by dots. `outputs.fit` is an output of
   the root, and `stage.decisions.method` a decision of the analysis in `stage/`.
@@ -569,11 +568,12 @@ it uses.
 A result: one output, in one universe or once, kept in the folder of the analysis that declares
 the output.
 
-The results are those in scope: those of the outputs the root of the repository starts from,
-each in every universe that builds it, and the results those read, in whatever analysis
-declares them. They are the results a check covers, and a runner chooses which to build. An
-output with no result in scope, such as one of a sub-analysis that nothing reads, is named in
-the notes.
+The results are those in scope: those of the outputs every analysis of the repository starts
+from, a sub-analysis's as the root's, each in every universe that builds it, and the results
+those read, in whatever analysis declares them. They are the results a check covers, and a
+runner chooses which to build. An output with no result in scope is named in the notes: one
+that only a switch's case names, where no universe takes that case, or one of a repository
+whose root has no universe to build it in.
 
 | Field | Type | Meaning |
 |---|---|---|

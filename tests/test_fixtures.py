@@ -46,15 +46,18 @@ def test_the_fixtures_are_found() -> None:
 
 
 @pytest.fixture(scope="module")
-def repository(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A git repository holding each `astra.yaml` fixture as the analysis of a folder of its
-    own, named after it."""
+def report(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
+    """The validator's report on a git repository holding each `astra.yaml` fixture as the
+    analysis of a folder of its own, named after it, below a root that declares nothing: every
+    analysis of a repository is read with its root, so one report holds each fixture's
+    diagnostics, in its own file. Nothing is fetched for the remotes some fixtures declare."""
     top = git_init(tmp_path_factory.mktemp("fixtures"))
+    (top / "astra.yaml").write_text('spec_version: "0.1.0"\n', encoding="utf-8")
     for path in [*fixtures("valid"), *fixtures("invalid")]:
         if path.suffix == ".yaml":
             (top / path.stem).mkdir()
             (top / path.stem / "astra.yaml").write_bytes(path.read_bytes())
-    return top
+    return api.validate(top, offline=True)
 
 
 @pytest.fixture(scope="module")
@@ -62,19 +65,21 @@ def contract() -> Contract:
     return Contract.load(Catalogue.load())
 
 
-def found(path: Path, repository: Path, contract: Contract) -> set[tuple[str, str]]:
-    """The parse and schema diagnostics, and UNSUPPORTED_SPEC_VERSION, that the fixture gives:
-    those that decide whether a document is valid. A fixture is one document, and the
-    validator rules it breaks, such as a declaration of a folder that isn't there, are no part
-    of its point."""
+def found(path: Path, report: api.ValidationReport, contract: Contract) -> set[tuple[str, str]]:
+    """The parse and schema diagnostics, and UNSUPPORTED_SPEC_VERSION, that the fixture gives,
+    in its own file: those that decide whether a document is valid. A fixture is one document,
+    and the validator rules it breaks, such as a declaration of a folder that isn't there, are
+    no part of its point."""
     if path.suffix == ".yaml":
-        report = api.validate(repository / path.stem)
         layers = {"parse", "schema"}
         return {
             (d.location.pointer, d.code)
             for d in report.diagnostics
-            if contract.catalogue.rule(d.code).layer in layers
-            or d.code == "UNSUPPORTED_SPEC_VERSION"
+            if d.location.file == f"{path.stem}/astra.yaml"
+            and (
+                contract.catalogue.rule(d.code).layer in layers
+                or d.code == "UNSUPPORTED_SPEC_VERSION"
+            )
         }
     try:
         document = load_json(path.read_bytes())
@@ -84,12 +89,14 @@ def found(path: Path, repository: Path, contract: Contract) -> set[tuple[str, st
 
 
 @pytest.mark.parametrize("path", fixtures("valid"), ids=lambda path: path.stem)
-def test_a_valid_fixture_gives_nothing(path: Path, repository: Path, contract: Contract) -> None:
-    assert found(path, repository, contract) == set()
+def test_a_valid_fixture_gives_nothing(
+    path: Path, report: api.ValidationReport, contract: Contract
+) -> None:
+    assert found(path, report, contract) == set()
 
 
 @pytest.mark.parametrize("path", fixtures("invalid"), ids=lambda path: path.stem)
 def test_an_invalid_fixture_gives_its_header(
-    path: Path, repository: Path, contract: Contract
+    path: Path, report: api.ValidationReport, contract: Contract
 ) -> None:
-    assert found(path, repository, contract) == expected(path)
+    assert found(path, report, contract) == expected(path)

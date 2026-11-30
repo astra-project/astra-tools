@@ -20,8 +20,8 @@ included to make drift reviewable; an independent implementation need only match
 diagnostic codes, levels and locations unless it also promises identical wording.
 
 - `stage`: two root universes, a stage addressed by its folder's name, whose results are
-  kept in its own folder, one of them built once and read by both analyses, and a tracked
-  input. Every record is missing.
+  kept in its own folder, one of them built once and read by both analyses, a stage's output
+  that nothing reads, in scope like any other, and a tracked input. Every record is missing.
 - `switch-status`: switches and a pinned input, inherited selections, evidence of
   a switch, pinned switch and switch with no result; records that are unchanged,
   stale directly or through an input, or missing; bytes that are present or absent.

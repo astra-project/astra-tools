@@ -43,10 +43,10 @@ def command(
 ) -> None:
     """Validate an ASTRA analysis, or the whole project.
 
-    FILE is an analysis's astra.yaml, or its folder; the analysis at the top of its repository
-    and every analysis the two lead to, by an alias or a folder's name, are validated with it.
+    FILE is an analysis's astra.yaml, or its folder; every analysis of its repository is
+    validated with it, the one at the top and each one folder names can address from there.
     With no FILE, every analysis under the current directory is validated, each astra.yaml
-    that no other one found leads to on its own; hidden, vendored and results directories are
+    that no other one's stack holds on its own; hidden, vendored and results directories are
     skipped.
     Analyses from another repository are fetched into the cache, once each; with --offline,
     nothing is fetched.

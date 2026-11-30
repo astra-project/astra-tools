@@ -30,8 +30,9 @@ check.
 A result of an analysis from a commit is read through its record at that commit, in the folder
 of its output's analysis, and the hashes of the results it reads are taken from their records;
 only one that a result in scope reads gets a bytes status. Evidence gets the status of the
-results it cites (`STALE_EVIDENCE`): the root's, and each item of another analysis's evidence
-that cites a result in scope. Each input's bytes are reported as a result's are, by its ref.
+results it cites (`STALE_EVIDENCE`): that of every analysis of the repository, and each item of
+the evidence of an analysis from a commit that cites a result in scope. Each input's bytes are
+reported as a result's are, by its ref.
 """
 
 from __future__ import annotations
@@ -76,9 +77,10 @@ _WORST: tuple[State, ...] = ("missing", "stale", "unchanged")
 
 
 def status(resolved: Resolved, remotes: Remotes | None = None) -> StatusReport:
-    """The status of every result in scope of `resolved`, and of the root's evidence and each
-    item of another analysis's evidence that cites a result in scope, its records and bytes
-    read in the working tree. Commits are got from remotes through `remotes`."""
+    """The status of every result in scope of `resolved`, and of the repository's evidence and
+    each item of the evidence of an analysis from a commit that cites a result in scope, its
+    records and bytes read in the working tree. Commits are got from remotes through
+    `remotes`."""
     context, analysis = resolved.context, resolved.analysis
     checker = _Checker(context, Contract.load(context.catalogue), remotes or Remotes())
     # Of the results from a commit, only those a result in scope reads get a bytes status, and
@@ -94,15 +96,16 @@ def status(resolved: Resolved, remotes: Remotes | None = None) -> StatusReport:
 
 
 def _evidence(resolved: Resolved, statuses: Mapping[str, Status]) -> Iterator[EvidenceStatus]:
-    """The status of each evidence that cites an output: the root's, and each item of another
-    analysis's that cites a result in scope, as a check covers no other."""
+    """The status of each evidence that cites an output: that of every analysis of the
+    repository, and each item of an analysis from a commit that cites a result in scope, as a
+    check covers no other."""
     context = resolved.context
     identities = {key: identity for identity, key in resolved.keys.items()}
     for analysis in resolved.analysis.analyses:
         for insight in (*analysis.prior_insights, *analysis.findings):
             for index, evidence in enumerate(insight.evidence):
                 cites = evidence.cites
-                if cites is None or (analysis.key and not cites):
+                if cites is None or (analysis.commit is not None and not cites):
                     continue
                 state = _worst(statuses[id_].state for id_ in cites)
                 if state == "unchanged":
@@ -116,7 +119,7 @@ def _evidence(resolved: Resolved, statuses: Mapping[str, Status]) -> Iterator[Ev
                     f"cites {', '.join(f'`{cited}`' for cited in cites)}: "
                     f"{'it is' if len(cites) == 1 else 'one of them is'} {state}"
                     if cites
-                    else "cites no result: none is in scope for it in a universe of the root"
+                    else "cites no result: none is in scope for it in a universe of the repository"
                 )
                 broken = context.diagnostic("STALE_EVIDENCE", f"the evidence {what}", at)
                 yield EvidenceStatus(insight.ref, index, state, (broken,))

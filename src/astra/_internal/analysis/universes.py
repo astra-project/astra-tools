@@ -13,9 +13,10 @@ Pure functions of a Stack, each of which `rules.Context` computes once:
 - `Meaning`: the case each switch takes in each universe (Elements *takes*), whether each element
   is built there (Results *built*), why one isn't (`Cause`), and what a reference reads through
   the case each switch takes (`Through`);
-- `run`: for the root of one repository, what it reaches from its starting points, built or
-  not, the universe each address it follows is read in, the pins it follows into other
-  repositories' universes, the results in scope, and the decisions each universe uses, may use
+- `run`: for one repository, what it reaches from its starting points, those of every analysis
+  of its tree, built or not, the universe each address it follows is read in, the pins it
+  follows into other repositories' universes, the results in scope, and the decisions each
+  universe uses, may use
   (where a switch is undetermined) and uses on some branch (Results *results in scope*,
   *reaches*, *uses*, *uses on some branch*);
 - `place`: where a result's record and bytes are kept, in the folder of the analysis that
@@ -544,22 +545,23 @@ class PinRead:
 
 @dataclass(frozen=True)
 class Run:
-    """What the root of one repository reaches, has in scope and uses (Results *results in
-    scope*, *reaches*, *uses*, *uses on some branch*)."""
+    """What one repository reaches, has in scope and uses (Results *results in scope*,
+    *reaches*, *uses*, *uses on some branch*)."""
 
-    root: Identity
+    root: Identity  # the repository's root, whose universes these are
     reached: Mapping[At, None]
-    """Each output and switch reached from the root's starting points, built there or not, by
-    the universe it is reached in, None for an output built once, in the order reached."""
+    """Each output and switch reached from the repository's starting points, built there or
+    not, by the universe it is reached in, None for an output built once, in the order
+    reached."""
     scope: Mapping[At, bool | None]
     """Each output reached whose result is in scope, in the order reached: True, or None where
     that is undetermined."""
     reads: tuple[tuple[Resolution, Element | None], ...]
     """Each address the reach follows, with the universe it is read in: each entry of a reached
     output's `decisions`, and a reached switch's `switch`, in its universe; and each entry of a
-    reached output's `inputs`, the case each reached switch takes, and each of the root's
-    `artifact`s, that names an output or a switch, in the universe it reads it in (`read_in`),
-    None for an output built once. A pin that names no universe reads nothing."""
+    reached output's `inputs`, the case each reached switch takes, and each `artifact` of the
+    repository's evidence, that names an output or a switch, in the universe it reads it in
+    (`read_in`), None for an output built once. A pin that names no universe reads nothing."""
     pins: tuple[PinRead, ...]
     """Each pin the reach follows into a universe of another repository, in the order
     followed."""
@@ -589,15 +591,16 @@ def run(
     cycles: frozenset[Element],
     root: Identity,
 ) -> Run:
-    """What `root`, the root of a repository, reaches, has in scope and uses (Results *results
+    """What the repository whose root is `root` reaches, has in scope and uses (Results *results
     in scope*, *reaches*, *uses*), from what `meaning` says is taken and built, the addresses
     each element writes (`written`), the effective selections, the universe each pin names
     (`pins`), the outputs built per universe and the outputs and switches on a cycle.
 
-    Its starting points are its own outputs other than switches that no case of its own names,
-    its own switches that no entry of its own `inputs` and no case of its own names, and what
-    its evidence cites: an output built once, and evidence citing one, once; other pinned
-    evidence in the universe its pin names; any other in each of its universes. From an output
+    Its starting points are, of every analysis of its tree, the outputs other than switches
+    that no case written there names, the switches that no entry of `inputs` and no case
+    written there names, and what its evidence cites: an output built once, and evidence citing
+    one, once; other pinned evidence in the universe its pin names; any other in each of its
+    universes. From an output
     reached, every entry of its `inputs` that names an output or a switch reaches it, in the
     universe it reads it in (`read_in`), whether either is built there or not; from a switch,
     only the case it takes. Nothing is followed from an element on a cycle, nor in a universe
@@ -743,30 +746,37 @@ def _each(element: Element | None, per_universe: frozenset[Element]) -> bool:
 
 
 def _roots(stack: Stack, root: Identity) -> list[Element]:
-    """The starting points of `root`, the root of a repository, but for what its evidence
-    cites (Results *results in scope*): its outputs other than switches that no case of its own
-    names, and its switches that no entry of its own `inputs` and no case of its own names."""
+    """The starting points of the repository whose root is `root`, but for what its evidence
+    cites (Results *results in scope*): of every analysis of its tree, the outputs other than
+    switches that no case written in that tree names, and the switches that no entry of
+    `inputs` and no case written there names."""
     named: set[Element] = set()
     read: set[Element] = set()
     for entry in stack.resolutions:
-        if entry.file == root and entry.element is not None:
+        if entry.file.commit == root.commit and entry.element is not None:
             if entry.field == "case":
                 named.add(entry.element)
             elif entry.field == "inputs":
                 read.add(entry.element)
     found: list[Element] = []
-    for id_, output in stack.analysis(root).outputs.items():
-        kind: Kind = "switch" if output.is_switch else "output"
-        element = Element(root, kind, id_)
-        if element not in named and (kind == "output" or element not in read):
-            found.append(element)
+    for member, analysis in stack.determined():
+        if member.identity.commit != root.commit:
+            continue
+        for id_, output in analysis.outputs.items():
+            kind: Kind = "switch" if output.is_switch else "output"
+            element = Element(member.identity, kind, id_)
+            if element not in named and (kind == "output" or element not in read):
+                found.append(element)
     return found
 
 
 def _cited(stack: Stack, root: Identity) -> list[Resolution]:
-    """`root`'s evidence's `artifact`s, in its file's order."""
+    """The `artifact`s of the evidence of every analysis of `root`'s tree, in the files'
+    order."""
     return [
-        entry for entry in stack.resolutions if entry.field == "artifact" and entry.file == root
+        entry
+        for entry in stack.resolutions
+        if entry.field == "artifact" and entry.file.commit == root.commit
     ]
 
 

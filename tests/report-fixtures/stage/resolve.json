@@ -1,6 +1,6 @@
 {
   "spec_version": "0.1.0",
-  "head": "e3f0af5a741cf61bb13e31fb7683fcb29c1ffb93",
+  "head": "1eb5f4d9d29ec6cdeefbd7a7436b80f226568e7d",
   "analyses": [
     {
       "key": "",
@@ -137,6 +137,19 @@
               "target": "stage.outputs.shared"
             }
           ]
+        },
+        {
+          "ref": "stage.outputs.check",
+          "type": "report",
+          "format": "txt",
+          "tags": [],
+          "decisions": [],
+          "inputs": [
+            {
+              "entry": "fit",
+              "target": "stage.outputs.fit"
+            }
+          ]
         }
       ],
       "prior_insights": [],
@@ -227,6 +240,36 @@
         }
       ],
       "command": "cat stage/results/shared.txt stage/results/alternate/fit.json > results/alternate/comparison.txt"
+    },
+    {
+      "id": "stage.check#baseline",
+      "output": "stage.outputs.check",
+      "address": "check#baseline",
+      "record_path": "stage/.astra/records/baseline/check.json",
+      "file_path": "stage/results/baseline/check.txt",
+      "universe": "universes.baseline",
+      "inputs": [
+        {
+          "entry": "fit",
+          "result": "stage.fit#baseline"
+        }
+      ],
+      "command": "check results/baseline/fit.json > results/baseline/check.txt"
+    },
+    {
+      "id": "stage.check#alternate",
+      "output": "stage.outputs.check",
+      "address": "check#alternate",
+      "record_path": "stage/.astra/records/alternate/check.json",
+      "file_path": "stage/results/alternate/check.txt",
+      "universe": "universes.alternate",
+      "inputs": [
+        {
+          "entry": "fit",
+          "result": "stage.fit#alternate"
+        }
+      ],
+      "command": "check results/alternate/fit.json > results/alternate/check.txt"
     }
   ],
   "notes": [],

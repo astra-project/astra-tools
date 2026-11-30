@@ -51,8 +51,8 @@ def leading(context: Context) -> Leading:
     for identity in stack.analyses:
         if identity.folder:
             found[identity.commit, identity.folder] = context.at(identity, ())
-    for (commit, path), (file, pointer) in stack.mounts.items():
-        found.setdefault((commit, path), context.at(file, pointer))
+    for (commit, path), mount in stack.mounts.items():
+        found.setdefault((commit, path), context.at(mount.file, mount.pointer))
     return found
 
 

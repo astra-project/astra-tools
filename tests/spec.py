@@ -2,7 +2,8 @@
 (`conformance/`), its `examples/` and its test documents are the oracle. The published package
 ships none of them, so the first run downloads them from GitHub, at the release's tag or, for an
 astra-spec installed from a git commit (PEP 610), at that commit, and keeps them, one folder per
-revision, in the user's cache."""
+revision, in the user's cache. `ASTRA_SPEC_SOURCE` names a checkout of astra-spec to read
+instead, for work on a revision that isn't pushed yet."""
 
 from __future__ import annotations
 
@@ -42,6 +43,9 @@ KEPT = ("conformance/", "examples/", "tests/data/")
 
 
 def _source() -> Path:
+    local = os.environ.get("ASTRA_SPEC_SOURCE")
+    if local:
+        return Path(local)
     cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
     root = cache / "astra-tools-tests" / f"astra-spec-{TAG}"
     if root.is_dir():

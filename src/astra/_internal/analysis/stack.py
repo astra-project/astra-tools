@@ -1,16 +1,19 @@
 """Binding: the analysis stack, each file read once, with every address resolved.
 
 An analysis is known by its identity: its folder, from the top of the repository it is read
-in, and the commit it is read at, or None for the working tree. `bind` starts with the
-`astra.yaml` at the top of the repository and the one asked for, and reads with them (Rules
-*stack*):
+in, and the commit it is read at, or None for the working tree. An analysis is a repository's:
+`bind` reads every `astra.yaml` of the repository of the one asked for (Rules *stack*), which
+are the one at its top and the one of each folder an address can reach from there by folders'
+names: real directories whose names are ids, outside each analysis's `results/`, into no
+other repository. With them it reads:
 
 - what each entry of their `analyses` declares: a `path` alone in the tree its file is read in,
   with a `commit` at that commit of the repository that holds the file or, in a file read from
   a remote, of that remote, and a `url` at the top of that repository, from its store in the
   cache (`sources.remote`);
-- each folder holding an `astra.yaml` that one of their addresses goes through or ends in;
-- the `astra.yaml` of each folder above one of those, up to the top of its repository;
+- the `astra.yaml` of each folder above the analysis asked for and above each analysis a
+  declaration names, which a folder whose name is no id may hold;
+- every analysis of each other tree one of those, or one of their addresses, leads into;
 
 and so on from each file read. An address leads, id by id, from the folder of the file that
 writes it: by the alias of that id the folder's file declares, or else into the child folder of
@@ -150,6 +153,16 @@ class Shadow:
 
 
 @dataclass(frozen=True)
+class Mount:
+    """A gitlink the stack crosses: the top of the submodule it records, and the first place, a
+    file and a pointer into it, that leads through it."""
+
+    root: Identity
+    file: Identity
+    pointer: Pointer
+
+
+@dataclass(frozen=True)
 class Member:
     """One analysis of the stack, as read."""
 
@@ -252,19 +265,19 @@ class Switch:
 
 @dataclass(frozen=True)
 class Stack:
-    """The root of a repository, the analysis asked for, and every analysis they lead to,
-    directly or through others (Rules *stack*)."""
+    """Every analysis of the repository of the one asked for, and every analysis of each tree
+    they lead into, directly or through others (Rules *stack*)."""
 
     root: Identity  # the top of the repository, whose `universes` are the repository's: a
     # member only where it holds an `astra.yaml` file
     start: Identity  # the analysis asked for: the root, or one below it
-    analyses: Mapping[Identity, Member]  # the root first, then in the order they were reached
+    analyses: Mapping[Identity, Member]  # the repository's own by folder, the root first, then
+    # those of other trees in the order they were reached
     resolutions: tuple[Resolution, ...]  # every address of every valid file
     switches: Mapping[Element, Switch]  # every switch of every valid file, as `resolutions`
     # orders them
-    mounts: Mapping[tuple[str | None, str], tuple[Identity, Pointer]]  # each gitlink crossed, by
-    # the commit of the tree that holds it and its path there, with the first place, a file and
-    # a pointer into it, that leads through it
+    mounts: Mapping[tuple[str | None, str], Mount]  # each gitlink crossed, by the commit of the
+    # tree that holds it and its path there
     shadows: tuple[Shadow, ...] = ()  # each alias that hides a folder leading to an analysis
 
     def analysis(self, identity: Identity) -> Analysis:
@@ -341,9 +354,15 @@ def bind(
     if binder.read(asked).analysis is None or reader.repo is None:
         return None, tuple(binder.diagnostics)
     binder.above(asked)
-    binder.run()
+    binder.run(asked)
     root = asked.identity.top
-    ordered = sorted(binder.members, key=lambda identity: identity != root)  # stable
+
+    def place(identity: Identity) -> tuple[bool, str]:
+        """The repository's own by folder, then the others as they were reached (stable)."""
+        own = identity.commit == root.commit
+        return not own, identity.folder if own else ""
+
+    ordered = sorted(binder.members, key=place)
     members = {
         identity: replace(
             binder.members[identity],
@@ -378,8 +397,9 @@ class _Binder:
         self.places: dict[Identity, _Place] = {}
         self.declared: dict[Identity, Mapping[str, Declaration]] = {}
         self.resolved: dict[Identity, tuple[Resolution, ...]] = {}
-        self.mounts: dict[tuple[str | None, str], tuple[Identity, Pointer]] = {}
+        self.mounts: dict[tuple[str | None, str], Mount] = {}
         self._fresh: list[Identity] = []  # read, with nothing they write followed yet
+        self._trees: set[str | None] = set()  # the commits of the trees read whole
         self._readers: dict[tuple[Repository, str, str | None], CommitReader] = {}
         # The gitlinks of the working tree are HEAD's: a reader of its own, as what it crosses
         # into is mounted in the working tree.
@@ -389,10 +409,16 @@ class _Binder:
             if head is not None:
                 self.head = CommitReader(reader.repo, head, None, remotes)
 
-    def run(self) -> None:
-        """Follow what each file read writes, until none is left."""
+    def run(self, asked: _Place) -> None:
+        """Read every analysis of `asked`'s repository, then follow what each file read writes,
+        and read every analysis of each tree that leads into, until none is left. The
+        repository's own are followed by folder, so that what is read, and in what order,
+        doesn't turn on which of them was asked for."""
+        self._whole(asked)
+        self._fresh.sort(key=lambda identity: identity.folder)
         while self._fresh:
             identity = self._fresh.pop(0)
+            self._whole(self.places[identity])
             analysis = self.members[identity].analysis
             if analysis is not None:
                 self.declarations(identity)
@@ -444,6 +470,41 @@ class _Binder:
             if above.identity not in self.members and _holds_a_file(above):
                 self.read(above)
 
+    def _whole(self, member: _Place) -> None:
+        """Read every analysis of the tree `member` is in, once for each tree (Rules *stack*)."""
+        commit = member.identity.commit
+        if commit not in self._trees:
+            self._trees.add(commit)
+            for place in self._below(_Place(member.identity.top, member.reader, member.url)):
+                self.read(place)
+
+    def _below(self, place: _Place, *, cross: bool = False) -> Iterator[_Place]:
+        """Each folder holding an `astra.yaml` file that an address can reach from the folder at
+        `place` by folders' names, itself included, in the names' order: through real
+        directories whose names are ids, and not into the `results` of a folder that holds an
+        analysis. A gitlink is another repository's: it is gone through only where `cross`, at
+        the commit it records."""
+        held = _holds_a_file(place)
+        if held:
+            yield place
+        reader, folder = place.reader, place.identity.folder
+        top = _Place(place.identity.top, reader, place.url)
+        for name in sorted(reader.names(folder)):
+            if not is_id(name) or (held and reserved(name)):
+                continue
+            child = posixpath.join(folder, name)
+            entry = reader.stat(child)
+            gitlink = entry is not None and entry.kind == "gitlink"
+            if self.head is not None and not isinstance(reader, CommitReader):
+                gitlink = gitlink or self.head.gitlink(child)
+            if gitlink:
+                inside = self._enter(top, child, None) if cross else None
+                if isinstance(inside, _Place):
+                    yield from self._below(inside, cross=True)
+            elif entry is not None and entry.kind == "folder":
+                within = _Place(Identity(child, place.identity.commit), reader, place.url)
+                yield from self._below(within, cross=cross)
+
     def declarations(self, identity: Identity) -> Mapping[str, Declaration]:
         """What each entry of the `analyses` of `identity`'s file, a valid document, reached."""
         if identity not in self.declared:
@@ -460,9 +521,9 @@ class _Binder:
 
     def shadows(self, identity: Identity) -> Iterator[Shadow]:
         """Each alias of `identity`'s file whose name, ignoring the case of its ASCII letters, is
-        that of a child folder of its folder, one that holds or leads to an analysis, unless the
-        alias is that very folder, as a `path` alone to it is. A look at the folders only: none
-        of what they hold joins the stack (Rules *stack*)."""
+        that of a child folder of its folder, one that holds or leads to an analysis, a
+        submodule's included, unless the alias is that very folder, as a `path` alone to it
+        is."""
         owner, declared = self.places[identity], self.declared.get(identity, {})
         if not declared:
             return
@@ -472,32 +533,18 @@ class _Binder:
             for name in self.head.names(identity.folder):
                 if self.head.gitlink(posixpath.join(identity.folder, name)):
                     names[name] = None
+        top = _Place(identity.top, owner.reader, owner.url)
         for id_, declaration in declared.items():
             for name in names:
-                if fold(name) != fold(id_) or reserved(name):
+                if fold(name) != fold(id_) or reserved(name) or not is_id(name):
                     continue
                 child = posixpath.join(identity.folder, name)
                 written = declaration.declared
                 if written.commit is None and written.url is None and declaration.folder == child:
                     continue
-                top = _Place(identity.top, owner.reader, owner.url)
-                if self._leads(self._enter(top, child, None), set()):
+                found = self._enter(top, child, None)
+                if isinstance(found, _Place) and any(self._below(found, cross=True)):
                     yield Shadow(identity, id_, name)
-
-    def _leads(self, place: _Place | _Stop, seen: set[Identity]) -> bool:
-        """Whether the folder at `place` holds an analysis, or a folder below it that an address
-        can go through does."""
-        if isinstance(place, _Stop) or place.identity in seen:
-            return False
-        seen.add(place.identity)
-        if _holds_a_file(place):
-            return True
-        top = _Place(place.identity.top, place.reader, place.url)
-        return any(
-            self._leads(self._enter(top, posixpath.join(place.identity.folder, name), None), seen)
-            for name in place.reader.names(place.identity.folder)
-            if is_id(name)
-        )
 
     def _at(self, repo: Repository, commit: str, url: str | None) -> CommitReader:
         """The reader of `commit` in `repo`, got from `url`: one for each."""
@@ -614,9 +661,10 @@ class _Binder:
         crossed = inner
         while at is not None and crossed.mount is not None:
             # each gitlink crossed, in the tree that holds it
+            root = Identity("", crossed.commit)
             crossed, mount = crossed.mount
             tree = None if crossed is self.head else crossed.commit
-            self.mounts.setdefault((tree, mount), at)
+            self.mounts.setdefault((tree, mount), Mount(root, *at))
         return _Place(Identity(path, inner.commit), inner, inner.url)
 
     def _hop(self, current: _Place, id_: str, at: tuple[Identity, Pointer]) -> tuple[Hop, _Place]:

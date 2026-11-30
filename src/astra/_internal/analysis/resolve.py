@@ -14,7 +14,8 @@ it (Results *place*).
 
 The model also notes what an author may want to tidy, though it breaks no rule a validator
 checks: a pin that names another repository's universe only because its own root has no entry
-of that id; an output with no result in scope; an output, or a switch that nothing reads, that
+of that id; an output with no result in scope, as one only a switch's case names; an output,
+or a switch that nothing reads, that
 a switch leaves unbuilt in a universe, as it has no case there for the option its decision
 selects (Elements *switch*); and a command that names a path outside its analysis's folder, or
 inside an analysis below it, which is the runner layer's `CODE_OUTSIDE_ANALYSIS`, found here as
@@ -171,44 +172,32 @@ def selected(entries: tuple[Resolution, ...], selection: Selection | None) -> di
     }
 
 
-_UP = "^"
-"""What a key ends with for the folder above the one it names: an analysis read at a commit
-that no address reaches, as the root of a repository of which only a folder is declared."""
-
-
 def _keys(stack: Stack) -> dict[Identity, str]:
     """Each analysis's key. One read as the root is has its address from the root, its folders
     joined by dots, "" for the root. One read at a commit has the shortest address that leads
-    into its tree, from those, through an alias or a gitlink, then the folders from there to
-    it, among equals the first in alphabetical order; and one above where that address leads,
-    as the root of a repository of which only a folder is declared, has the key of the folder
-    below it, then `^`."""
+    into its tree, from those, through an alias or a gitlink's folder, then the folders from
+    there to it, among equals the first in alphabetical order. Each tree is entered at its top
+    (`COMMIT_OF_SUB_ANALYSIS`), or through a gitlink whose folder leads to its top, so every
+    analysis of a valid stack has one."""
     here = stack.root.commit
     leads: dict[Identity, dict[str, Identity]] = {}  # where each name leads, from each folder
 
-    def lead(owner: Identity, name: str, reached: Identity) -> None:
-        leads.setdefault(owner, {})[name] = reached
+    def descend(commit: str | None, folder: str, reached: Identity) -> None:
+        """The folders of the tree `commit` that lead to `folder`, the last one to `reached`."""
+        while folder:
+            above = Identity(posixpath.dirname(folder), commit)
+            leads.setdefault(above, {})[posixpath.basename(folder)] = reached
+            folder, reached = above.folder, above
 
     for member in stack.analyses.values():
+        identity = member.identity
+        descend(identity.commit, identity.folder, identity)
         for id_, declaration in member.declarations.items():
             reached = declaration.reached
-            if reached is not None and reached.commit != member.identity.commit:
-                lead(member.identity, id_, reached)  # an alias that leaves its tree
-        folder = member.identity.folder
-        while folder:  # each folder of its tree that leads to it, by its name
-            above = Identity(posixpath.dirname(folder), member.identity.commit)
-            lead(above, posixpath.basename(folder), Identity(folder, member.identity.commit))
-            folder = above.folder
-    for resolution in stack.resolutions:
-        current = resolution.file
-        for hop in resolution.hops:
-            if hop.reached is None:
-                break
-            if hop.declaration is None or hop.reached.commit != current.commit:
-                # a folder's name, one that only groups analyses or a gitlink's included, or
-                # an alias as above
-                lead(current, hop.id, hop.reached)
-            current = hop.reached
+            if reached is not None and reached.commit != identity.commit:
+                leads.setdefault(identity, {})[id_] = reached  # an alias that leaves its tree
+    for (commit, path), mount in stack.mounts.items():
+        descend(commit, path, mount.root)  # a gitlink's folder, which leads to its submodule
     chains: dict[Identity, tuple[str, ...]] = {
         identity: tuple(filter(None, identity.folder.split("/")))
         for identity in {*stack.analyses, *leads}
@@ -216,17 +205,13 @@ def _keys(stack: Stack) -> dict[Identity, str]:
     }
     while True:
         found: dict[Identity, tuple[str, ...]] = {}
-
-        def offer(target: Identity, chain: tuple[str, ...]) -> None:
-            if target not in chains and (target not in found or _shorter(chain, found[target])):
-                found[target] = chain
-
         for owner, chain in chains.items():
             for name, target in leads.get(owner, {}).items():
-                offer(target, (*chain, name))
-            if owner.commit != here and owner.folder and chain:
-                above = Identity(posixpath.dirname(owner.folder), owner.commit)
-                offer(above, (*chain[:-1], chain[-1] + _UP))
+                longer = (*chain, name)
+                if target not in chains and (
+                    target not in found or _weight(longer) < _weight(found[target])
+                ):
+                    found[target] = longer
         if not found:
             break
         best = min(found.values(), key=_weight)
@@ -234,14 +219,10 @@ def _keys(stack: Stack) -> dict[Identity, str]:
     return {identity: ".".join(chains[identity]) for identity in stack.analyses}
 
 
-def _weight(chain: tuple[str, ...]) -> tuple[int, int, tuple[str, ...]]:
-    """A chain's place among the addresses that reach an analysis: the fewest steps up, then
-    the shortest, then the first in alphabetical order."""
-    return sum(name.count(_UP) for name in chain), len(chain), chain
-
-
-def _shorter(chain: tuple[str, ...], other: tuple[str, ...]) -> bool:
-    return _weight(chain) < _weight(other)
+def _weight(chain: tuple[str, ...]) -> tuple[int, tuple[str, ...]]:
+    """A chain's place among the addresses that reach an analysis: the shortest, then the first
+    in alphabetical order."""
+    return len(chain), chain
 
 
 def _ordered(context: Context) -> list[At]:
@@ -635,7 +616,8 @@ def _note(
 
 
 def _fallback_pins(context: Context, read: set[Resolution]) -> Iterator[Diagnostic]:
-    """`FALLBACK_PIN`: each pin a result in scope or the root's evidence reads through (`read`),
+    """`FALLBACK_PIN`: each pin a result in scope or the repository's evidence reads through
+    (`read`),
     in a file read as the root is, that names another repository's universe only because the
     root of its own has no entry of its id, so that adding one would change what it names."""
     stack = context.stack
@@ -658,40 +640,38 @@ def _out_of_scope(
     context: Context, scoped: set[Element], editable: Editable
 ) -> Iterator[Diagnostic]:
     """`OUT_OF_SCOPE`: each output other than a switch of an analysis read as the root is with
-    no result in scope: an output of another analysis that no result in scope reads and the
-    root's evidence doesn't cite; one of the root's that only a case of its own switches names,
-    so that it is in scope only where something in scope reads it (Results *results in scope*);
-    or another of the root's, built in none of its universes, as where it is built per universe
-    and the root has none. A check never covers it, and no universe is judged on what it uses."""
+    no result in scope: one that only a switch's case names, so that it is in scope only where
+    something in scope reads it (Results *results in scope*); or one built in none of the
+    repository's universes, as where it is built per universe and the root has none. A check
+    never covers it, and no universe is judged on what it uses."""
     stack = context.stack
-    cased: dict[Element, Element] = {}  # each of the root's outputs a case of its own names
+    cased: dict[Element, Element] = {}  # each output a case of the repository names
     for entry in stack.resolutions:
-        if entry.field == "case" and entry.file == stack.root and entry.element is not None:
-            assert entry.owner is not None  # the switch whose case it is
-            cased.setdefault(entry.element, entry.owner)
+        if entry.field == "case" and entry.element is not None:
+            if entry.file.commit == stack.root.commit:
+                assert entry.owner is not None  # the switch whose case it is
+                cased.setdefault(entry.element, entry.owner)
     for member, analysis in editable:
         for id_, output in analysis.outputs.items():
             element = Element(member.identity, "output", id_)
             if output.is_switch or element in scoped:
                 continue
             switch = cased.get(element)
-            if member.identity != stack.root:
-                why = "no result in scope reads it and the root's evidence doesn't cite it"
-            elif switch is not None:
+            if switch is not None:
                 why = (
-                    f"only a case of `{switch.id}` names it, so it is in scope only where "
-                    "something in scope reads it, and nothing does"
+                    f"only a case of `{context.spelled(switch)}` names it, so it is in scope "
+                    "only where something in scope reads it, and nothing does"
                 )
             elif not own_universes(stack, stack.root):
-                why = "it is built per universe and the root has no universes"
+                why = "it is built per universe and the repository has no universes"
             else:
-                why = "it is built in none of the root's universes"
+                why = "it is built in none of the repository's universes"
             message = f"`{id_}` has no result in scope: {why}, so a check never covers it"
             yield _note(context, "OUT_OF_SCOPE", message, member.identity, "outputs", id_)
 
 
 def _not_built(context: Context, reached: Run) -> Iterator[Diagnostic]:
-    """`NOT_BUILT`: each output other than a switch that the root's run reaches in a universe
+    """`NOT_BUILT`: each output other than a switch that the repository reaches in a universe
     where it isn't built, and each switch it reaches there that nothing it reaches reads there,
     as one it starts from does (Results *results in scope*), as a switch on the way, maybe that
     one, has no case there for the option its decision selects (Elements *switch*; Results

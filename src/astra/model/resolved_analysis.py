@@ -23,9 +23,7 @@ every field under its name, an optional one left out where it has no value, neve
   to it, joined by dots (`stages.cleaning`), and "" for the root itself. An analysis read at a
   commit has no folder in the working tree: its key is the shortest address that leads into
   its repository at that commit, through an alias or a submodule's folder, then the folders
-  from there to it (`upstream.stage`), among equals the first in alphabetical order. One above
-  where that address leads, as the root of a repository of which only a folder is declared,
-  has the key of the folder below it, then `^` (`inner^`).
+  from there to it (`upstream.stage`), among equals the first in alphabetical order.
 - A `ref` names an element among all the analyses of the stack: its analysis's `key`, the
   collection the file writes it in, and its id, joined by dots (`outputs.fit`,
   `stage.decisions.method`).

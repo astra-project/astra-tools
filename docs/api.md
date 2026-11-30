@@ -34,16 +34,21 @@ searched for. The analysis is read in the working tree of the git repository tha
 
 An analysis is a repository's. The `astra.yaml` at the top of the repository is its root, and
 the only one with universes; each folder below with an `astra.yaml` of its own is a
-sub-analysis. So whichever folder `path` is, the stack that is read starts with the root and
-with the analysis in `path`, and holds every analysis the two lead to: by a folder's name in
-an address (`stage.output3`), which needs no declaration, or by an alias of `analyses`. An
-`astra.yaml` that nothing leads to isn't read.
+sub-analysis, and part of the analysis whether or not anything refers to it. So whichever
+folder `path` is, the stack that is read holds every analysis of the repository: the root and
+each one that folder names can address from it (`stage.output3`), through real directories
+whose names are ids. An `astra.yaml` is outside it only where no address can name its folder:
+below one whose name is no id (`model.fit/`), in an analysis's `results/`, or in a submodule
+that nothing names. An alias of `analyses` is another spelling of an address, or names what
+folder names can't reach.
 
 An analysis reached through a `commit`, a `url` or a submodule is read at a commit, never in a
 checkout. A submodule is read at the commit its gitlink has in the repository's `HEAD`,
 whatever its checkout holds; one whose gitlink isn't committed yet is outside the repository.
 A commit of another repository is fetched into the cache, once. With `offline=True` nothing is
-fetched, and only the commits kept from earlier fetches can be read.
+fetched, and only the commits kept from earlier fetches can be read. What is read at a commit
+is a repository, whole: a `path` with a `commit` names its top (`previous: {path: ., commit:
+<id>}`), and its folders are reached by name (`previous.stage.output3`).
 
 All three raise:
 
@@ -80,8 +85,10 @@ selection, and the results in scope, each with where it is kept, what it reads a
 as it runs. It also gives `head`, the commit the repository is on. Every rule of the
 specification is already applied, so a reader follows ids and applies none itself.
 
-The results in scope are those the root of the repository starts from, where they are built,
-and every result they read ([Results](https://astra-spec.org/0.1/specification/#results)).
+The results in scope are those every analysis of the repository starts from, a sub-analysis's
+as the root's, where they are built, and every result they read
+([Results](https://astra-spec.org/0.1/specification/#results)). An output needs no reference
+from the root to have a result.
 They are the same whichever folder `path` is; only the paths differ, each being from that
 folder. A result is kept in the folder of the analysis that declares its output:
 `stage.output3#u1` has its record at `stage/.astra/records/u1/output3.json` and its bytes at

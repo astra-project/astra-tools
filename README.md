@@ -94,7 +94,8 @@ api.verify_quote(doi, quote)    # is the quote in it, and on which page
 ```
 
 An analysis is a repository's: the `astra.yaml` at its top, which has the universes, and the
-sub-analyses in the folders below it, each addressed by its folder's name (`stage.fit`). A
+sub-analyses in the folders below it, each addressed by its folder's name (`stage.fit`) and
+part of the analysis whether or not anything refers to it. A
 resolved analysis holds every analysis of the stack with what it declares, each universe's
 selection, and the results in scope, each after every result it reads: where its record and
 its bytes are kept, in the folder of the analysis that declares its output, what each entry of

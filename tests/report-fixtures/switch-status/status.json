@@ -223,7 +223,7 @@
         {
           "code": "STALE_EVIDENCE",
           "level": "error",
-          "message": "the evidence cites no result: none is in scope for it in a universe of the root",
+          "message": "the evidence cites no result: none is in scope for it in a universe of the repository",
           "location": {
             "file": "astra.yaml",
             "pointer": "/findings/branches/evidence/2/artifact",

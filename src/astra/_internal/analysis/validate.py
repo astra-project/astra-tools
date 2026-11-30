@@ -1,7 +1,7 @@
 """validate(): the validator's report on an analysis.
 
-It binds the stack (`stack`): the `astra.yaml` at the top of the repository, the one asked for
-and every one they lead to, each by the parse and schema rules and astra-tools'
+It binds the stack (`stack`): every `astra.yaml` of the repository of the one asked for, and
+what they declare, each by the parse and schema rules and astra-tools'
 `UNSUPPORTED_SPEC_VERSION`. Then it runs the validator rules (`rules`) on the stack, or reports
 `NOT_IN_REPOSITORY` for an analysis in no repository, of which nothing is followed. The two
 rules about the repository are checked here, whether or not the file asked for is a valid

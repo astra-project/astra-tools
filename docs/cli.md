@@ -111,17 +111,20 @@ astra validate [FILE] [-e | --verify-evidence] [--skip-evidence] [--json] [--off
 ```
 
 Checks every parse, schema and validator rule over the whole stack: the analysis at the top of
-the repository, whose universes select every decision, the analysis asked for, and every
-analysis the two lead to, by a folder's name in an address or by an alias of `analyses`. An
-analysis reached through a `commit`, a `url` or a submodule is read at its commit: a submodule
-at the commit its gitlink has in `HEAD`, whatever its checkout holds. An `astra.yaml` that
-nothing leads to isn't read. It reads no results; `astra status` does. Exits 0 when every
+the repository, whose universes select every decision, and every sub-analysis that folder
+names can address from it, whether or not anything refers to it. An analysis reached through
+a `commit`, a `url` or a submodule is read at its commit, with every analysis of its
+repository there: a submodule at the commit its gitlink has in `HEAD`, whatever its checkout
+holds. An `astra.yaml` is outside the stack only where no address can name its folder: below
+one whose name is no id, in an analysis's `results/`, or in a submodule that nothing names.
+It reads no results; `astra status` does. Exits 0 when every
 analysis is valid and 1 when one breaks a `MUST`. A `SHOULD` that is broken is a warning, and
 doesn't change the exit code.
 
 FILE is an analysis's `astra.yaml`, or its folder. With no FILE, every analysis under the
-current folder is validated: each `astra.yaml` that no other one found leads to gets a report
-of its own. Hidden folders, `node_modules`, `venv`, `__pycache__` and `results` aren't
+current folder is validated: each `astra.yaml` that no other one's stack holds gets a report
+of its own, which is one for a repository unless it has files that no address can name.
+Hidden folders, `node_modules`, `venv`, `__pycache__` and `results` aren't
 searched.
 
 | Option | Meaning |
@@ -266,8 +269,8 @@ astra status [PATH] [--json]
 ```
 
 Shows how each result in scope stands, by the specification's check rules, with the records and
-bytes that are in the working tree. The results in scope start at the root of the repository,
-whichever folder PATH is, and each is kept in the folder of the analysis that declares its
+bytes that are in the working tree. The results in scope are the repository's, those of every
+analysis in it, whichever folder PATH is, and each is kept in the folder of the analysis that declares its
 output: `stage.output3#u1` has its record at `stage/.astra/records/u1/output3.json`. For each
 result it checks the record and the bytes:
 
