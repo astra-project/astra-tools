@@ -2,9 +2,9 @@
 selection or a key of a switch's `cases` is one of its decision's options (`UNKNOWN_OPTION`).
 
 Binding has resolved each address to its decision (`stack`). Under an address that names
-nothing, no option is checked; a key that loops still names its decision, and its option is
-checked. A key of `cases` names an option of the decision its switch's `switch` names, and is
-reported at the key (Elements *switch*); under a `switch` that names nothing, no key is checked.
+nothing, no option is checked. A key of `cases` names an option of the decision its switch's
+`switch` names, and is reported at the key (Elements *switch*); under a `switch` that names
+nothing, no key is checked.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ CODES = frozenset({"UNKNOWN_OPTION"})
 def check(context: Context) -> Iterator[Diagnostic]:
     for resolution in context.stack.resolutions:
         option, owner = resolution.option, resolution.owner
-        if option is None:
+        if option is None or context.no_universe(resolution):
             continue
         decision, pointer, key = resolution, resolution.pointer, None
         if resolution.field == "case":  # the switch's decision's option, at the key

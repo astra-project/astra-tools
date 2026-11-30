@@ -1,11 +1,14 @@
 """The forms of a name, parse and format, and of a recipe's command, which `fill` fills in.
 
 ```abnf
-id               = lower *( lower / DIGIT / "_" )
-address          = id *( "." id )               ; [declaration "."]... element
+id               = ( ALPHA / DIGIT / "_" ) *( ALPHA / DIGIT / "_" / "-" )
+address          = id *( "." id )               ; [folder or alias "."]... element
 reference        = address [ "#" id ]           ; "#" pins a universe
 option-reference = address "." id              ; a decision's address, then an option id
 ```
+
+An id is case-sensitive, and two that differ only in the case of their ASCII letters collide
+(`collides`; Elements *collide*). A folder gives an address a component where its name is an id.
 
 Binding parses only what the schema accepted, which takes its form (`INVALID_REFERENCE`), so a
 value is parsed by splitting it. An address formats as it is written, through `str()`.
@@ -20,16 +23,33 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+_ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*")
+
+
+def is_id(name: str) -> bool:
+    """Whether `name`, a folder's, is an id, and so a component of an address."""
+    return _ID.fullmatch(name) is not None
+
+
+def fold(name: str) -> str:
+    """`name` as names are compared for a collision: ASCII `A`-`Z` as `a`-`z`, and nothing else
+    changed (Elements *collide*)."""
+    return name.translate(_ASCII_LOWER)
+
+
+_ASCII_LOWER = {upper: upper + 32 for upper in range(ord("A"), ord("Z") + 1)}
+
 
 @dataclass(frozen=True)
 class Address:
-    """Ids joined by `.`: the ids of the declarations that lead to an element, then its own."""
+    """Ids joined by `.`: the folders and aliases that lead to an analysis, then an element's
+    own id."""
 
     segments: tuple[str, ...]
 
     @property
-    def declarations(self) -> tuple[str, ...]:
-        """Every segment but the last: the ids of the declarations the address goes through."""
+    def analysis(self) -> tuple[str, ...]:
+        """Every segment but the last: the folders and aliases the address goes through."""
         return self.segments[:-1]
 
     @property
@@ -68,7 +88,7 @@ def parse_reference(text: str) -> Reference:
 
 def parse_option_reference(text: str) -> OptionReference:
     address = parse_address(text)
-    return OptionReference(Address(address.declarations), address.id)
+    return OptionReference(Address(address.analysis), address.id)
 
 
 TEMPLATE = re.compile(r"\{\{|\}\}|\{([^}]*)\}")

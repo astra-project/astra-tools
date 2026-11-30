@@ -38,7 +38,7 @@ def show(analysis: ResolvedAnalysis, report: StatusReport) -> None:
             line.append("  ")
             line.append_text(_bytes(status.bytes))
             counts["absent"] += status.bytes.state == "absent"
-        line.append("  " + ", ".join(place.record_path for place in result.places), style="dim")
+        line.append(f"  {result.record_path}", style="dim")
         out.print(line)
         for broken in status.why:
             out.print(rule_line(broken.location, broken.level, broken.code, broken.message))

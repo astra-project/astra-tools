@@ -5,13 +5,17 @@ recipe, and each answered in plain data that writes as JSON (`astra.model`):
 
 - `validate`: is it valid (`ValidationReport`);
 - `resolve`: what does it mean, with every rule of the specification already applied
-  (`ResolvedAnalysis`): its analyses and what they declare, each universe's selection, and its
-  planned results, each with its places, what it reads and its command as it runs;
+  (`ResolvedAnalysis`): its analyses and what they declare, each universe's selection, and the
+  results in scope, each with where it is kept, what it reads and its command as it runs;
 - `status`: how do its results stand (`StatusReport`): for each result of the resolved
   analysis, whether its record still holds. It is what the specification's checker answers.
 
+An analysis is a repository's: the `astra.yaml` at its top, which has the universes, and those
+of the folders below it. Each function takes the folder of one of them, and reads it with the
+root of its repository and everything the two lead to.
+
 What a tool writes: `init_analysis`, an empty analysis where a folder has none, and
-`write_records`, a result's record at each of its places.
+`write_record`, a result's record at its place.
 
 And, apart from any analysis, the papers that evidence cites: `paper` looks one up in the paper
 cache, `add_paper` puts one there and `verify_quote` seeks a quote in one. These aren't
@@ -19,7 +23,8 @@ functions of the files and git: the cache is this machine's, `add_paper` uses th
 matching a quote is astra-tools' own, as the specification has no rule on it.
 
 What to build, in what order, where and in which environment is a runner's own business, and
-nothing here says it.
+nothing here says it: the results `resolve` gives are those a check covers, and a runner
+chooses among them.
 """
 
 from __future__ import annotations
@@ -31,7 +36,7 @@ from astra._internal.analysis.resolve import read as _read
 from astra._internal.analysis.validate import validate as _validate
 from astra._internal.documents import scaffold as _scaffold
 from astra._internal.papers import library as _library
-from astra._internal.results.records import write_records
+from astra._internal.results.records import write_record
 from astra._internal.results.status import status as _status
 from astra._internal.sources import paths as _paths
 from astra._internal.sources.reader import worktree as _worktree
@@ -64,7 +69,6 @@ from astra.model.resolved_analysis import (
     Insight,
     Option,
     Output,
-    Place,
     ResolvedAnalysis,
     Resources,
     Result,
@@ -101,7 +105,6 @@ __all__ = [
     "Output",
     "Paper",
     "PaperError",
-    "Place",
     "ProvenanceRecord",
     "QuoteStatus",
     "RecordedInput",
@@ -122,7 +125,7 @@ __all__ = [
     "status",
     "validate",
     "verify_quote",
-    "write_records",
+    "write_record",
 ]
 
 
@@ -132,11 +135,13 @@ def validate(
     """The validator's report on the analysis whose folder is `path`, the current folder by
     default. Nothing is searched for: the folder holds the analysis's `astra.yaml`.
 
-    It is read in the working tree of the git repository that holds it. A commit is got from a
-    remote into the cache, once; `offline`, nothing is fetched, and only the commits kept
-    from earlier fetches can be got. Raises NoAnalysisError where there is no analysis,
-    GitError where git can't be run, CacheError where the cache can't be used, and OSError
-    where a file can't be read.
+    It is read in the working tree of the git repository that holds it, with the analysis at
+    the top of that repository, whose universes select its decisions, and every analysis the
+    two lead to. A submodule is read at the commit its gitlink has in HEAD, whatever its
+    checkout holds. A commit is got from a remote into the cache, once; `offline`, nothing is
+    fetched, and only the commits kept from earlier fetches can be got. Raises NoAnalysisError
+    where there is no analysis, GitError where git can't be run, CacheError where the cache
+    can't be used, and OSError where a file can't be read.
     """
     return _validate(*_worktree(path), _Remotes(offline=offline))
 
@@ -148,7 +153,9 @@ def resolve(
     commits: str | None = None,
 ) -> ResolvedAnalysis:
     """The analysis whose folder is `path`, read as `validate` reads it, resolved
-    (`astra.model.resolved_analysis`), with `head`, the commit its repository is on.
+    (`astra.model.resolved_analysis`), with `head`, the commit its repository is on. Its
+    results are those in scope, which start at the root of the repository, whichever folder
+    `path` is; each path is from that folder.
 
     `commits` is for a runner that gives a recipe files from another commit: a folder, from the
     analysis's folder, under which it puts each such file at `<commits>/<commit id>/<its path

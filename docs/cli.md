@@ -110,23 +110,29 @@ label: "my-analysis"
 astra validate [FILE] [-e | --verify-evidence] [--skip-evidence] [--json] [--offline]
 ```
 
-Checks every parse, schema and validator rule over the whole stack: the analysis and every
-analysis it declares, each at its commit. It reads no results; `astra status` does. Exits 0 when
-every analysis is valid and 1 when one breaks a `MUST`. A `SHOULD` that is broken is a warning,
-and doesn't change the exit code.
+Checks every parse, schema and validator rule over the whole stack: the analysis at the top of
+the repository, whose universes select every decision, the analysis asked for, and every
+analysis the two lead to, by a folder's name in an address or by an alias of `analyses`. An
+analysis reached through a `commit`, a `url` or a submodule is read at its commit: a submodule
+at the commit its gitlink has in `HEAD`, whatever its checkout holds. An `astra.yaml` that
+nothing leads to isn't read. It reads no results; `astra status` does. Exits 0 when every
+analysis is valid and 1 when one breaks a `MUST`. A `SHOULD` that is broken is a warning, and
+doesn't change the exit code.
 
-FILE is an analysis's `astra.yaml`, or its folder. With no FILE, every root analysis under the
-current folder is validated: each `astra.yaml` that no other one declares. Hidden folders,
-`node_modules`, `venv`, `__pycache__` and `results` aren't searched.
+FILE is an analysis's `astra.yaml`, or its folder. With no FILE, every analysis under the
+current folder is validated: each `astra.yaml` that no other one found leads to gets a report
+of its own. Hidden folders, `node_modules`, `venv`, `__pycache__` and `results` aren't
+searched.
 
 | Option | Meaning |
 |---|---|
 | `-e`, `--verify-evidence` | Also seek each quote of the analysis's evidence in the paper it cites, which must be in the paper cache ([`astra paper add`](#astra-paper)) |
 | `--skip-evidence` | Verify no evidence, and don't suggest it |
-| `--json` | Print the [`ValidationReport`](data-model.md#validationreport) as JSON: for FILE, the one report; with no FILE, a list of them, one for each root analysis |
+| `--json` | Print the [`ValidationReport`](data-model.md#validationreport) as JSON: for FILE, the one report; with no FILE, a list of them, one for each analysis validated |
 | `--offline` | Fetch nothing: use only the commits fetched before |
 
-An analysis declared by `url` and `commit` is fetched into the cache, once.
+An analysis declared by `url` and `commit` is fetched into the cache, once, and so is a
+submodule whose checkout hasn't the commit its gitlink records.
 
 Here the universe `baseline` has been edited to select `lasso`:
 
@@ -179,10 +185,11 @@ counted as skipped, and neither fails.
 astra info [-f FILE | --file FILE] [-d] [-i] [-o] [--json]
 ```
 
-Shows the analysis in brief: its label and description, how many inputs, outputs, decisions,
-universes and planned results it has, then its inputs, outputs, decisions and universes, each
-universe with the option it selects for each decision it uses. Each other analysis of the stack
-follows, the same way, under its key and its file.
+Shows the analysis in brief, the root of its repository first: its label and description, how
+many inputs, outputs, decisions and universes it has and how many results are in scope, then
+its inputs, outputs, decisions and universes, each universe with the option it selects for each
+decision it uses. Each other analysis of the stack follows, the same way, under its key and its
+file.
 
 The analysis is the `astra.yaml` in the current folder or the nearest folder above it that has
 one; `--file` names it instead, by its `astra.yaml` or its folder. Exits 1 where there is no
@@ -237,10 +244,11 @@ Universes:
 astra view UNIVERSE [PATH]
 ```
 
-Shows the analysis as it is in UNIVERSE, one of its universes: the option the universe selects
-for each decision it uses, then each result planned in it, with its id, where its bytes go, what
-each entry of its output's `inputs` reads there, through any switch, and its command as it runs.
-Exits 2 where the analysis has no universe UNIVERSE.
+Shows the analysis as it is in UNIVERSE, one of the universes of its repository's root: the
+option the universe selects for each decision it uses, then each result in scope in it, with
+its id, where its bytes go, what each entry of its output's `inputs` reads there, through any
+switch, and its command as it runs in its own analysis's folder. Exits 2 where the root has no
+universe UNIVERSE.
 
 ```console
 $ astra view baseline
@@ -257,16 +265,18 @@ fit#baseline  results/baseline/fit.json
 astra status [PATH] [--json]
 ```
 
-Shows how each result of the analysis stands, by the specification's check rules, with the
-records and bytes that are in the working tree. For each result it checks the record and the
-bytes:
+Shows how each result in scope stands, by the specification's check rules, with the records and
+bytes that are in the working tree. The results in scope start at the root of the repository,
+whichever folder PATH is, and each is kept in the folder of the analysis that declares its
+output: `stage.output3#u1` has its record at `stage/.astra/records/u1/output3.json`. For each
+result it checks the record and the bytes:
 
 - the record is `unchanged`, `stale` (something the result is made from has changed since the
   commit the record names) or `missing`;
 - the bytes are `present` (the ones the record gives, at the result's place) or `absent`.
 
-Each result is shown with its state, its bytes' and where its record goes, and under it each
-rule it breaks. Then each evidence that cites an output gets the status of what it cites. Exits
+Each result is shown under its id, its address from the root, with its state, its bytes' and
+where its record goes, and under it each rule it breaks. Then each evidence that cites an output gets the status of what it cites. Exits
 0 when every result and evidence is `unchanged`, and 1 otherwise.
 
 | Option | Meaning |
@@ -304,17 +314,17 @@ astra history find (--hash H | --environment IRI) [PATH]
 astra history get ADDR@REV [PATH]
 ```
 
-Reads a result's records over time, from git. ADDR is a result's address, as its record gives it
-(`fit#baseline`, `summary`); `astra status` lists them. A record's versions are its file at each
-commit along HEAD's history that changed it, in the repository that holds the analysis the
-result belongs to. Exits 1 where what is asked for isn't in git, and 2 where ADDR names no
-planned result or REV names no commit.
+Reads a result's records over time, from git. ADDR is a result's id, its address from the root
+of the repository (`summary`, `fit#baseline`, `stage.output3#u1`); `astra status` lists them. A
+record's versions are its file at each commit along HEAD's history that changed it, in the
+repository that holds the analysis that declares its output. Exits 1 where what is asked for
+isn't in git, and 2 where ADDR names no result in scope or REV names no commit.
 
 | Command | What it shows |
 |---|---|
 | `timeline ADDR` | Each version of the result's record, newest first: the commit that changed it, and the hash, size, commit, end and environment it gives |
-| `lineage ADDR` | What the result was made from, as its record at HEAD gives it, down to the input files. With `--used-by`, the planned results whose records at HEAD list it instead |
-| `find` | The versions of planned results' records whose bytes have the hash `--hash` gives (`sha256:<hex>`), or whose environment is the IRI `--environment` gives |
+| `lineage ADDR` | What the result was made from, as its record at HEAD gives it, down to the input files. With `--used-by`, the results in scope whose records at HEAD list it instead |
+| `find` | The versions of the records of the results in scope whose bytes have the hash `--hash` gives (`sha256:<hex>`), or whose environment is the IRI `--environment` gives |
 | `get ADDR@REV` | The bytes the result had at the commit REV names (a commit, a branch, a tag), checked against its record there, written to standard output |
 
 ## `astra spec`

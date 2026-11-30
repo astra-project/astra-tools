@@ -17,7 +17,7 @@ function returns.
 astra-tools runs no recipe. A runner, such as
 [lightcone-cli](https://github.com/LightconeResearch/lightcone-cli), decides what to build, in
 what order and where, builds it, and writes each result's record with
-[`write_records`](api.md#write_records). The [specification](https://astra-spec.org/0.1/) says
+[`write_record`](api.md#write_record). The [specification](https://astra-spec.org/0.1/) says
 what an analysis means and what each rule asks.
 
 ## Install

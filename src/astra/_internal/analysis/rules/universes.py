@@ -8,27 +8,28 @@ play (`MISSING_REQUIRED_OPTION`, `INCOMPATIBLE_OPTIONS`), and selects no exclude
 
 A sub-analysis is an analysis in a folder below the top of its repository: one whose identity's
 folder isn't "". Each entry of its `universes`, an import included, breaks the first rule,
-reported at that entry, whether the sub-analysis is validated as the root, driven or not, or read
-at a commit.
+reported at that entry, and no other rule is checked on it: only the root of a repository has
+universes.
 
-Every universe of every analysis of the stack is checked, on its
-effective selection (`universes.selections`), with its own analysis driving (Results *uses*,
-`Context.runs`). A universe uses on some branch each decision listed or switched on by what its
-analysis would reach there were every case of every switch followed, and each that a universe
-inheriting its key for it, without setting it, uses on some branch.
+Every universe of the root of every repository the stack reads in is checked, on its effective
+selection (`universes.selections`), judged from its own root (Results *uses*, `Context.runs`).
+A universe uses on some branch each decision listed or switched on by what its root would reach
+there were every case of every switch followed, and each that a universe inheriting its key for
+it, without setting it, uses on some branch.
 
-The constraints hold among the decisions in play: those the universe uses and, in another
-analysis's universe, those that something the root reaches through a pin uses there (Results);
-a decision outside these selects nothing, so a `requires` naming it fails and an
-`incompatible_with` naming it holds. Constraints never make a decision used.
+The constraints hold among the decisions in play: those the universe uses and, in a universe of
+another repository than the stack's root's, those that something the root reaches through a pin
+uses there (Results); a decision outside these selects nothing, so a `requires` naming it fails
+and an `incompatible_with` naming it holds. Constraints never make a decision used.
 
 None of the last four is checked for a universe that has no effective selection, for a selection
 that names nothing, nor against a constraint that names nothing. Where a decision's use is
 undetermined, neither `INACTIVE_DECISION` nor a
-constraint on or naming its options is checked; where what an analysis uses on some branch is
+constraint on or naming its options is checked; where what a root uses on some branch is
 (an address or a pin on the way names nothing), `UNUSED_DECISION` isn't checked on its
 universes' keys. It is checked on a universe with no effective selection, as it doesn't turn on
-the selection.
+the selection. Neither it nor `INACTIVE_DECISION` is checked on a key that leaves its repository,
+which breaks `KEY_THROUGH_COMMIT`.
 """
 
 from __future__ import annotations
@@ -66,10 +67,11 @@ Constraints = Mapping[tuple[str, Element, str], tuple[Resolution, ...]]
 
 def check(context: Context) -> Iterator[Diagnostic]:
     yield from _in_sub_analysis(context)
-    for member, analysis in context.stack.determined():
+    for root in context.stack.roots():
+        analysis = context.stack.analysis(root)
         for id_, written in analysis.universes.items():
             if written.derived_from is not None:
-                at = context.at(member.identity, ("universes", id_, "derived_from"))
+                at = context.at(root, ("universes", id_, "derived_from"))
                 yield from _derived_from(context, analysis, id_, written.derived_from, at)
     yield from _unused(context)
     constraints = _constraints(context.stack)
@@ -95,9 +97,9 @@ def _in_sub_analysis(context: Context) -> Iterator[Diagnostic]:
         for id_ in analysis.universes:
             message = (
                 f"`{id_}` is in the `universes` of a sub-analysis, which has none: the analysis at "
-                f"the top of its repository, `{top}` from its folder, sets its decisions. Move "
+                f"the top of its repository, `{top}` from its folder, selects its decisions. Move "
                 f"`{id_}` there; an analysis that needs universes of its own goes in its own "
-                "repository, declared by `url` and `commit`"
+                "repository, a submodule or one declared by `url` and `commit`"
             )
             at = context.at(identity, ("universes",), id_)
             yield context.diagnostic("UNIVERSES_IN_SUB_ANALYSIS", message, at)
@@ -108,9 +110,8 @@ def _unused(context: Context) -> Iterator[Diagnostic]:
     some branch*, *uses*)."""
     stack = context.stack
     blind = frozenset().union(*(run.blind for run in context.runs.values()))
-    for member, _ in stack.determined():
-        run = context.runs[member.identity]
-        universes = own_universes(stack, member.identity)
+    for root, run in context.runs.items():
+        universes = own_universes(stack, root)
         holding: dict[Resolution, list[Element]] = {}  # each key, by who sets or inherits it
         for universe in universes:
             selection = context.selections[universe]
@@ -120,17 +121,17 @@ def _unused(context: Context) -> Iterator[Diagnostic]:
             selection = context.selections[universe]
             for key in context.written[universe]:
                 decision = key.element
-                if decision is None:
+                if decision is None or key.snapshot:
                     continue
                 on_branch = any(
                     decision in run.branches.get(other, frozenset()) for other in holding[key]
                 )
                 location = context.at(key.file, key.pointer, key.key)
                 if not on_branch:
-                    if member.identity not in blind:
+                    if root not in blind:
                         message = (
                             f"`{universe.id}` sets `{key.key}`, which no branch of this "
-                            f"analysis uses in `{universe.id}`: nothing it can plan there, "
+                            f"analysis uses in `{universe.id}`: nothing it reaches there, "
                             "whatever case each switch takes, lists or switches on it, nor in a "
                             "universe that inherits the key. Remove the key"
                         )
@@ -149,11 +150,11 @@ def _unused(context: Context) -> Iterator[Diagnostic]:
 
 
 def _pinned(context: Context) -> Mapping[Element, frozenset[Element]]:
-    """For each universe of another analysis than the root that a pin the root reaches names,
-    the decisions that what is reached through such pins uses there (Results; `Run.pins`)."""
-    root = context.stack.root
+    """For each universe of another repository than the stack's root's that a pin the root
+    reaches names, the decisions that what is reached through such pins uses there (Results;
+    `Run.pins`)."""
     found: dict[Element, frozenset[Element]] = {}
-    for pin in context.runs[root].pins:
+    for pin in () if context.run is None else context.run.pins:
         found[pin.universe] = found.get(pin.universe, frozenset()) | pin.uses
     return found
 

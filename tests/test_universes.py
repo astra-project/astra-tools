@@ -3,9 +3,10 @@
 still checked for a universe with no effective selection; and `UNIVERSES_IN_SUB_ANALYSIS`, on
 small stacks of their own.
 
-The stacks share the root's two decisions and `subanalysis`, which the root's universes drive.
-The keeping one has `u1`, `u2` and `u3`; the breaking one, a universe for each way to break a
-rule. astra-spec's `examples/iris` gives `incompatible_with`.
+The stacks share the root's two decisions and `subanalysis`, a folder below the root whose
+decision the root's universes select by its address. The keeping one has `u1`, `u2` and `u3`;
+the breaking one, a universe for each way to break a rule. astra-spec's `examples/iris` gives
+`incompatible_with`.
 """
 
 from __future__ import annotations
@@ -17,10 +18,8 @@ import pytest
 
 from astra import api
 from astra._internal.analysis import rules
-from astra._internal.analysis.rules.context import Context
 from astra._internal.analysis.stack import Element, Identity, bind
 from astra._internal.analysis.universes import Selection, selections, written
-from astra._internal.documents.catalogue import Catalogue
 from astra._internal.sources.git import Repository
 from astra._internal.sources.reader import WorktreeReader
 from tests.conftest import head, repository
@@ -45,12 +44,10 @@ outputs:
     recipe:
       command: python src/output1.py '{inputs.input1}' '{decisions.decision1}' '{output}'
 """
-"""The declared analysis `subanalysis`."""
+"""The sub-analysis `subanalysis`."""
 
 ROOT = """\
 spec_version: "0.1.0"
-analyses:
-  subanalysis: {path: subanalysis}
 decisions:
   decision1:
     rationale: Both are reasonable, and they may give different results.
@@ -124,8 +121,8 @@ FILES = {
     "src/output1.py": "",
 }
 
-CHECKED = rules.universes.CODES | rules.driving.CODES
-"""The codes of the rules on universes and on driving."""
+CHECKED = rules.universes.CODES | rules.selections.CODES
+"""The codes of the rules on universes and on what they select."""
 
 ROOT_ID = Identity("")
 
@@ -225,7 +222,7 @@ def test_an_inherited_selection_is_reported_at_derived_from(
     (diagnostic,) = [
         d for d in broken_report.diagnostics if d.location.pointer.startswith("/universes/inherits")
     ]
-    assert (diagnostic.location.line, diagnostic.location.column) == (36, 19)
+    assert (diagnostic.location.line, diagnostic.location.column) == (34, 19)
     assert [(r.pointer, r.key) for r in diagnostic.related] == [
         ("/universes/requires/decisions", "decision1"),
         ("/decisions/decision1/options/b/requires/0", None),
@@ -256,7 +253,6 @@ def test_a_universe_with_no_effective_selection_has_its_own_decisions_checked(
 NO_SELECTION = """\
 spec_version: "0.1.0"
 analyses:
-  subanalysis: {path: subanalysis}
   again: {path: subanalysis}
   self: {path: .}
 decisions:
@@ -279,22 +275,22 @@ universes:
     decisions: {subanalysis.decision1: a, again.decision1: a, self.decision1: a, decision2: z}
 """
 """A universe with no effective selection whose own keys break each rule still checked on them,
-and are the only ones through `subanalysis` and `again`, two declarations of one folder."""
+and are the only ones to name `subanalysis`'s decision, by its folder and by the alias `again`."""
 
 
-def test_a_universe_with_no_effective_selection_checks_and_drives_by_its_own_keys(
+def test_a_universe_with_no_effective_selection_has_its_own_keys_checked(
     tmp_path: Path,
 ) -> None:
-    """`unknown` has no effective selection, but UNKNOWN_OPTION
-    (`decision2: z`), DUPLICATE_ELEMENT (`again.decision1` spells `subanalysis.decision1`) and
-    LOOPING_KEY (`self.decision1`) are still checked on its own `decisions`; and driving counts
-    them, so the root's universes drive `subanalysis` and `again`, and `u1`, which leaves
-    `subanalysis`'s `decision1` unset, breaks MISSING_DECISION."""
+    """`unknown` has no effective selection, but UNKNOWN_OPTION (`decision2: z`) and
+    DUPLICATE_ELEMENT (`again.decision1` names the decision `subanalysis.decision1` names) are
+    still checked on its own `decisions`; `self.decision1`, through an alias for the root's own
+    folder, names the root's `decision1` and breaks nothing. Whatever `unknown` sets, `u1` uses
+    `subanalysis`'s `decision1`, which `result` lists, and leaves it unset: MISSING_DECISION,
+    which names it by its address from the root."""
     top = repository(tmp_path, {**FILES, "astra.yaml": NO_SELECTION})
     report = api.validate(top)
     assert sorted((d.code, d.location.pointer, d.location.key) for d in report.diagnostics) == [
         ("DUPLICATE_ELEMENT", "/universes/unknown/decisions", "again.decision1"),
-        ("LOOPING_KEY", "/universes/unknown/decisions", "self.decision1"),
         ("MISSING_DECISION", "/universes/u1/decisions", None),
         ("UNKNOWN_DERIVED_FROM", "/universes/unknown/derived_from", None),
         ("UNKNOWN_OPTION", "/universes/unknown/decisions/decision2", None),
@@ -302,13 +298,6 @@ def test_a_universe_with_no_effective_selection_checks_and_drives_by_its_own_key
     assert "selects nothing for `subanalysis.decision1`" in next(
         d.message for d in report.diagnostics if d.code == "MISSING_DECISION"
     )
-    stack = bind(WorktreeReader(top, Repository(top)), "")[0]
-    assert stack is not None
-    driven = Context(stack, Catalogue.load()).driven
-    assert {tuple(d.id for d in chain) for chain in driven[ROOT_ID]} == {
-        ("subanalysis",),
-        ("again",),
-    }
 
 
 # --- Constraints, in astra-spec's examples/iris ---
@@ -409,8 +398,9 @@ def test_an_entry_of_a_sub_analysiss_universes_breaks_universes_in_sub_analysis(
     tmp_path: Path, files: dict[str, str], key: str
 ) -> None:
     """`stage`, in a folder below the top of its repository, is a sub-analysis: each entry of its
-    `universes` is an error, reported at its key in `stage`'s file, whether `stage` is validated
-    from the top, which declares it, or as the root."""
+    `universes` is an error, reported at its key in `stage`'s file, whether the analysis asked
+    for is the top, which declares it, or `stage` itself. No other rule is checked on the
+    entry."""
     top = repository(tmp_path, files)
     for root in (top, top / "stage"):
         report = api.validate(root)
@@ -438,9 +428,9 @@ def test_a_sub_analysiss_universe_at_a_commit_is_an_invalid_declared_analysis(
 def test_universes_in_sub_analysis_names_the_top_from_the_sub_analysiss_folder(
     tmp_path: Path,
 ) -> None:
-    """The analysis at the top sets a sub-analysis's decisions: the message names it as a path
-    from the sub-analysis's folder, advises moving the entry there, and an analysis that needs
-    universes of its own to its own repository."""
+    """The analysis at the top selects a sub-analysis's decisions: the message names it as a
+    path from the sub-analysis's folder, advises moving the entry there, and an analysis that
+    needs universes of its own to its own repository."""
     files = {
         "astra.yaml": declaring("{inner: {path: stage/inner}}", PLAIN),
         "stage/inner/astra.yaml": DECIDING,
@@ -448,17 +438,17 @@ def test_universes_in_sub_analysis_names_the_top_from_the_sub_analysiss_folder(
     (diagnostic,) = api.validate(repository(tmp_path, files)).diagnostics
     assert diagnostic.message.startswith(
         "`v1` is in the `universes` of a sub-analysis, which has none: the analysis at the top "
-        "of its repository, `../..` from its folder, sets its decisions. Move `v1` there;"
+        "of its repository, `../..` from its folder, selects its decisions. Move `v1` there;"
     )
     assert diagnostic.message.endswith(
-        "an analysis that needs universes of its own goes in its own repository, declared by "
-        "`url` and `commit`"
+        "an analysis that needs universes of its own goes in its own repository, a submodule "
+        "or one declared by `url` and `commit`"
     )
 
 
 def test_the_top_keeps_universes_in_sub_analysis(tmp_path: Path) -> None:
-    """The analysis at the top of its repository has universes of its own, whether it is
-    validated as the root or reached from a sub-analysis that declares it."""
+    """The analysis at the top of its repository has universes of its own, whether it is the
+    analysis asked for or a sub-analysis is, which is read with it."""
     files = {
         "astra.yaml": declaring("{stage: {path: stage}}"),
         "stage/astra.yaml": declaring("{parent: {path: ..}}", PLAIN),

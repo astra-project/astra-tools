@@ -3,14 +3,16 @@
 
 The breaking cases share one stack, each of whose inputs breaks one rule or two; the keeping
 ones another, whose every input is one file, tracked, inside its own analysis: as a file, staged,
-in a submodule analysis's own index, or through a stand-in."""
+in the commit a submodule's gitlink records, or through a stand-in."""
 
 from __future__ import annotations
+
+from pathlib import Path
 
 import pytest
 
 from astra import api
-from astra._internal.analysis.rules import inputs
+from astra._internal.analysis.rules import folders, inputs
 from tests.conftest import MINIMAL, git, repository
 from tests.test_standins import ANNEXED, DVC_FILE
 
@@ -22,13 +24,18 @@ def reading(paths: dict[str, str], analyses: str = "{}") -> str:
 
 
 def found(report: api.ValidationReport, code: str) -> list[tuple[str, str]]:
-    return [(d.location.file, d.location.pointer) for d in report.diagnostics if d.code == code]
+    """Where `code` is reported in the working tree's files."""
+    return [
+        (d.location.file, d.location.pointer)
+        for d in report.diagnostics
+        if d.code == code and d.location.commit is None
+    ]
 
 
 @pytest.fixture(scope="module")
 def broken(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
-    """A root whose inputs each break a rule, a declared analysis `sub` with one, and a
-    submodule analysis `stage` whose input is tracked in no index but the root's."""
+    """A root whose inputs each break a rule, a sub-analysis `sub` with one, and a submodule
+    analysis `stage` whose input is in its checkout alone, in no commit."""
     data = repository(tmp_path_factory.mktemp("data"), {"x.csv": "1\n"})
     stage = repository(
         tmp_path_factory.mktemp("stage"), {"astra.yaml": reading({"own": "data/y.csv"})}
@@ -93,15 +100,26 @@ def test_a_path_naming_no_file_breaks_missing_input_file(broken: api.ValidationR
 
 def test_a_file_not_in_the_index_breaks_input_not_tracked(broken: api.ValidationReport) -> None:
     """Untracked, ignored, inside a plain data submodule, or with a DVC stand-in that isn't
-    tracked either; and in a submodule analysis, a file its own index lacks. No input that
-    names no file is checked."""
+    tracked either. No input that names no file is checked."""
     assert found(broken, "INPUT_NOT_TRACKED") == [
-        *(
-            ("astra.yaml", f"/inputs/{id_}/path")
-            for id_ in ("untracked", "ignored", "in_lib", "dvc_untracked")
-        ),
-        ("stage/astra.yaml", "/inputs/own/path"),
+        ("astra.yaml", f"/inputs/{id_}/path")
+        for id_ in ("untracked", "ignored", "in_lib", "dvc_untracked")
     ]
+
+
+def test_a_submodules_input_is_read_at_the_commit_its_gitlink_records(
+    broken: api.ValidationReport,
+) -> None:
+    """`stage` is read at the commit HEAD's gitlink records, whatever its checkout holds: a
+    file written there since is in no commit, so the input names no file, in the submodule's
+    own `astra.yaml` at that commit, and the declaration leads to an analysis that isn't valid."""
+    (missing,) = [
+        d.location
+        for d in broken.diagnostics
+        if d.code == "MISSING_INPUT_FILE" and d.location.commit is not None
+    ]
+    assert (missing.file, missing.pointer) == ("astra.yaml", "/inputs/own/path")
+    assert found(broken, "DECLARED_ANALYSIS_INVALID") == [("astra.yaml", "/analyses/stage")]
 
 
 def test_a_file_outside_its_analysis_breaks_input_in_another_analysis(
@@ -119,7 +137,8 @@ def test_a_file_outside_its_analysis_breaks_input_in_another_analysis(
 
 def test_a_path_in_a_runners_folder_breaks_reserved_path(broken: api.ValidationReport) -> None:
     """Inputs in the analysis's own `.astra/` and `results/`, and in `sub`'s; declarations inside
-    the root's `results/` and `sub`'s `.astra/`; and `sub`'s own input in its `results/`."""
+    the root's `results/` and `sub`'s `.astra/`; and `sub`'s own input in its `results/`. An
+    analysis is any folder holding an `astra.yaml` file, whether the stack reads it or not."""
     assert found(broken, "RESERVED_PATH") == [
         ("astra.yaml", "/analyses/old/path"),
         ("astra.yaml", "/analyses/hidden/path"),
@@ -176,9 +195,10 @@ def kept(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
 
 def test_a_tracked_file_inside_its_analysis_keeps_every_rule(kept: api.ValidationReport) -> None:
     """A committed or staged file, tidied as text; outside every folder holding an astra.yaml
-    (`notes`, `docs`), and outside every `results/` (`results2` isn't one); and a submodule
-    analysis's input, tracked in its own index."""
-    assert [d for d in kept.diagnostics if d.code in inputs.CODES] == []
+    (`notes`, `docs`), and outside every `results/` (`results2` isn't one, nor is the `results`
+    of `docs`, which holds no analysis); and a submodule analysis's input, tracked in the commit
+    its gitlink records."""
+    assert [d for d in kept.diagnostics if d.code in inputs.CODES | folders.CODES] == []
 
 
 def test_a_stand_in_keeps_missing_input_file_and_input_not_tracked(
@@ -189,3 +209,18 @@ def test_a_stand_in_keeps_missing_input_file_and_input_not_tracked(
     rules as any file does."""
     pointers = {f"/inputs/{id_}/path" for id_ in ("annexed", "dvc", "pulled")}
     assert not any(d.location.pointer in pointers for d in kept.diagnostics)
+
+
+def test_a_runners_folder_is_reserved_under_any_case_of_its_letters(tmp_path: Path) -> None:
+    """`Results/` and `.ASTRA/` directly below an analysis are its reserved folders too, as a
+    file system that ignores case would make them one."""
+    files = {
+        "astra.yaml": reading({"upper": "Results/x.csv", "hidden": ".ASTRA/x.csv"}),
+        "Results/x.csv": "1\n",
+        ".ASTRA/x.csv": "1\n",
+    }
+    report = api.validate(repository(tmp_path, files))
+    assert found(report, "RESERVED_PATH") == [
+        ("astra.yaml", "/inputs/upper/path"),
+        ("astra.yaml", "/inputs/hidden/path"),
+    ]

@@ -99,12 +99,12 @@ def test_validate_takes_an_astra_yaml_or_its_folder(tmp_path: Path) -> None:
     assert result.exit_code == 2 and "universes are in astra.yaml" in result.stderr
 
 
-def test_validate_with_no_file_validates_every_root_analysis_here(
+def test_validate_with_no_file_validates_every_analysis_here(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Each astra.yaml under the current folder that no other declares, the top's first, hidden,
-    vendored and results folders skipped; one declared is validated with the analysis that
-    declares it."""
+    """Each astra.yaml under the current folder that no other one found leads to, the top's
+    first, hidden, vendored and results folders skipped; one that another leads to is validated
+    with it."""
     top = analysis(git_init(tmp_path), 'spec_version: "0.1.0"\n')
     declaring = MINIMAL + "analyses:\n  part: {path: part}\n"
     analysis(top / "one", declaring)
@@ -122,7 +122,7 @@ def test_validate_with_no_file_validates_every_root_analysis_here(
     monkeypatch.chdir(top / "one")
     result = astra("validate", "--json")
     assert result.exit_code == 0
-    # With no FILE, a list: the report of each root analysis.
+    # With no FILE, a list: the report of each analysis validated.
     assert json.loads(result.stdout) == [api.validate(top / "one").to_json()]
     monkeypatch.chdir(top)
     result = astra("validate", "--json")

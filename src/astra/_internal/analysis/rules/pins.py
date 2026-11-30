@@ -1,16 +1,15 @@
 """Pins (Rules `PIN_NOT_BUILT`): every pinned output, or switch, is built in the universe it is
-pinned to, in `inputs`, in `cases` and in `artifact`; and a universe of an analysis other than the
-driving analysis, named by a pin the root reaches, sets every decision, of its analysis and of
-those its universes drive, that something reached through that pin uses there and the universe
-doesn't use itself.
+pinned to, in `inputs`, in `cases` and in `artifact`; and a universe of another repository than
+the stack's root's, named by a pin the root reaches, selects every decision of its own
+repository that something reached through that pin uses there and the universe doesn't use
+itself.
 
 The first is judged on every pin written, whether anything reaches it or not; not where the pin
 names no universe or one with no effective selection, nor where the target is on a cycle or
 undetermined in that universe: there the cause is reported. The second is judged on the pins the
-root's run follows (`Run.pins`), with the universe's own use from its own analysis's run, so
-that a decision it uses itself is left to `MISSING_DECISION`, reported in its own file; not for
-a decision whose use there is undetermined, nor for one of an analysis not built there, which
-`NOT_BUILT_IN_UNIVERSE` judges.
+root's run follows (`Run.pins`), with the universe's own use from its own root's run, so that a
+decision it uses itself is left to `MISSING_DECISION`, reported in its own file; not for a
+decision whose use there is undetermined.
 """
 
 from __future__ import annotations
@@ -18,7 +17,6 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 from astra._internal.analysis.rules.context import Context
-from astra._internal.analysis.universes import built
 from astra.model.diagnostic import Diagnostic
 
 CODES = frozenset({"PIN_NOT_BUILT"})
@@ -56,31 +54,22 @@ def _not_built(context: Context) -> Iterator[Diagnostic]:
 
 
 def _unset(context: Context) -> Iterator[Diagnostic]:
-    """Each pin the root reaches into a universe of another analysis, where something reached
-    through it uses decisions that the universe neither uses nor sets."""
-    stack = context.stack
-    for pin in context.runs[stack.root].pins:
+    """Each pin the root reaches into a universe of another repository, where something reached
+    through it uses decisions of that repository that the universe neither uses nor sets."""
+    for pin in () if context.run is None else context.run.pins:
         universe = pin.universe
         selection = context.selections.get(universe)
         if selection is None:
             continue
-        analyses = built(context.driven[universe.analysis], universe.analysis)
         used, maybe = context.used(universe), context.maybe(universe)
         unset = [
             decision
             for decision in pin.uses
-            if decision.analysis in analyses
-            and decision not in used
-            and decision not in maybe
-            and not selection.options(decision)
+            if decision not in used and decision not in maybe and not selection.options(decision)
         ]
         if not unset:
             continue
-        spelled = sorted(
-            ".".join((*(d.id for d in analyses[decision.analysis][0]), decision.id))
-            for decision in unset
-        )
-        decisions = ", ".join(f"`{each}`" for each in spelled)
+        decisions = ", ".join(f"`{each}`" for each in sorted(map(context.spelled, unset)))
         named = context.named([universe], pin.entry.file)
         message = (
             f"`{pin.entry.written}` reads in {named} what uses {decisions}, which that universe "

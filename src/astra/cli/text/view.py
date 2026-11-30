@@ -1,5 +1,5 @@
 """An analysis in one of its universes, as text: the option the universe selects for each
-decision it uses, then each result planned in it, with where its bytes go, what each entry of
+decision it uses, then each result in scope in it, with where its bytes go, what each entry of
 its output's `inputs` reads and its command as it runs."""
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ def show(analysis: ResolvedAnalysis, universe: Universe) -> None:
     for result in analysis.results:
         if result.universe != universe.ref:
             continue
-        out.print(Text.assemble((result.id, "bold"), f"  {result.places[0].file_path}"))
+        out.print(Text.assemble((result.id, "bold"), f"  {result.file_path}"))
         for source in result.inputs:
             out.print(f"  {source.entry} reads {source.input or source.result}")
         if result.command is not None:

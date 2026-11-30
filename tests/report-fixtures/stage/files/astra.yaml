@@ -1,7 +1,5 @@
 spec_version: "0.1.0"
-label: Driven analysis
-analyses:
-  stage: {path: stage}
+label: Staged analysis
 outputs:
   comparison:
     type: report
@@ -16,6 +14,6 @@ universes:
     decisions: {stage.method: b}
 findings:
   fit:
-    claim: The driver compares two methods.
+    claim: The root compares two methods of its stage.
     evidence:
       - artifact: stage.fit

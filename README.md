@@ -6,11 +6,12 @@
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
 astra-tools is the reference tooling for [ASTRA 0.1](https://astra-spec.org/0.1/), the Agentic
-Schema for Transparent Research Analysis. Its command, `astra`, validates an analysis and every
-analysis it declares, shows how it looks in each universe, checks what was built against its
-records, and reads those records' history from git. It runs no recipe and plans no run: a
-runner builds the results and records them, and astra-tools' [Python API](#python-api) tells it
-what the results are, where each one goes and what its record holds.
+Schema for Transparent Research Analysis. Its command, `astra`, validates an analysis with the
+sub-analyses and other repositories it reads, shows how it looks in each universe, checks what
+was built against its records, and reads those records' history from git. It runs no recipe
+and plans no run: a runner builds the results and records them, and astra-tools'
+[Python API](#python-api) tells it what the results are, where each one goes and what its
+record holds.
 
 astra-tools reads ASTRA 0.1 files. ASTRA 0.0.x files need its 0.2 line.
 
@@ -85,24 +86,28 @@ analysis = api.resolve(folder)  # what it means, with every rule of the specific
 report = api.status(folder)     # how its results stand: each result's status, by its id
 
 api.init_analysis(folder)       # an empty analysis where the folder has none; safe to call again
-api.write_records(folder, result, content_hash, size, generated_by)
+api.write_record(folder, result, content_hash, size, generated_by)
 
 api.paper(doi)                  # the paper of a DOI, in the paper cache
 api.add_paper(doi, pdf=file)    # put one there
 api.verify_quote(doi, quote)    # is the quote in it, and on which page
 ```
 
-A resolved analysis holds every analysis of the stack with what it declares, each universe's
-selection, and the planned results, each after every result it reads: its places, what each
-entry of its output's `inputs` reads, and its command as it runs. It holds what the rules give
-and not what they start from, so it has no switch, no `derived_from` and no template, and each
-fact once, so a reference is an id (`outputs.fit`, `stage.decisions.method`, `fit#baseline`).
+An analysis is a repository's: the `astra.yaml` at its top, which has the universes, and the
+sub-analyses in the folders below it, each addressed by its folder's name (`stage.fit`). A
+resolved analysis holds every analysis of the stack with what it declares, each universe's
+selection, and the results in scope, each after every result it reads: where its record and
+its bytes are kept, in the folder of the analysis that declares its output, what each entry of
+its output's `inputs` reads, and its command as it runs. It holds what the rules give and not
+what they start from, so it has no switch, no `derived_from` and no template, and each fact
+once, so a reference is an id (`outputs.fit`, `stage.decisions.method`, `stage.fit#baseline`).
 
 That is what a runner builds on. It decides itself what to build, in what order and where. A
-status report gives it one status for each of those results, by the result's id: what the result itself breaks (`why`), and
-which entries read a result that isn't unchanged (`stale_inputs`), so that it can tell, once it
-has rebuilt those, whether a result that only read them needs building too. What its run made it
-writes with `write_records`, a record at each of the result's places.
+status report gives it one status for each of those results, by the result's id: what the
+result itself breaks (`why`), and which entries read a result that isn't unchanged
+(`stale_inputs`), so that it can tell, once it has rebuilt those, whether a result that only
+read them needs building too. What its run made it writes with `write_record`, the result's
+record at its place.
 
 The status report holds none of the analysis. `resolve` and `status` each give `head`, the
 commit the repository was on, so a runner that asks for both can tell that nothing was committed
@@ -129,7 +134,7 @@ a file for each, and those files hold nothing else:
 | `validation_report.py` | `ValidationReport` | `validate` returns it |
 | `resolved_analysis.py` | `ResolvedAnalysis`, and the classes it is made of: `Analysis`, `Input`, `Decision`, `Output`, `Insight`, `Universe`, `Result` and their parts | `resolve` returns it |
 | `status_report.py` | `StatusReport`, `Status`, `EvidenceStatus` | `status` returns it |
-| `provenance_record.py` | `ProvenanceRecord`, `Generation` and its parts | a runner gives `write_records` a `Generation`; a `Status` holds the record |
+| `provenance_record.py` | `ProvenanceRecord`, `Generation` and its parts | a runner gives `write_record` a `Generation`; a `Status` holds the record |
 | `diagnostic.py` | `Diagnostic`, `Location` | the reports hold them |
 | `paper.py` | `Paper`, `QuoteStatus` | the paper functions return them |
 

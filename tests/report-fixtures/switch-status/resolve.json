@@ -208,52 +208,36 @@
     {
       "id": "absent",
       "output": "outputs.absent",
-      "places": [
-        {
-          "address": "absent",
-          "record_path": ".astra/records/absent.json",
-          "file_path": "results/absent.txt"
-        }
-      ],
+      "address": "absent",
+      "record_path": ".astra/records/absent.json",
+      "file_path": "results/absent.txt",
       "inputs": [],
       "command": "printf absent > results/absent.txt"
     },
     {
       "id": "missing",
       "output": "outputs.missing",
-      "places": [
-        {
-          "address": "missing",
-          "record_path": ".astra/records/missing.json",
-          "file_path": "results/missing.txt"
-        }
-      ],
+      "address": "missing",
+      "record_path": ".astra/records/missing.json",
+      "file_path": "results/missing.txt",
       "inputs": [],
       "command": "printf missing > results/missing.txt"
     },
     {
       "id": "present",
       "output": "outputs.present",
-      "places": [
-        {
-          "address": "present",
-          "record_path": ".astra/records/present.json",
-          "file_path": "results/present.txt"
-        }
-      ],
+      "address": "present",
+      "record_path": ".astra/records/present.json",
+      "file_path": "results/present.txt",
       "inputs": [],
       "command": "printf present > results/present.txt"
     },
     {
       "id": "pipeline#baseline",
       "output": "outputs.pipeline",
-      "places": [
-        {
-          "address": "pipeline#baseline",
-          "record_path": ".astra/records/baseline/pipeline.json",
-          "file_path": "results/baseline/pipeline.txt"
-        }
-      ],
+      "address": "pipeline#baseline",
+      "record_path": ".astra/records/baseline/pipeline.json",
+      "file_path": "results/baseline/pipeline.txt",
       "universe": "universes.baseline",
       "inputs": [
         {
@@ -266,26 +250,18 @@
     {
       "id": "stale",
       "output": "outputs.stale",
-      "places": [
-        {
-          "address": "stale",
-          "record_path": ".astra/records/stale.json",
-          "file_path": "results/stale.txt"
-        }
-      ],
+      "address": "stale",
+      "record_path": ".astra/records/stale.json",
+      "file_path": "results/stale.txt",
       "inputs": [],
       "command": "printf revised > results/stale.txt"
     },
     {
       "id": "pipeline#alternate",
       "output": "outputs.pipeline",
-      "places": [
-        {
-          "address": "pipeline#alternate",
-          "record_path": ".astra/records/alternate/pipeline.json",
-          "file_path": "results/alternate/pipeline.txt"
-        }
-      ],
+      "address": "pipeline#alternate",
+      "record_path": ".astra/records/alternate/pipeline.json",
+      "file_path": "results/alternate/pipeline.txt",
       "universe": "universes.alternate",
       "inputs": [
         {
@@ -298,13 +274,9 @@
     {
       "id": "summary",
       "output": "outputs.summary",
-      "places": [
-        {
-          "address": "summary",
-          "record_path": ".astra/records/summary.json",
-          "file_path": "results/summary.txt"
-        }
-      ],
+      "address": "summary",
+      "record_path": ".astra/records/summary.json",
+      "file_path": "results/summary.txt",
       "inputs": [
         {
           "entry": "pipeline#baseline",
@@ -328,5 +300,5 @@
       "related": []
     }
   ],
-  "schema_version": "astra-tools.resolved-analysis.v1"
+  "schema_version": "astra-tools.resolved-analysis.v2"
 }

@@ -96,14 +96,10 @@ wheels = [
 
 [[package]]
 name = "astra-spec"
-version = "0.1.0rc2"
-source = { registry = "https://pypi.org/simple" }
+version = "0.1.0rc2.post19.dev0+3fb69ea9"
+source = { git = "https://github.com/astra-project/astra-spec?rev=3fb69ea94a306968add59800166a7880559a0b92#3fb69ea94a306968add59800166a7880559a0b92" }
 dependencies = [
     { name = "linkml-runtime" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/0b/3a/9b85d6361ab4465aaaaf0fc010c2509280be6c010907a5247d0253b9648b/astra_spec-0.1.0rc2.tar.gz", hash = "sha256:c690559988b2b0b347dcce28c306c0976f1cda5e1fb2cc9d4269c4179e22dd3d", size = 56307, upload-time = "2026-11-29T09:54:31.391Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/ce/d7/6c7358aa5be7c90d61d406bf452cd78b78de4b9e35ccbd92213b3b1f5d97/astra_spec-0.1.0rc2-py3-none-any.whl", hash = "sha256:41de8b3b5a740a0d338b1d505ad18305eaffee6375d5b3af708cb5edc009088f", size = 65107, upload-time = "2026-11-29T09:54:30.196Z" },
 ]
 
 [[package]]
@@ -135,7 +131,7 @@ docs = [
 
 [package.metadata]
 requires-dist = [
-    { name = "astra-spec", specifier = ">=0.1.0rc2,<0.2" },
+    { name = "astra-spec", git = "https://github.com/astra-project/astra-spec?rev=3fb69ea94a306968add59800166a7880559a0b92" },
     { name = "click", specifier = ">=8.2.1" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "jsonschema", specifier = ">=4.23" },

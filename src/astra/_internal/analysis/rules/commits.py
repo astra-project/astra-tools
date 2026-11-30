@@ -1,24 +1,27 @@
-"""Analyses from another commit or repository: a declaration's `commit` is one the repository
-that holds the declaring file has (`COMMIT_NOT_FOUND`); and an analysis from a commit, with
-everything it declares, is valid at its commit (`DECLARED_ANALYSIS_INVALID`). And astra-tools'
-own two: the declared commit should be an ancestor of the commit the declaration is in or, in
-the working tree, of HEAD (`COMMIT_NOT_ANCESTOR`); and every commit the stack gets from a
-remote can be got (`REMOTE_UNREACHABLE`).
+"""Analyses from a commit: a declaration's `commit` is one the repository that holds the
+declaring file has (`COMMIT_NOT_FOUND`); and an analysis from a commit, one a gitlink selects
+included, is valid in its stack there (`DECLARED_ANALYSIS_INVALID`). And astra-tools' own two:
+the declared commit should be an ancestor of the commit the declaration is in or, in the working
+tree, of HEAD (`COMMIT_NOT_ANCESTOR`); and every commit the stack gets from a remote can be got
+(`REMOTE_UNREACHABLE`).
 
-Binding has followed each declaration and kept what it reached (`stack.Outcome`), and the
-URL and commit that couldn't be got. A commit that can't be got is reported on the declaration
-of the outermost analysis from a commit on the way to it, in a file of the root's own tree,
-which the author can edit, once for each such declaration. A declaration that breaks
+Binding has followed each declaration and each address and kept what they reached
+(`stack.Outcome`), and the URL and commit that couldn't be got. What leads out of a file's tree
+is an entry (`Entry`): a declaration with a `commit` or a `url`, one whose `path` crosses a
+gitlink, and an address that crosses a gitlink by a folder's name, which no declaration stands
+for. A commit that can't be got is reported at the entry on the way to it in a file of the
+stack's own tree, which the author can edit, once for each. A declaration that breaks
 `COMMIT_NOT_FOUND`, or whose own commit can't be got, isn't checked by `COMMIT_NOT_ANCESTOR`;
-one whose analysis can't be got, or on the way through which a commit can't be got, isn't
+an entry whose analysis can't be got, or on the way through which a commit can't be got, isn't
 checked by `DECLARED_ANALYSIS_INVALID`, nor is an analysis from a commit whose file breaks
 `UNSUPPORTED_SPEC_VERSION`.
 
-A `MUST` that makes an analysis from a commit invalid, judged as its own root at its commit, is
-reported twice: `DECLARED_ANALYSIS_INVALID` on the declaration, and the rule's own code at its place
-in the commit's file. Where the rule is one this root's pass finds too, `validate` reports it once.
-A `MUST` that only this root's pass finds in the commit's files adds no `DECLARED_ANALYSIS_INVALID`:
-it is reported under its own code, with the declaration as a related place (`related`).
+An analysis from a commit is judged on its own: validated there, in a stack that starts with the
+root of its repository and its own file. A `MUST` that makes it invalid is reported twice:
+`DECLARED_ANALYSIS_INVALID` at the entry, and the rule's own code at its place in the commit's
+file. Where the rule is one this pass finds too, `validate` reports it once. A `MUST` that only
+this pass finds in a commit's files adds no `DECLARED_ANALYSIS_INVALID`: it is reported under its
+own code, with the entries that lead to its tree as related places (`related`).
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ from __future__ import annotations
 import importlib.metadata
 import json
 from collections.abc import Iterator
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 from astra._internal.analysis.rules.context import Context
@@ -41,50 +44,102 @@ CODES = frozenset(
 )
 
 
-def check(context: Context) -> Iterator[Diagnostic]:
+@dataclass(frozen=True)
+class Entry:
+    """What leads out of a file's tree, to an analysis read at a commit."""
+
+    file: Identity  # the analysis whose file writes it
+    at: Location
+    named: str  # as a message names it
+    reached: Identity | None  # the analysis it leads to; None where it leads to none
+    unreachable: tuple[str | None, str] | None  # the URL and commit of its own that can't be got
+    declaration: Declaration | None = None  # None for an address
+
+
+def entries(context: Context) -> Iterator[Entry]:
+    """Each entry of each valid file: its declarations that leave its tree, then the first of
+    its addresses to cross each gitlink by a folder's name, as far as folders' names lead in
+    the submodule."""
     stack = context.stack
     for member, _ in stack.determined():
-        editable = member.identity.commit == stack.root.commit  # the root's own tree
         for declaration in member.declarations.values():
-            declared, id_ = declaration.declared, declaration.id
-            if declared.commit is None:
-                continue
-            if declaration.outcome == "absent":
-                message = (
-                    f"the repository that holds this file has no commit `{declared.commit}`: "
-                    "give a full id of one of its commits, or fetch the commit into it"
+            if declaration.snapshot:
+                yield Entry(
+                    member.identity,
+                    context.at(member.identity, ("analyses", declaration.id)),
+                    f"`{declaration.id}`",
+                    declaration.reached,
+                    declaration.unreachable,
+                    declaration,
                 )
-                at = context.at(member.identity, ("analyses", id_, "commit"))
-                yield context.diagnostic("COMMIT_NOT_FOUND", message, at)
-                continue
-            got = declaration.unreachable is None or declaration.unreachable[1] != declared.commit
+    seen: set[tuple[Identity, Identity | None, tuple[str | None, str] | None]] = set()
+    for resolution in stack.resolutions:
+        hops = resolution.hops
+        crossing = next((index for index, hop in enumerate(hops) if hop.snapshot), None)
+        if crossing is None or hops[crossing].declaration is not None:
+            continue
+        reached = hops[crossing].reached
+        for hop in hops[crossing + 1 :]:
+            if hop.declaration is not None or hop.reached is None:
+                break
+            reached = hop.reached
+        target = reached if reached in stack.analyses else None
+        key = (resolution.file, target, hops[crossing].unreachable)
+        if key not in seen:
+            seen.add(key)
+            yield Entry(
+                resolution.file,
+                context.at(resolution.file, resolution.pointer, resolution.key),
+                f"`{resolution.written}`",
+                target,
+                hops[crossing].unreachable,
+            )
+
+
+def check(context: Context) -> Iterator[Diagnostic]:
+    stack = context.stack
+    beyond = _Beyond(stack)
+    for entry in entries(context):
+        member, declaration = stack.analyses[entry.file], entry.declaration
+        declared = None if declaration is None else declaration.declared
+        if declaration is not None and declaration.outcome == "absent":
+            assert declared is not None
+            message = (
+                f"the repository that holds this file has no commit `{declared.commit}`: "
+                "give a full id of one of its commits, or fetch the commit into it"
+            )
+            at = context.at(entry.file, ("analyses", declaration.id, "commit"))
+            yield context.diagnostic("COMMIT_NOT_FOUND", message, at)
+            continue
+        if declaration is not None and declared is not None and declared.commit is not None:
+            got = entry.unreachable is None or entry.unreachable[1] != declared.commit
             if declared.path is not None and got:  # its own commit was got
                 yield from _ancestor(context, member, declaration)
-            unreachable = _unreachable(stack, declaration)
-            for url, commit in unreachable if editable else ():
-                what = (
-                    f"the commit `{commit}`"
-                    if (url, commit) == declaration.unreachable
-                    else f"`{id_}` leads to the commit `{commit}`, which"
-                )
-                where = f"from `{url}`" if url else "(`.gitmodules` gives its submodule no URL)"
-                message = (
-                    f"{what} can't be fetched {where}, and no earlier fetch kept it: check the "
-                    "URL and the commit, and that git can reach the remote (with --offline, "
-                    "nothing is fetched)"
-                )
-                at = context.at(member.identity, ("analyses", id_))
-                yield context.diagnostic("REMOTE_UNREACHABLE", message, at)
-            if not unreachable and declaration.reached is not None:
-                yield from _invalid(context, member, declaration, declaration.reached)
+        unreachable = beyond.unreachable(entry)
+        editable = entry.file.commit == stack.root.commit  # the stack's own tree
+        for url, commit in unreachable if editable else ():
+            what = (
+                f"the commit `{commit}`"
+                if (url, commit) == entry.unreachable
+                else f"{entry.named} leads to the commit `{commit}`, which"
+            )
+            where = f"from `{url}`" if url else "(`.gitmodules` gives its submodule no URL)"
+            message = (
+                f"{what} can't be fetched {where}, and no earlier fetch kept it: check the "
+                "URL and the commit, and that git can reach the remote (with --offline, "
+                "nothing is fetched)"
+            )
+            yield context.diagnostic("REMOTE_UNREACHABLE", message, entry.at)
+        if not unreachable and entry.reached is not None:
+            yield from _invalid(context, entry, entry.reached)
 
 
 def _ancestor(context: Context, member: Member, declaration: Declaration) -> Iterator[Diagnostic]:
     """`COMMIT_NOT_ANCESTOR`, in the repository that holds the declaring file: the declared
     commit is an ancestor of the one the declaration is in, or in the working tree of HEAD."""
     commit = declaration.declared.commit
-    assert commit is not None
-    holder, _ = member.reader.holding(member.identity.folder)
+    holder = member.reader.repo
+    assert commit is not None and holder is not None
     descendant = member.identity.commit or holder.head()
     if descendant is None or holder.is_ancestor(commit, descendant):
         return
@@ -98,86 +153,96 @@ def _ancestor(context: Context, member: Member, declaration: Declaration) -> Ite
 
 
 def related(context: Context, found: list[Diagnostic], judged: set[Diagnostic]) -> list[Diagnostic]:
-    """This root's pass's diagnostics, `found`, where each `MUST` in the files of an analysis
-    from a commit that its judgment as its own root doesn't find (`judged`) has, as related
-    places, the declarations in the root's own tree that lead to that analysis."""
+    """This pass's diagnostics, `found`, where each `MUST` in the files of an analysis from a
+    commit that its judgment on its own doesn't find (`judged`) has, as related places, the
+    entries in the stack's own tree that lead to that analysis's tree."""
     stack = context.stack
-    leading: dict[tuple[str, str | None], list[Location]] = {}
-    for member, _ in stack.determined():
-        if member.identity.commit != stack.root.commit:
+    beyond = _Beyond(stack)
+    leading: dict[str | None, list[Location]] = {}
+    for entry in entries(context):
+        if entry.file.commit != stack.root.commit or entry.reached is None:
             continue
-        for declaration in member.declarations.values():
-            if declaration.declared.commit is None:
-                continue
-            at = context.at(member.identity, ("analyses", declaration.id))
-            for identity in _through(stack, declaration):
-                inner = stack.analyses[identity]
-                leading.setdefault((inner.file, identity.commit), []).append(at)
+        for commit in {identity.commit for identity in beyond.through(entry.reached)}:
+            if commit != stack.root.commit and entry.at not in leading.setdefault(commit, []):
+                leading[commit].append(entry.at)
     placed = []
     for diagnostic in found:
-        location = diagnostic.location
-        declarations = leading.get((location.file, location.commit), [])
-        if diagnostic.level == "error" and declarations and diagnostic not in judged:
-            diagnostic = replace(diagnostic, related=(*diagnostic.related, *declarations))
+        lead = leading.get(diagnostic.location.commit, [])
+        if diagnostic.level == "error" and lead and diagnostic not in judged:
+            diagnostic = replace(diagnostic, related=(*diagnostic.related, *lead))
         placed.append(diagnostic)
     return placed
 
 
-def _through(stack: Stack, declaration: Declaration) -> list[Identity]:
-    """The analysis `declaration` reached, and every analysis it leads to through theirs."""
-    found: list[Identity] = []
-    todo = [] if declaration.reached is None else [declaration.reached]
-    while todo:
-        identity = todo.pop()
-        if identity not in found:
-            found.append(identity)
-            todo.extend(
-                inner.reached
-                for inner in stack.analyses[identity].declarations.values()
-                if inner.reached is not None
-            )
-    return found
+class _Beyond:
+    """What each analysis of a stack leads to, through what its file writes."""
+
+    def __init__(self, stack: Stack) -> None:
+        self.stack = stack
+        self._leads: dict[Identity, set[Identity]] = {}
+        self._unreachable: dict[Identity, list[tuple[str | None, str]]] = {}
+        for member in stack.analyses.values():
+            leads = self._leads.setdefault(member.identity, set())
+            missed = self._unreachable.setdefault(member.identity, [])
+            for declaration in member.declarations.values():
+                if declaration.reached is not None:
+                    leads.add(declaration.reached)
+                if declaration.unreachable is not None:
+                    missed.append(declaration.unreachable)
+        for resolution in stack.resolutions:
+            for hop in resolution.hops:
+                if hop.reached is not None:
+                    self._leads[resolution.file].add(hop.reached)
+                if hop.unreachable is not None:
+                    self._unreachable[resolution.file].append(hop.unreachable)
+
+    def through(self, start: Identity) -> list[Identity]:
+        """The analysis `start`, and every analysis it leads to through theirs."""
+        found: list[Identity] = []
+        todo = [start]
+        while todo:
+            identity = todo.pop()
+            if identity not in found and identity in self.stack.analyses:
+                found.append(identity)
+                todo.extend(self._leads.get(identity, ()))
+        return found
+
+    def unreachable(self, entry: Entry) -> list[tuple[str | None, str]]:
+        """The URLs and commits that can't be got on the way through `entry`: its own, and
+        those of what every analysis it leads to writes."""
+        found = [] if entry.unreachable is None else [entry.unreachable]
+        for identity in [] if entry.reached is None else self.through(entry.reached):
+            for missed in self._unreachable.get(identity, ()):
+                if missed not in found:
+                    found.append(missed)
+        return found
 
 
-def _unreachable(stack: Stack, declaration: Declaration) -> list[tuple[str | None, str]]:
-    """The URLs and commits that can't be got on the way through `declaration`: its own
-    analysis's, and those of the declarations of every analysis it leads to."""
-    found = [] if declaration.unreachable is None else [declaration.unreachable]
-    for identity in _through(stack, declaration):
-        for inner in stack.analyses[identity].declarations.values():
-            if inner.unreachable is not None and inner.unreachable not in found:
-                found.append(inner.unreachable)
-    return found
-
-
-def _invalid(
-    context: Context, member: Member, declaration: Declaration, reached: Identity
-) -> Iterator[Diagnostic]:
-    """`DECLARED_ANALYSIS_INVALID` on `declaration`, with each `MUST` broken at its commit as a
-    related place, and each of those `MUST`s at its place. A `MUST` only this root's pass finds in
-    the analysis's files adds no `DECLARED_ANALYSIS_INVALID` (`related`)."""
+def _invalid(context: Context, entry: Entry, reached: Identity) -> Iterator[Diagnostic]:
+    """`DECLARED_ANALYSIS_INVALID` at `entry`, with each `MUST` broken at its commit as a
+    related place, and each of those `MUST`s at its place. A `MUST` only this pass finds in the
+    analysis's files adds no `DECLARED_ANALYSIS_INVALID` (`related`)."""
     broken = _judged(context, context.stack.analyses[reached])
     if broken:
         codes = ", ".join(sorted({diagnostic.code for diagnostic in broken}))
         message = (
-            f"`{declaration.id}` names an analysis that isn't valid at its commit: it breaks "
+            f"{entry.named} names an analysis that isn't valid at its commit: it breaks "
             f"{codes}, each reported at its place in that commit's files"
         )
-        at = context.at(member.identity, ("analyses", declaration.id))
-        related = [diagnostic.location for diagnostic in broken]
-        yield context.diagnostic("DECLARED_ANALYSIS_INVALID", message, at, related)
+        places = [diagnostic.location for diagnostic in broken]
+        yield context.diagnostic("DECLARED_ANALYSIS_INVALID", message, entry.at, places)
         yield from broken
 
 
 def _judged(context: Context, member: Member) -> tuple[Diagnostic, ...] | None:
-    """The `MUST`s broken in the analysis from a commit `member`, with everything it declares,
-    validated as its own root at its commit. None where that isn't checked: where its file
-    breaks `UNSUPPORTED_SPEC_VERSION`.
+    """The `MUST`s broken in the analysis from a commit `member`, validated on its own at its
+    commit: in the stack of the root of its repository and its own file. None where that isn't
+    checked: where its file breaks `UNSUPPORTED_SPEC_VERSION`.
 
     Kept in the cache by the commit, unless the verdict rests on more than the files of the
     commits read: on a `COMMIT_NOT_FOUND`, which the local repository can come to have, or on a
     commit that couldn't be got, which a later fetch can get."""
-    # Judged as its own root, not by the MUSTs broken in its files under this root.
+    # Judged on its own, not by the MUSTs broken in its files under this stack.
     from astra._internal.analysis.validate import (
         validate,  # it runs these rules, so it is imported when used
     )

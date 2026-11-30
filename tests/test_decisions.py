@@ -1,6 +1,7 @@
 """Decisions and options: `UNKNOWN_OPTION`, in option references, universes' own selections
-and the keys of a switch's `cases`; on a key that loops too, but not under a name that names
-nothing or through an undetermined analysis."""
+and the keys of a switch's `cases`; on a key through an alias too, but not under a name that
+names nothing or through an undetermined analysis. `sub` and `bad` are folders, addressed by
+their names; `self` is an alias for the root's own folder."""
 
 from __future__ import annotations
 
@@ -28,9 +29,7 @@ outputs:
 BROKEN = """\
 spec_version: "0.1.0"
 analyses:
-  sub: {path: sub}
   self: {path: .}
-  bad: {path: bad}
 decisions:
   decision1:
     options:
@@ -77,9 +76,9 @@ def unknown(report: api.ValidationReport) -> list[str]:
 
 
 def test_an_option_its_decision_lacks_breaks_unknown_option(broken: api.ValidationReport) -> None:
-    """In a constraint, through a declaration too; and in a universe's own selection, derived
-    or not, reported at the option selected. The key `self.decision1` loops, and still names its
-    decision."""
+    """In a constraint, of a sub-analysis's decision too; and in a universe's own selection,
+    derived or not, reported at the option selected. The key `self.decision1` goes through an
+    alias for the root's own folder, and names the root's decision."""
     assert unknown(broken) == [
         "/decisions/decision1/options/a/requires/0",
         "/decisions/decision1/options/a/incompatible_with/0",
@@ -93,7 +92,7 @@ def test_an_option_its_decision_lacks_breaks_unknown_option(broken: api.Validati
     selection = found["/universes/u1/decisions/sub.decision1"]
     assert (selection.level, selection.location.line, selection.location.column) == (
         "error",
-        32,
+        30,
         46,
     )
     assert "`a`, `b`" in selection.message
@@ -101,13 +100,13 @@ def test_an_option_its_decision_lacks_breaks_unknown_option(broken: api.Validati
 
 def test_a_key_of_cases_its_switchs_decision_lacks_breaks_it(broken: api.ValidationReport) -> None:
     """Elements *switch*: the keys of `cases` are options of the decision its `switch` names,
-    through a declaration too; reported at the key, which is what is misspelt."""
+    a sub-analysis's too; reported at the key, which is what is misspelt."""
     (case,) = [
         d
         for d in broken.diagnostics
         if d.code == "UNKNOWN_OPTION" and d.location.pointer == "/outputs/switch1/cases"
     ]
-    assert (case.location.key, case.location.line, case.location.column) == ("z", 23, 25)
+    assert (case.location.key, case.location.line, case.location.column) == ("z", 21, 25)
     assert "`switch1` switches on `sub.decision1`, which has no option `z`" in case.message
     assert "`a`, `b`" in case.message
 
@@ -125,8 +124,6 @@ def test_nothing_under_an_address_that_names_nothing_is_checked(
 
 KEPT = """\
 spec_version: "0.1.0"
-analyses:
-  sub: {path: sub}
 decisions:
   decision1:
     rationale: Both are reasonable, and they may give different results.

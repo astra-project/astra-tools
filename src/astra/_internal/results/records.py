@@ -7,7 +7,7 @@ atomically, with sorted keys, two-space indentation and a final line break.
 
 What a record says is a runner's to find out, and true of its run (`FALSE_RECORD`): the bytes
 its recipe made and read, the commit it ran from, the environment it ran in. Nothing here hashes
-a file or reads a checkout. `write_records` writes what the runner found at every place of the
+a file or reads a checkout. `write_record` writes what the runner found at the place of the
 result it built (`UNRECORDED_RESULT`), and refuses a record a checker would then call invalid.
 """
 
@@ -83,24 +83,24 @@ def read_record(
     return _record(document.value)
 
 
-def write_records(
+def write_record(
     folder: str | os.PathLike[str],
     result: Result,
     content_hash: str,
     size: int,
     generated_by: Generation,
 ) -> None:
-    """Record `result`, a result of the analysis whose folder is `folder`, as a run made it: at
-    each of its places, a record with that place's address, the hash and size of the bytes the
-    recipe made, and the run, `generated_by`. Each is JSON with sorted keys, two-space
+    """Record `result`, a result `resolve` gave for the analysis whose folder is `folder`, as a
+    run made it: at its place, a record with its address, the hash and size of the bytes the
+    recipe made, and the run, `generated_by`. It is JSON with sorted keys, two-space
     indentation and a final line break, written to a temporary file in the same folder, its
     folders made if need be, then moved into place by `os.replace`.
 
     Raises ValueError, and writes nothing, where `result` is a result from a commit
-    (`Result.commit`), which is never built and whose places aren't in the working tree; and
-    where the record would be invalid: `generated_by` hasn't one item of `inputs` for each
-    entry the result's output lists (`MISSING_RECORD_INPUTS`), or a field hasn't the form the
-    record schema asks for. Raises OSError where a record can't be written."""
+    (`Result.commit`), which is never built and isn't kept in the working tree; and where the
+    record would be invalid: `generated_by` hasn't one item of `inputs` for each entry the
+    result's output lists (`MISSING_RECORD_INPUTS`), or a field hasn't the form the record
+    schema asks for. Raises OSError where the record can't be written."""
     if result.commit is not None:
         raise ValueError(
             f"`{result.id}` is a result from the commit {result.commit.id}: it is never built, "
@@ -112,13 +112,9 @@ def write_records(
             f"`{result.id}` reads {listed}: a record gives one item of `inputs` for each"
         )
     contract = Contract.load(Catalogue.load())
-    written: dict[Path, str] = {}
-    for place in result.places:
-        record = ProvenanceRecord(place.address, content_hash, size, generated_by)
-        text = json.dumps(to_json(record), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
-        broken = contract.check_record(load_json(text.encode()), place.record_path)
-        if broken:
-            raise ValueError("; ".join(diagnostic.message for diagnostic in broken))
-        written[Path(folder, place.record_path)] = text
-    for path, text in written.items():
-        write_text(path, text)
+    record = ProvenanceRecord(result.address, content_hash, size, generated_by)
+    text = json.dumps(to_json(record), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    broken = contract.check_record(load_json(text.encode()), result.record_path)
+    if broken:
+        raise ValueError("; ".join(diagnostic.message for diagnostic in broken))
+    write_text(Path(folder, result.record_path), text)

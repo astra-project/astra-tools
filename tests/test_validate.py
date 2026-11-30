@@ -273,10 +273,10 @@ def test_a_pattern_ends_where_the_value_ends(tmp_path: Path) -> None:
 
 
 def test_an_error_on_a_key_is_at_its_map_naming_the_key(tmp_path: Path) -> None:
-    report = checked_in_repository(tmp_path, MINIMAL.replace("  result:", "  Result:"))
+    report = checked_in_repository(tmp_path, MINIMAL.replace("  result:", "  re.sult:"))
     (diagnostic,) = report.diagnostics
     assert (diagnostic.code, diagnostic.location.pointer) == ("INVALID_ID", "/outputs")
-    assert diagnostic.location.key == "Result"
+    assert diagnostic.location.key == "re.sult"
     assert (diagnostic.location.line, diagnostic.location.column) == (3, 3)
 
 

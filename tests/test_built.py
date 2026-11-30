@@ -1,13 +1,14 @@
-"""The rules on the universe being built, `NOT_BUILT_IN_UNIVERSE` and `UNDRIVEN_DECLARATION`,
-and `RESULT_IN_TWO_PLACES`, with what isn't checked where a name names nothing or a universe has
-no effective selection.
+"""The rule on the universe a thing is read in, `NOT_BUILT_IN_UNIVERSE`: an output built per
+universe, a switch or a decision is used only in a universe of its own repository and revision;
+with what isn't checked where a name names nothing or a universe has no effective selection.
 
-In the stacks, the root drives `subanalysis`, which consumes the root's `decision1` through
-`parent: {path: ..}`, and `stage`, which declares `inner` and a second `inner_undriven` of one
-folder; `other` is never driven. The breaking stack adds
-`undriven: {path: subanalysis}`, `stage_undriven: {path: stage}` and a root `inner` that keys drive
-beside `stage.inner`. The last stack declares `previous`, the analysis's own folder at an earlier
-commit.
+In the keeping stack, everything is the working tree's: the root reads `subanalysis` and
+`stage.inner`, folders it reaches by their names, in its own universes, and `subanalysis` uses
+the root's `decision1` through `parent: {path: ..}`. The breaking stack declares `previous`, the
+repository at an earlier commit: its files use what is `previous`'s in the root's universes,
+and what is the working tree's in `previous`'s, which the root imports. A submodule, with a
+universe `v1` of its own, is read the same way. The last stack reads the analysis's own earlier
+result, in a universe both revisions have.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from astra._internal.analysis.stack import Element, Identity, bind
 from astra._internal.documents.catalogue import Catalogue
 from astra._internal.sources.git import Repository
 from astra._internal.sources.reader import WorktreeReader
-from tests.conftest import git, repository
+from tests.conftest import git, head, repository
 
 SUBANALYSIS = """\
 spec_version: "0.1.0"
@@ -42,7 +43,7 @@ outputs:
     recipe:
       command: python make.py '{decisions.decision1}' '{decisions.parent.decision1}' '{output}'
 """
-"""`subanalysis`, which consumes its parent's `decision1`."""
+"""`subanalysis`, which uses its parent's `decision1`."""
 
 INNER = """\
 spec_version: "0.1.0"
@@ -56,29 +57,14 @@ outputs:
     decisions: [d]
     recipe:
       command: python make.py '{decisions.d}' '{output}'
+  chosen:
+    switch: d
+    cases: {a: out, b: out}
 """
-
-OTHER = """\
-spec_version: "0.1.0"
-decisions:
-  d:
-    options: {a: {}, b: {}}
-outputs:
-  other_out:
-    type: metric
-    format: json
-    decisions: [d]
-    recipe:
-      command: python make.py '{decisions.d}' '{output}'
-"""
-"""An analysis no key of the root's universes drives."""
+"""`inner`: an output built per universe, and a switch on its own decision."""
 
 STAGE = """\
 spec_version: "0.1.0"
-analyses:
-  inner: {path: inner}
-  inner_undriven: {path: inner}
-  other: {path: ../other}
 decisions:
   d:
     options: {a: {}, b: {}}
@@ -91,28 +77,10 @@ outputs:
     recipe:
       command: python make.py '{output}'
 """
-"""`stage`, with `inner` declared twice."""
-
-BROKEN_STAGE = (
-    STAGE
-    + """\
-  stage_other:
-    type: metric
-    format: json
-    inputs: [other.other_out]
-    decisions: [other.d]
-    recipe:
-      command: python make.py '{output}'
-"""
-)
-"""`stage`, listing a decision of `other` and reading its output, where `other` isn't built."""
+"""`stage`, which reads `inner`, the folder below it."""
 
 ROOT = """\
 spec_version: "0.1.0"
-analyses:
-  subanalysis: {path: subanalysis}
-  stage: {path: stage}
-  other: {path: other}
 decisions:
   decision1:
     options: {a: {}, b: {}}
@@ -124,6 +92,7 @@ outputs:
       - subanalysis.output1
       - subanalysis.output1#u1
       - stage.inner.out
+      - stage.inner.chosen
       - stage.stage_out
     recipe:
       command: python make.py '{output}'
@@ -133,44 +102,63 @@ universes:
   u2:
     decisions: {decision1: b, subanalysis.decision1: b, stage.d: b, stage.inner.d: b}
 """
-"""Reads through declarations the root's universes drive."""
+"""Reads what the working tree holds, in the root's own universes."""
 
-BROKEN_ROOT = (
-    ROOT.replace(
-        "  other: {path: other}\n",
-        """\
-  other: {path: other}
-  undriven: {path: subanalysis}
-  stage_undriven: {path: stage}
-  inner: {path: stage/inner}
-""",
-    )
-    .replace(
-        "    options: {a: {}, b: {}}\noutputs:\n",
-        """\
-    options:
-      a: {incompatible_with: [other.d.b]}
-      b: {}
-outputs:
-""",
-    )
-    .replace(
-        "universes:\n",
-        """\
+FILES = {
+    "astra.yaml": ROOT,
+    "subanalysis/astra.yaml": SUBANALYSIS,
+    "subanalysis/data/input1.csv": "1\n",
+    "stage/astra.yaml": STAGE,
+    "stage/inner/astra.yaml": INNER,
+}
+
+LIBRARY = ROOT + "  v1:\n    derived_from: u1\n"
+"""The root of a repository of its own, with a universe `v1`."""
+
+BROKEN_STAGE = (
+    STAGE
+    + """\
+  misread:
+    type: metric
+    format: json
+    inputs:
+      - stage_out#previous_u1      # the working tree's, in previous's u1
+      - inner.chosen#previous_u1   # the working tree's switch, in previous's u1
+    recipe:
+      command: python make.py '{output}'
+"""
+)
+"""`stage`, pinning its own output, and `inner`'s switch, to `previous`'s `u1`, by the root's
+import `previous_u1`."""
+
+
+def broken_root(commit: str) -> str:
+    """A root that declares `previous`, the repository at `commit`, and uses what is
+    `previous`'s in its own universes, in each place a use can be written. `output8` reads
+    through `nothere`, which names nothing, and `u4` has no effective selection."""
+    return (
+        ROOT.replace(
+            "decisions:\n  decision1:\n",
+            f"analyses:\n  previous: {{path: ., commit: '{commit}'}}\ndecisions:\n  decision1:\n",
+            1,
+        ).replace(
+            "universes:\n",
+            """\
   output7:
     type: metric
     format: json
     inputs:
-      - undriven.output1           # UNDRIVEN_DECLARATION
-      - undriven.output1#u1        # UNDRIVEN_DECLARATION
-      - stage.inner_undriven.out
-      - stage_undriven.inner.out
-      - other.other_out
-      - other.other_out#u1
-      - stage.stage_other
-    decisions: [other.d]
+      - previous.stage.inner.out          # previous's, in the root's universes
+      - previous.stage.inner.out#u1       # previous's, pinned to the root's u1
+      - previous.stage.inner.chosen       # previous's switch
+      - previous.stage.inner.out#previous_u1
+      - stage.misread
+    decisions: [previous.decision1]
     recipe:
       command: python make.py '{output}'
+  gate:
+    switch: previous.stage.d
+    cases: {a: output6, b: output6}
   output8:
     type: metric
     format: json
@@ -179,136 +167,158 @@ outputs:
       command: python make.py '{output}'
 universes:
 """,
-    )
-    + """\
-  u3:
-    decisions: {decision1: a, subanalysis.decision1: a, stage.d: a, inner.d: a}
+        )
+        + """\
   u4:
     derived_from: u9
+  previous_u1: {analysis: previous, universe: u1}
 """
-)
-"""Reads through undriven declarations, uses of `other`'s output and decision in the
-root's universes, in each place a use can be written, and `u3`'s key `inner.d`, which drives the
-root's `inner` beside `stage.inner`. `output8` reads through `nothere`, which names nothing,
-and `u4` has no effective selection."""
-
-
-def files(root: str, stage: str) -> dict[str, str]:
-    return {
-        "astra.yaml": root,
-        "subanalysis/astra.yaml": SUBANALYSIS,
-        "subanalysis/data/input1.csv": "1\n",
-        "stage/astra.yaml": stage,
-        "stage/inner/astra.yaml": INNER,
-        "other/astra.yaml": OTHER,
-    }
+    )
 
 
 @pytest.fixture(scope="module")
 def kept(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
-    return api.validate(repository(tmp_path_factory.mktemp("kept"), files(ROOT, STAGE)))
+    return api.validate(repository(tmp_path_factory.mktemp("kept"), FILES))
 
 
 @pytest.fixture(scope="module")
 def broken(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
-    top = repository(tmp_path_factory.mktemp("broken"), files(BROKEN_ROOT, BROKEN_STAGE))
-    return api.validate(top)
+    top = repository(tmp_path_factory.mktemp("broken"), FILES)
+    files = {"astra.yaml": broken_root(head(top)), "stage/astra.yaml": BROKEN_STAGE}
+    return api.validate(repository(top, files))
 
 
 def found(report: api.ValidationReport, code: str) -> list[tuple[str, str]]:
     return [(d.location.file, d.location.pointer) for d in report.diagnostics if d.code == code]
 
 
-def test_reads_through_driven_declarations_keep_both_rules(kept: api.ValidationReport) -> None:
-    """The root's universes drive `subanalysis`, `stage` and `stage.inner`, so its
-    `output6` reads their outputs built per universe without a pin, or pinned to `u1`; and
-    `subanalysis` consumes the root's `decision1` as `parent.decision1`, since the analysis whose
-    universe is being built is always built in it."""
+def message(report: api.ValidationReport, file: str, pointer: str) -> str:
+    (diagnostic,) = [
+        d
+        for d in report.diagnostics
+        if d.code == "NOT_BUILT_IN_UNIVERSE"
+        and (d.location.file, d.location.pointer) == (file, pointer)
+    ]
+    return diagnostic.message
+
+
+def test_what_the_working_tree_holds_is_read_in_the_roots_universes(
+    kept: api.ValidationReport,
+) -> None:
+    """The root's universes select the decisions of `subanalysis`, `stage` and `stage.inner`, so
+    its `output6` reads their outputs built per universe, and a switch, without a pin, or pinned
+    to `u1`; and `subanalysis` uses the root's `decision1` as `parent.decision1`: all are of one
+    repository and revision, whichever folder declares them."""
     assert kept.diagnostics == ()
 
 
-def test_a_read_through_an_undriven_declaration_breaks_undriven_declaration(
+def test_each_use_of_another_revisions_element_in_a_universe_here_breaks_it(
     broken: api.ValidationReport,
 ) -> None:
-    """`undriven.output1` and `undriven.output1#u1` break `UNDRIVEN_DECLARATION`, though
-    `subanalysis`'s folder is driven through `subanalysis`; so do `stage.inner_undriven.out`, though
-    the root drives `stage`, and `stage_undriven.inner.out`, though it drives `stage.inner`. Each is
-    built in the root's universes, so `NOT_BUILT_IN_UNIVERSE` holds."""
-    reads = {("astra.yaml", f"/outputs/output7/inputs/{index}") for index in range(4)}
-    assert reads <= set(found(broken, "UNDRIVEN_DECLARATION"))
-    assert not reads & set(found(broken, "NOT_BUILT_IN_UNIVERSE"))
-    messages = {d.location.pointer: d.message for d in broken.diagnostics}
-    assert (
-        "through `stage.inner_undriven`, which this file's universes don't"
-        in (messages["/outputs/output7/inputs/2"])
-    )
-    assert "through `stage_undriven`, which" in messages["/outputs/output7/inputs/3"]
-
-
-def test_each_use_of_an_analysis_not_built_breaks_both_rules_in_the_drivers_file(
-    broken: api.ValidationReport,
-) -> None:
-    """`other` isn't built in the root's universes, so in the root's file its output read without a
-    pin or pinned to `u1`, and its decision listed by a planned result's output, break both rules;
-    in `stage`'s file, where `stage_other` reads its output and lists its decision,
-    NOT_BUILT_IN_UNIVERSE alone holds them. Reads through driven declarations, and the root's
-    constraint naming `other`'s decision, which uses nothing (Rules), break neither."""
-    uses = [
-        ("astra.yaml", "/outputs/output7/inputs/4"),
-        ("astra.yaml", "/outputs/output7/inputs/5"),
+    """`previous` is the repository at a commit, which builds its results in its own universes:
+    in the root's file, its output read without a pin or pinned to the root's `u1`, its switch
+    read, its decision listed, and its decision switched on, each break NOT_BUILT_IN_UNIVERSE,
+    an error, at the address; pinned to `previous`'s own `u1`, through the import, the output is
+    read where it is built."""
+    here = [
+        ("astra.yaml", "/outputs/output7/inputs/0"),
+        ("astra.yaml", "/outputs/output7/inputs/1"),
+        ("astra.yaml", "/outputs/output7/inputs/2"),
         ("astra.yaml", "/outputs/output7/decisions/0"),
+        ("astra.yaml", "/outputs/gate/switch"),
     ]
-    in_stage = [
-        ("stage/astra.yaml", "/outputs/stage_other/inputs/0"),
-        ("stage/astra.yaml", "/outputs/stage_other/decisions/0"),
-    ]
-    assert found(broken, "NOT_BUILT_IN_UNIVERSE") == uses + in_stage
-    reads = [("astra.yaml", f"/outputs/output7/inputs/{index}") for index in range(4)]
-    assert sorted(found(broken, "UNDRIVEN_DECLARATION")) == sorted(uses + reads)
-    message = next(
-        d.message
-        for d in broken.diagnostics
-        if d.code == "NOT_BUILT_IN_UNIVERSE" and d.location.pointer == "/outputs/output7/inputs/4"
-    )
-    assert "reads an output of `other` in `u1`, `u2` and `u3`, where that analysis" in message
-    in_stage = next(d.message for d in broken.diagnostics if d.location.file == "stage/astra.yaml")
-    assert "in `u1`, `u2` and `u3` of `.`, where" in in_stage
+    assert [at for at in found(broken, "NOT_BUILT_IN_UNIVERSE") if at[0] == "astra.yaml"] == here
+    assert ("astra.yaml", "/outputs/output7/inputs/3") not in found(broken, "NOT_BUILT_IN_UNIVERSE")
+    assert all(d.level == "error" for d in broken.diagnostics if d.code == "NOT_BUILT_IN_UNIVERSE")
+    unpinned = message(broken, "astra.yaml", "/outputs/output7/inputs/0")
+    assert unpinned.startswith("`previous.stage.inner.out` reads an output in `u1` and `u2`, ")
+    assert "read through `previous`, declared with a `commit`" in unpinned
+    assert unpinned.endswith("Pin one of them")
+    pinned = message(broken, "astra.yaml", "/outputs/output7/inputs/1")
+    assert pinned.startswith("`previous.stage.inner.out#u1` pins an output to `u1`, ")
+    listed = message(broken, "astra.yaml", "/outputs/output7/decisions/0")
+    assert listed.startswith("`previous.decision1` lists a decision in `u1` and `u2`, ")
+    assert listed.endswith("Use a decision of this repository instead")
+    switched = message(broken, "astra.yaml", "/outputs/gate/switch")
+    assert switched.startswith("`previous.stage.d` switches on a decision in `u1` and `u2`, ")
 
 
-def test_a_result_reached_through_two_driven_chains_breaks_result_in_two_places(
+def test_what_the_working_tree_holds_pinned_to_another_revisions_universe_breaks_it(
     broken: api.ValidationReport,
 ) -> None:
-    """Keys go through the root's `inner` and `stage.inner`, so `inner`'s `out`, planned in
-    each of the root's universes, has two names; it is reported, as a warning, at the root's
-    `inner` and `stage`, each with the other as a related place. Driven through `stage.inner`
-    alone, as in the keeping stack, it has one."""
-    two = [d for d in broken.diagnostics if d.code == "RESULT_IN_TWO_PLACES"]
-    assert [(d.level, d.location.file, d.location.pointer) for d in two] == [
-        ("warning", "astra.yaml", "/analyses/stage"),
-        ("warning", "astra.yaml", "/analyses/inner"),
+    """Case 146: in `stage`'s file, `stage_out#previous_u1` pins `stage`'s own output, and
+    `inner.chosen#previous_u1` the working tree's switch, to `previous`'s `u1`, through the
+    root's import: each is reported where it is written, naming the universe as another
+    repository's. What `stage_out` and `chosen` read and use in turn there, of the working tree
+    too, is reported no more."""
+    in_stage = [at for at in found(broken, "NOT_BUILT_IN_UNIVERSE") if at[0] != "astra.yaml"]
+    assert in_stage == [
+        ("stage/astra.yaml", "/outputs/misread/inputs/0"),
+        ("stage/astra.yaml", "/outputs/misread/inputs/1"),
     ]
-    assert [[r.pointer for r in d.related] for d in two] == [
-        ["/analyses/inner"],
-        ["/analyses/stage"],
-    ]
-    assert "`out` in `u1`, `u2` and `u3` has two names, `stage.inner.out` and `inner.out`" in (
-        two[0].message
+    own = message(broken, "stage/astra.yaml", "/outputs/misread/inputs/0")
+    assert own.startswith(
+        "`stage_out#previous_u1` pins an output to `u1` of the repository read at `"
     )
+    assert "a universe of another repository than its own" in own
+    switch = message(broken, "stage/astra.yaml", "/outputs/misread/inputs/1")
+    assert switch.startswith("`inner.chosen#previous_u1` pins a switch to `u1` of the repository")
+    assert not [d for d in broken.diagnostics if d.location.file == "stage/inner/astra.yaml"], (
+        "nothing is reported in the file of what is misread"
+    )
+
+
+def test_nothing_follows_for_the_universes_from_what_is_another_revisions(
+    broken: api.ValidationReport,
+) -> None:
+    """A universe uses only decisions of its own repository and revision, so the root's
+    universes miss none of `previous`'s that `output7` and `gate` bring in, and `previous`'s own
+    miss none of the working tree's: NOT_BUILT_IN_UNIVERSE is the one rule broken, beside the
+    address and the `derived_from` that name nothing."""
+    assert {d.code for d in broken.diagnostics} == {
+        "NOT_BUILT_IN_UNIVERSE",
+        "UNRESOLVED_ADDRESS",
+        "UNKNOWN_DERIVED_FROM",
+    }
 
 
 def test_nothing_is_checked_where_it_is_undetermined(
     broken: api.ValidationReport,
 ) -> None:
-    """No rule on the universe being built is checked in `u4`, which has no effective
-    selection, nor through `nothere`, which names nothing."""
-    ours = [
-        d for d in broken.diagnostics if d.code in ("NOT_BUILT_IN_UNIVERSE", "UNDRIVEN_DECLARATION")
-    ]
+    """The rule isn't checked in `u4`, which has no effective selection, nor through `nothere`,
+    which names nothing."""
+    ours = [d for d in broken.diagnostics if d.code == "NOT_BUILT_IN_UNIVERSE"]
     assert not [d for d in ours if "`u4`" in d.message]
     assert not [d for d in ours if d.location.pointer.startswith("/outputs/output8/inputs/")]
     assert [
         d.code for d in broken.diagnostics if d.location.pointer == "/outputs/output8/inputs/0"
     ] == ["UNRESOLVED_ADDRESS"]
+
+
+def test_a_submodules_output_is_built_in_its_own_universes(tmp_path: Path) -> None:
+    """A submodule is another repository, read at the commit its gitlink records: its output
+    built per universe, reached by the folder's name, is read pinned to one of its own
+    universes, which a pin with no entry at the root falls to, and never in the root's."""
+    library = repository(tmp_path / "library", {**FILES, "astra.yaml": LIBRARY})
+    top = repository(tmp_path / "root", {"astra.yaml": 'spec_version: "0.1.0"\n'})
+    git(top, "submodule", "add", "--quiet", library.as_uri(), "lib")
+    root = """\
+spec_version: "0.1.0"
+outputs:
+  result:
+    type: metric
+    format: json
+    inputs: [lib.stage.inner.out#v1, lib.stage.inner.out]
+    recipe:
+      command: python make.py '{output}'
+universes:
+  u1: {}
+"""
+    report = api.validate(repository(top, {"astra.yaml": root}))
+    assert [(d.code, d.location.pointer) for d in report.diagnostics] == [
+        ("NOT_BUILT_IN_UNIVERSE", "/outputs/result/inputs/1")
+    ]
+    assert "a submodule, read at the commit its gitlink records" in report.diagnostics[0].message
 
 
 PREVIOUS = """\
@@ -338,7 +348,7 @@ COMPARED = """\
     format: csv
     inputs:
       - output1#u1
-      - previous.output1#u1           # UNDRIVEN_DECLARATION, NOT_BUILT_IN_UNIVERSE
+      - previous.output1#u1           # NOT_BUILT_IN_UNIVERSE
       - previous.output1#previous_u1
     recipe:
       command: python make.py '{output}'
@@ -353,9 +363,9 @@ universes:
 
 def test_an_earlier_commits_result_is_read_through_an_import(tmp_path: Path) -> None:
     """Where `previous` names the analysis's own folder at a commit and both have a `u1`,
-    `previous.output1#u1` names the analysis's own `u1`, which doesn't build `previous`, so it
-    breaks `UNDRIVEN_DECLARATION` and `NOT_BUILT_IN_UNIVERSE`, and plans nothing more; with the
-    import, `previous.output1#previous_u1` reads `output1` in `previous`'s own `u1`."""
+    `previous.output1#u1` names the root's own `u1`, which builds nothing of `previous`, so it
+    breaks `NOT_BUILT_IN_UNIVERSE`; with the import, `previous.output1#previous_u1` reads
+    `output1` in `previous`'s own `u1`, a result in scope."""
     top = repository(tmp_path, {"astra.yaml": PREVIOUS, "data/input1.csv": "1\n"})
     commit = git(top, "rev-parse", "HEAD").strip()
     declared = f"analyses:\n  previous:\n    path: .\n    commit: {commit}\ninputs:\n"
@@ -363,18 +373,11 @@ def test_an_earlier_commits_result_is_read_through_an_import(tmp_path: Path) -> 
     repository(top, {"astra.yaml": later})
     report = api.validate(top)
     pinned = [(d.code, d.location.pointer) for d in report.diagnostics]
-    assert pinned == [
-        ("NOT_BUILT_IN_UNIVERSE", "/outputs/compared/inputs/1"),
-        ("UNDRIVEN_DECLARATION", "/outputs/compared/inputs/1"),
-    ]
+    assert pinned == [("NOT_BUILT_IN_UNIVERSE", "/outputs/compared/inputs/1")]
     stack = bind(WorktreeReader(top, Repository(top)), "")[0]
     assert stack is not None
-    planned = Context(stack, Catalogue.load()).building.planned
-    assert list(planned) == [
-        (Element(Identity(""), "output", "output1"), Element(Identity(""), "universe", "u1")),
-        (Element(Identity(""), "output", "compared"), None),
-        (
-            Element(Identity("", commit), "output", "output1"),
-            Element(Identity("", commit), "universe", "u1"),
-        ),
-    ]
+    scope = Context(stack, Catalogue.load()).scope
+    here, there = Identity(""), Identity("", commit)
+    assert (Element(here, "output", "output1"), Element(here, "universe", "u1")) in scope
+    assert (Element(here, "output", "compared"), None) in scope
+    assert (Element(there, "output", "output1"), Element(there, "universe", "u1")) in scope

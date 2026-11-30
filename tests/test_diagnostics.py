@@ -15,8 +15,8 @@ AT = Location("astra.yaml", "", None, None)
 def test_a_must_is_an_error_and_a_should_a_warning() -> None:
     catalogue = Catalogue.load()
     assert catalogue.diagnostic("MISSING_FIELD", "m", AT).level == "error"
-    assert catalogue.rules["RESULT_IN_TWO_PLACES"].level == "SHOULD"
-    assert catalogue.diagnostic("RESULT_IN_TWO_PLACES", "m", AT).level == "warning"
+    assert catalogue.rules["INACTIVE_DECISION"].level == "SHOULD"
+    assert catalogue.diagnostic("INACTIVE_DECISION", "m", AT).level == "warning"
 
 
 def test_a_code_missing_from_the_catalogue_is_an_internal_error() -> None:

@@ -1,4 +1,4 @@
-"""The validator rules, in a module for each subject: names, inputs, decisions, and so on.
+"""The validator rules, in a module for each subject: names, folders, inputs, and so on.
 
 A rule module has `CODES`, the codes it reports, and `check(context)`, the diagnostics it
 finds in a `Context`. It plugs in by being listed in `MODULES`. `validate()` lists every
@@ -11,16 +11,18 @@ from collections.abc import Iterable
 from typing import Protocol
 
 from astra._internal.analysis.rules import (
+    collisions,
     commits,
     decisions,
     declarations,
-    driving,
+    folders,
     inputs,
     insights,
     names,
     outputs,
     pins,
     recipes,
+    selections,
     universes,
 )
 from astra._internal.analysis.rules.context import Context
@@ -35,6 +37,8 @@ class RuleModule(Protocol):
 
 MODULES: tuple[RuleModule, ...] = (
     names,
+    folders,
+    collisions,
     inputs,
     decisions,
     outputs,
@@ -43,7 +47,7 @@ MODULES: tuple[RuleModule, ...] = (
     pins,
     insights,
     declarations,
-    driving,
+    selections,
     commits,
 )
 
@@ -52,9 +56,9 @@ CODES = frozenset(code for module in MODULES for code in module.CODES)
 
 
 def check(context: Context) -> list[Diagnostic]:
-    """Every diagnostic of every rule module. A `MUST` this root's pass finds in the files of
-    an analysis from a commit, which isn't among those it breaks as its own root there, has the
-    declarations that lead to it as related places (`commits.related`)."""
+    """Every diagnostic of every rule module. A `MUST` this pass finds in the files of an
+    analysis from a commit, which isn't among those it breaks judged on its own there, has the
+    places that lead to its tree as related places (`commits.related`)."""
     judged = list(commits.check(context))
     found = [d for module in MODULES if module is not commits for d in module.check(context)]
     return [*commits.related(context, found, set(judged)), *judged]

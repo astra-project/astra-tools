@@ -43,9 +43,11 @@ def command(
 ) -> None:
     """Validate an ASTRA analysis, or the whole project.
 
-    FILE is an analysis's astra.yaml, or its folder; each analysis it declares is validated
-    with it. With no FILE, every root analysis under the current directory is validated: each
-    astra.yaml no other one declares; hidden, vendored and results directories are skipped.
+    FILE is an analysis's astra.yaml, or its folder; the analysis at the top of its repository
+    and every analysis the two lead to, by an alias or a folder's name, are validated with it.
+    With no FILE, every analysis under the current directory is validated, each astra.yaml
+    that no other one found leads to on its own; hidden, vendored and results directories are
+    skipped.
     Analyses from another repository are fetched into the cache, once each; with --offline,
     nothing is fetched.
 
@@ -61,7 +63,7 @@ def command(
 
     With --json, the report is printed as JSON, as `astra.api.validate` gives it: its root,
     whether it is valid, and its diagnostics. For FILE it is the one report; with no FILE, a
-    list of them, one for each root analysis. The exit code is unchanged: 0 when every analysis
+    list of them, one for each analysis validated. The exit code is unchanged: 0 when every analysis
     is valid, 1 when one breaks a MUST or a quote isn't verified, and 2 when one can't be
     validated.
     """
@@ -147,8 +149,8 @@ def _validate_one(
 
 
 def _insights(stack: Stack) -> dict[str, dict[str, Insight]]:
-    """The prior insights and findings of the root of `stack`."""
-    analysis = stack.analysis(stack.root)
+    """The prior insights and findings of the analysis `stack` was asked for."""
+    analysis = stack.analysis(stack.start)
     found = {"prior_insights": analysis.prior_insights, "findings": analysis.findings}
     return {label: dict(insights) for label, insights in found.items() if insights}
 
@@ -170,8 +172,9 @@ def _suggest(insights: dict[str, dict[str, Insight]]) -> None:
 
 
 def _verify(stack: Stack) -> tuple[list[Diagnostic], list[str]]:
-    """Seek the quotes of the root's evidence in the cached papers, as `astra.api.verify_quote`
-    does. Gives an error for each that isn't found, at its place in the root's file, as a
+    """Seek the quotes of the evidence of the analysis `stack` was asked for in the cached
+    papers, as `astra.api.verify_quote` does. Gives an error for each that isn't found, at its
+    place in that analysis's file, as a
     validation error is given: `EVIDENCE_PAPER_MISSING` at the `doi` of one whose paper isn't
     in the cache, `EVIDENCE_PAPER_UNREADABLE` where the paper's text can't be read, and
     `EVIDENCE_QUOTE_NOT_FOUND` at a `quote` that isn't in its paper, or isn't on the page its
@@ -225,7 +228,7 @@ def _verify(stack: Stack) -> tuple[list[Diagnostic], list[str]]:
                             "from the paper, and check the DOI and version"
                         )
                 failed += 1
-                at = stack.location(stack.root, (label, insight_id, "evidence", index, field))
+                at = stack.location(stack.start, (label, insight_id, "evidence", index, field))
                 found.append(Diagnostic(code, "error", message, at))
         parts = [f"{verified}/{verified + artifacts + unquoted + failed} verified"]
         if artifacts:
@@ -240,8 +243,8 @@ def _verify(stack: Stack) -> tuple[list[Diagnostic], list[str]]:
 
 
 def _roots(top: Path) -> list[Path]:
-    """The folder of each root analysis under `top`: each astra.yaml that no other one found
-    declares, directly or not, a folder before those below it."""
+    """The folder of each analysis to validate under `top`: each astra.yaml that the stack of
+    no other one found holds, a folder before those below it."""
     found: list[Path] = []
     for folder, children, files in os.walk(top):
         children[:] = sorted(c for c in children if not c.startswith(".") and c not in SKIPPED)
@@ -260,13 +263,13 @@ def _roots(top: Path) -> list[Path]:
 
 
 def _declared(stack: Stack, folder: Path) -> set[Path]:
-    """The folders, in the working tree, of the analyses `stack`'s root declares, directly or
-    not: they are validated with it."""
+    """The folders, in the working tree, of the other analyses of `stack`, whose analysis is in
+    `folder`: they are validated with it."""
     top = folder
-    for _ in Path(stack.root.folder).parts:  # the root's folder is a path from the tree's top
+    for _ in Path(stack.start.folder).parts:  # its folder is a path from the tree's top
         top = top.parent
     return {
         (top / identity.folder).resolve()
         for identity in stack.analyses
-        if identity.commit is None and identity != stack.root
+        if identity.commit is None and identity != stack.start
     }

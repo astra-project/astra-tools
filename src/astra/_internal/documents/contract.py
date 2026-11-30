@@ -2,8 +2,8 @@
 
 `analysis.schema.json` is the contract of an `astra.yaml` and `provenance.schema.json` that of a
 record: a document breaks no schema rule exactly when a JSON Schema draft 2019-09 validator
-reports no error for it. jsonschema's `Draft201909Validator` checks it here, with one keyword
-replaced: `pattern`, whose `$` matches only at the end, as ECMA-262's does.
+reports no error for it. jsonschema's `Draft201909Validator` checks it here: each `pattern` of
+the schemas guards its `$` (`$(?!\n)`), so that Python's matches where ECMA-262's does.
 
 Each file is read by the schema of the minor version it states, so
 `spec_version` is read first. An `astra.yaml` whose well-formed version is outside 0.1 is
@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from importlib.resources import files
 from types import MappingProxyType
@@ -75,14 +75,12 @@ class Contract:
 
     @classmethod
     def load(cls, catalogue: Catalogue) -> Contract:
-        from jsonschema import Draft201909Validator, validators
+        from jsonschema import Draft201909Validator
 
-        keywords = {"pattern": _pattern}
-        validator = validators.extend(Draft201909Validator, keywords)  # type: ignore[no-untyped-call]
         schemas: dict[str, _Schema] = {}
         for name in SCHEMA_NAMES:
             content = json.loads(schema_file(name).read_text(encoding="utf-8"))
-            schemas[name] = _Schema(content["$id"], _index(content), validator(content))
+            schemas[name] = _Schema(content["$id"], _index(content), Draft201909Validator(content))
         return cls(catalogue, MappingProxyType(schemas))
 
     def check_analysis(self, document: Document, file: str) -> tuple[Diagnostic, ...]:
@@ -148,37 +146,6 @@ def _index(schema: Mapping[str, Any]) -> Mapping[int, str]:
         elif isinstance(node, list):
             todo.extend((child, f"{pointer}/{index}") for index, child in enumerate(node))
     return MappingProxyType(pointers)
-
-
-def _pattern(
-    validator: Draft201909Validator, pattern: str, instance: Any, schema: Mapping[str, Any]
-) -> Iterator[ValidationError]:
-    """JSON Schema's `pattern`, matched as ECMA-262 matches it."""
-    from jsonschema.exceptions import ValidationError
-
-    if validator.is_type(instance, "string") and not re.search(_ecma_262(pattern), instance):
-        yield ValidationError(f"{instance!r} does not match {pattern!r}")
-
-
-def _ecma_262(pattern: str) -> str:
-    """`pattern` with each `$` outside a character class written `\\Z`: ECMA-262's `$` matches
-    only at the end of the value, and Python's also before a final line break."""
-    out, in_class, index = [], False, 0
-    while index < len(pattern):
-        char = pattern[index]
-        if char == "\\":
-            out.append(pattern[index : index + 2])
-            index += 2
-            continue
-        if in_class:
-            in_class = char != "]"
-        elif char == "[":
-            in_class = True
-        elif char == "$":
-            char = "\\Z"
-        out.append(char)
-        index += 1
-    return "".join(out)
 
 
 _KINDS: Mapping[str, str] = MappingProxyType(

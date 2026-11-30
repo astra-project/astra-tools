@@ -1,10 +1,10 @@
 """`astra view`: an analysis as it is in one of its universes, shown from its resolved model
 (`api.resolve`): the option the universe selects for each decision it uses, then each result
-planned in it, with where its bytes go, what each entry of its output's `inputs` reads there
+in scope in it, with where its bytes go, what each entry of its output's `inputs` reads there
 and its command as it runs.
 
-The stack is the worked example, with a `subanalysis` the root's universes drive, and an
-`other` from another repository, read pinned to its own `v1`.
+The stack is the worked example, with a `subanalysis` whose decision the root's universes
+select, and an `other` from another repository, read pinned to its own `v1`.
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ from tests.test_resolve import TABLES
 ROOT = """\
 spec_version: "0.1.0"
 analyses:
-  subanalysis: {path: subanalysis}
   other: %s
 inputs:
   input1: {path: data/input1.csv}
@@ -130,7 +129,7 @@ universes:
 FROM_COMMIT = """\
 spec_version: "0.1.0"
 analyses:
-  lib: {path: lib, commit: "%s"}
+  earlier: {path: lib, commit: "%s"}
 decisions:
   method:
     options: {a: {}, b: {}}
@@ -138,7 +137,7 @@ outputs:
   result:
     type: table
     format: csv
-    inputs: [lib.once]
+    inputs: [earlier.once]
     decisions: [method]
     recipe:
       command: python make.py {inputs} '{decisions.method}' '{output}'
@@ -146,7 +145,8 @@ universes:
   u1:
     decisions: {method: a}
 """
-"""A root that reads `lib`, at a commit, only as `lib` builds it: its `once`, built once."""
+"""A root that reads its folder `lib` at a commit, under an alias of another name than the
+folder's, only as it was built there: its `once`, built once."""
 
 
 def astra(*args: str) -> Result:
@@ -166,23 +166,23 @@ def top(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_astra_view_shows_the_analysis_in_one_universe(top: Path) -> None:
     """The option `u1` selects for each decision it uses, by the decision's ref, the root's and
     `subanalysis`'s; none of `other`'s `d` and `e`, which no universe of the root uses, as the
-    root reads `other` only pinned to its own `v1`. Then each result planned in `u1`, each after
-    what it reads: the root's result of `subanalysis`'s `output1`, whose recipe runs in
-    `subanalysis`'s folder, and the root's `output1`, with what each entry of its `inputs` reads
-    there, an input by its ref and a result by its id. `output2`, built once, and `other`'s
-    results in `v1` are planned in no universe of the root's."""
+    root reads `other` only pinned to its own `v1`. Then each result in scope in `u1`, each
+    after what it reads: `subanalysis`'s `output1`, kept in `subanalysis`'s folder, where its
+    recipe runs, and the root's `output1`, with what each entry of its `inputs` reads there, an
+    input by its ref and a result by its id. `output2`, built once, and `other`'s results in
+    `v1` are in no universe of the root's."""
     result = astra("view", "u1", str(top))
     assert result.exit_code == 0, result.output
     assert result.stdout.splitlines() == [
         "universe u1",
         "  decisions.decision1 = a",
         "  subanalysis.decisions.decision1 = a",
-        "subanalysis.output1#u1  results/u1/subanalysis.output1.json",
-        "  $ python make.py 'a' '../results/u1/subanalysis.output1.json'",
+        "subanalysis.output1#u1  subanalysis/results/u1/output1.json",
+        "  $ python make.py 'a' 'results/u1/output1.json'",
         "output1#u1  results/u1/output1.json",
         "  input1 reads inputs.input1",
         "  subanalysis.output1 reads subanalysis.output1#u1",
-        "  $ python src/output1.py 'data/input1.csv' 'results/u1/subanalysis.output1.json' 'a' "
+        "  $ python src/output1.py 'data/input1.csv' 'subanalysis/results/u1/output1.json' 'a' "
         "'results/u1/output1.json'",
     ]
 
@@ -200,7 +200,7 @@ def test_astra_view_in_another_universe(top: Path) -> None:
     ids = [line.split("  ")[0] for line in lines[3:] if not line.startswith(" ")]
     assert ids == ["subanalysis.output1#u2", "output1#u2"]
     assert "  subanalysis.output1 reads subanalysis.output1#u2" in lines
-    assert "  $ python make.py 'b' '../results/u2/subanalysis.output1.json'" in lines
+    assert "  $ python make.py 'b' 'results/u2/output1.json'" in lines
 
 
 def test_astra_view_shows_what_an_entry_reads_through_a_switch(tmp_path: Path) -> None:
@@ -229,8 +229,8 @@ def test_astra_view_shows_what_an_entry_reads_through_a_switch(tmp_path: Path) -
 def test_astra_view_shows_no_command_for_what_isnt_built_from_the_working_tree_alone(
     tmp_path: Path,
 ) -> None:
-    """`result#u1` reads `lib`'s own result, from the commit `lib` is read at, by the id
-    `lib:once`, which a runner reads at that commit and doesn't build: it has no command to
+    """`result#u1` reads `lib`'s own result, from the commit `earlier` reads it at, by the id
+    `earlier.once`, which a runner reads at that commit and doesn't build: it has no command to
     show."""
     files = {"astra.yaml": MINIMAL, "lib/astra.yaml": TABLES, "lib/data/table.csv": "1\n"}
     top = repository(tmp_path, files)
@@ -242,7 +242,7 @@ def test_astra_view_shows_no_command_for_what_isnt_built_from_the_working_tree_a
         "universe u1",
         "  decisions.method = a",
         "result#u1  results/u1/result.csv",
-        "  lib.once reads lib:once",
+        "  earlier.once reads earlier.once",
     ]
 
 
@@ -252,6 +252,26 @@ def test_astra_view_of_a_universe_the_root_hasnt_is_a_usage_error(top: Path, uni
     result = astra("view", universe, str(top))
     assert result.exit_code == 2
     assert f"no universe `{universe}`: its universes are u1, u2" in result.stderr
+
+
+def test_astra_view_from_a_sub_analysis_shows_the_roots_universe(top: Path) -> None:
+    """A repository's universes are its root's, whichever of its analyses is asked for: asked
+    for `subanalysis`, `u1` is the same universe with the same results, each file from
+    `subanalysis`'s folder, and each command as it runs in its own analysis's."""
+    result = astra("view", "u1", str(top / "subanalysis"))
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines() == [
+        "universe u1",
+        "  decisions.decision1 = a",
+        "  subanalysis.decisions.decision1 = a",
+        "subanalysis.output1#u1  results/u1/output1.json",
+        "  $ python make.py 'a' 'results/u1/output1.json'",
+        "output1#u1  ../results/u1/output1.json",
+        "  input1 reads inputs.input1",
+        "  subanalysis.output1 reads subanalysis.output1#u1",
+        "  $ python src/output1.py 'data/input1.csv' 'subanalysis/results/u1/output1.json' 'a' "
+        "'results/u1/output1.json'",
+    ]
 
 
 def test_an_invalid_analysis_has_no_view(tmp_path: Path) -> None:

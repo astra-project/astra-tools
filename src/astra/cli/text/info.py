@@ -14,13 +14,13 @@ from astra.model.resolved_analysis import Analysis, ResolvedAnalysis
 
 
 def show(resolved: ResolvedAnalysis, only: set[str] | None = None) -> None:
-    """Each analysis of `resolved`, the driving one first, with every part, or only the parts
-    `only` names."""
+    """Each analysis of `resolved`, the root of the repository first, with every part, or only
+    the parts `only` names."""
     out = console()
-    driving, *others = resolved.analyses
-    out.print(f"[bold]{escape(driving.label or 'Unknown')}[/bold]")
+    root, *others = resolved.analyses
+    out.print(f"[bold]{escape(root.label or 'Unknown')}[/bold]")
     out.print(f"Spec version: {escape(resolved.spec_version)}")
-    _analysis(out, driving, only, (_layout(resolved), f"Planned results: {len(resolved.results)}"))
+    _analysis(out, root, only, (_layout(resolved), f"Results in scope: {len(resolved.results)}"))
     for each in others:
         out.print()
         out.print(
@@ -43,19 +43,17 @@ def _file(analysis: Analysis) -> str:
 
 
 def _layout(resolved: ResolvedAnalysis) -> str:
-    """One line on the analyses the driving one declares, with the folders of those read in its
-    working tree."""
-    driving, by_key = resolved.analyses[0], {each.key: each for each in resolved.analyses}
-    declared = [by_key[key] for key in driving.declares.values()]
-    if not declared:
+    """One line on the other analyses of the stack: the sub-analyses, with their folders, and
+    how many are read at a commit."""
+    others = resolved.analyses[1:]
+    if not others:
         return ""
-    folders = sorted(f"{each.folder}/" for each in declared if each.commit is None)
-    noun = "sub-analysis" if len(declared) == 1 else "sub-analyses"
-    if len(folders) == len(declared):
-        return f"Layout: {len(declared)} {noun} in {', '.join(folders)}"
-    if folders:
-        return f"Layout: {len(declared)} {noun} ({len(folders)} in {', '.join(folders)})"
-    return f"Layout: {len(declared)} {noun}"
+    folders = sorted(f"{each.folder}/" for each in others if each.commit is None)
+    noun = "sub-analysis" if len(folders) == 1 else "sub-analyses"
+    local = f"{len(folders)} {noun} in {', '.join(folders)}" if folders else ""
+    pinned = len(others) - len(folders)
+    at_commit = f"{pinned} read at a commit" if pinned else ""
+    return "Layout: " + ", ".join(filter(None, (local, at_commit)))
 
 
 def _id(ref: str) -> str:

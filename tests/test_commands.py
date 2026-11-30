@@ -90,9 +90,9 @@ a decision no result of the universe uses."""
 
 
 def test_info_shows_the_analysis_in_brief(tmp_path: Path) -> None:
-    """The driving analysis's label and counts, then its inputs, outputs, decisions and
-    universes, each universe with what it selects; then each analysis it declares. A switch is
-    no output of the resolved analysis, so none is shown; it shows in what is planned, as
+    """The root's label and counts, then its inputs, outputs, decisions and universes, each
+    universe with what it selects; then each other analysis of the stack. A switch is
+    no output of the resolved analysis, so none is shown; it shows in what is in scope, as
     `output1` is built only where the switch takes it."""
     files = {"astra.yaml": MINIMAL, "subanalysis/astra.yaml": SUBANALYSIS, "data/input1.csv": "1\n"}
     top = repository(tmp_path, files)
@@ -104,7 +104,7 @@ def test_info_shows_the_analysis_in_brief(tmp_path: Path) -> None:
     assert lines[:2] == ["Example analysis", "Spec version: 0.1.0"]
     assert "Inputs: 1 | Outputs: 1 | Decisions: 1 | Universes: 2" in lines
     assert "Layout: 1 sub-analysis in subanalysis/" in lines
-    assert "Planned results: 1" in lines
+    assert "Results in scope: 1" in lines
     shown = " ".join(result.stdout.split())
     for part in ("Inputs:", "Outputs:", "Decisions:", "Universes:"):
         assert f"\n{part}\n" in result.stdout
@@ -116,9 +116,9 @@ def test_info_shows_the_analysis_in_brief(tmp_path: Path) -> None:
     assert "  u2: decisions.decision1 = b" in lines
 
 
-def test_info_shows_each_other_analysis_of_the_stack_after_the_driving_one(tmp_path: Path) -> None:
-    """Each analysis the driving one declares, directly or not, by its key and its file, one
-    at a commit with the commit."""
+def test_info_shows_each_other_analysis_of_the_stack_after_the_root(tmp_path: Path) -> None:
+    """Each analysis the root leads to, directly or not, by its key and its file, one at a
+    commit with the commit."""
     files = {"astra.yaml": MINIMAL, "subanalysis/astra.yaml": SUBANALYSIS, "data/input1.csv": "1\n"}
     top = repository(tmp_path, files)
     first = git(top, "rev-parse", "HEAD").strip()

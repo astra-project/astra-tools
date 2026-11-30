@@ -122,41 +122,30 @@ RUNNER = api.Runner("astra-tools-tests", "1")
 ENVIRONMENT = api.Environment("urn:example:environment1")
 
 
-def owner(analysis: api.ResolvedAnalysis, result: api.Result) -> api.Analysis:
-    """The analysis `result` belongs to: its universe's or, for a result built once, its
-    output's."""
-    for each in analysis.analyses:
-        held = each.outputs if result.universe is None else each.universes
-        if (result.universe or result.output) in [element.ref for element in held]:
-            return each
-    raise LookupError(result.id)
-
-
 def build(
     top: Path,
     folder: Path | None = None,
     *,
     commit: str | None = None,
-    made: Callable[[api.Result], bytes] = lambda result: f"{result.places[0].address}\n".encode(),
+    made: Callable[[api.Result], bytes] = lambda result: f"{result.id}\n".encode(),
 ) -> tuple[api.Result, ...]:
     """Build the analysis in `folder`, `top` by default, a folder of the working tree whose top
-    is `top`, as a runner would but without running a recipe: each planned result that isn't a
-    result from a commit, each after what it reads, gets the bytes `made` gives it at each of
-    its default places, and a record at each of its places, naming `commit` (HEAD by default) as
-    the commit its recipe ran from. What an entry reads of a result from a commit is got from
-    git. Nothing is committed. Gives the planned results."""
+    is `top`, as a runner would but without running a recipe: each result in scope that isn't a
+    result from a commit, each after what it reads, gets the bytes `made` gives it at its
+    default place, and a record at its place, naming `commit` (HEAD by default) as the commit
+    its recipe ran from. What an entry reads of a result from a commit is got from git. Nothing
+    is committed. Gives the results in scope."""
     root = folder or top
     commit = commit or head(top)
     analysis = api.resolve(root)
     inputs = {each.ref: each for found in analysis.analyses for each in found.inputs}
     results = {result.id: result for result in analysis.results}
     for result in analysis.results:
-        if owner(analysis, result).commit is not None:
+        if result.commit is not None:
             continue
         data = made(result)
-        for place in result.places:
-            (root / place.file_path).parent.mkdir(parents=True, exist_ok=True)
-            (root / place.file_path).write_bytes(data)
+        (root / result.file_path).parent.mkdir(parents=True, exist_ok=True)
+        (root / result.file_path).write_bytes(data)
         read_ = []
         for source in result.inputs:
             found: Digest
@@ -164,29 +153,28 @@ def build(
                 found = digest_file(root / inputs[source.input].path)
             else:
                 upstream = results[source.result or ""]
-                at = owner(analysis, upstream).commit
-                if at is None:
-                    found = digest_file(root / upstream.places[0].file_path)
+                if upstream.commit is None:
+                    found = digest_file(root / upstream.file_path)
                 else:
                     remotes = Remotes()
                     history = History(read(root, remotes), remotes)
-                    found = digest_bytes(history.get(upstream.places[0].address, at.id))
+                    found = digest_bytes(history.get(upstream.id, upstream.commit.id))
             read_.append(api.RecordedInput(source.entry, found.content_hash, found.size))
         hashed = digest_bytes(data)
         run = api.Generation(commit, ENVIRONMENT, RUNNER, tuple(read_))
-        api.write_records(root, result, hashed.content_hash, hashed.size, run)
+        api.write_record(root, result, hashed.content_hash, hashed.size, run)
     return analysis.results
 
 
 def remake(top: Path, id_: str, data: bytes, environment: api.Environment = ENVIRONMENT) -> None:
-    """Make the root's result `id_` again in the working tree `top`, as a runner would from
-    HEAD: `data` its bytes, and its record, of what it reads in the working tree, run in
+    """Make the result `id_` again in the working tree `top`, as a runner would from HEAD:
+    `data` its bytes, and its record, of what it reads in the working tree, run in
     `environment`."""
     analysis = api.resolve(top)
     paths = {each.ref: each.path for found in analysis.analyses for each in found.inputs}
-    paths |= {result.id: result.places[0].file_path for result in analysis.results}
+    paths |= {result.id: result.file_path for result in analysis.results}
     (result,) = [result for result in analysis.results if result.id == id_]
-    (top / result.places[0].file_path).write_bytes(data)
+    (top / result.file_path).write_bytes(data)
     found = [
         (source.entry, digest_file(top / paths[source.input or source.result or ""]))
         for source in result.inputs
@@ -194,4 +182,4 @@ def remake(top: Path, id_: str, data: bytes, environment: api.Environment = ENVI
     listed = tuple(api.RecordedInput(entry, d.content_hash, d.size) for entry, d in found)
     made = digest_bytes(data)
     run = api.Generation(head(top), environment, RUNNER, listed)
-    api.write_records(top, result, made.content_hash, made.size, run)
+    api.write_record(top, result, made.content_hash, made.size, run)

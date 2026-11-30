@@ -6,9 +6,12 @@ found in its folder's listing, so `data/A.csv` never names `data/a.csv`, even wh
 system ignores case. A symlink is an entry, and is never followed: at a path it is neither a
 file nor a folder, and a path through a symlinked folder names nothing.
 
-In the working tree, a folder that holds a `.git` of its own, a checked-out submodule, is a
-gitlink, whose entries are read on disk. At a commit, a path that crosses a gitlink goes on
-into the submodule, at the commit the gitlink pins.
+In the working tree, a folder that holds a `.git` of its own, another repository's checkout, is a
+gitlink, whose entries are read on disk: what it holds is another repository's, never tracked
+in this one. At a commit, a path that crosses a gitlink goes on into the submodule, at the
+commit the gitlink pins. An analysis is only ever read across a gitlink at a commit: in the
+working tree, at the one the gitlink has in HEAD, which binding asks of HEAD's reader
+(`CommitReader.enter`).
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ from types import MappingProxyType
 from typing import Literal, Protocol
 
 from astra._internal.sources.git import Objects, Repository, read_gitmodules
-from astra._internal.sources.paths import join, lies_inside
+from astra._internal.sources.paths import join
 from astra._internal.sources.remote import Remotes, resolve
 from astra.errors import NoAnalysisError
 
@@ -55,6 +58,11 @@ class Reader(Protocol):
         """What is at `path`; None if nothing is."""
         ...
 
+    def names(self, folder: str) -> tuple[str, ...]:
+        """The name of each entry of the folder at `folder`, exactly as it is spelled; none
+        where no folder is there."""
+        ...
+
     def follow(self, path: str) -> Path | None:
         """The file on disk that what is at `path` leads to, as the operating system follows
         it, through any link; None where it leads to no file, and for a tree that isn't on
@@ -62,24 +70,11 @@ class Reader(Protocol):
         for."""
         ...
 
-    def tracked(self, folder: str, paths: Collection[str]) -> frozenset[str]:
-        """Those of `paths` that are tracked in the repository that holds the analysis in
-        `folder`: read in the working tree, in its index; read at a commit, in that commit's
-        tree; either way reached through no gitlink."""
+    def tracked(self, paths: Collection[str]) -> frozenset[str]:
+        """Those of `paths` that are tracked in the repository read: in the working tree, in
+        its index; at a commit, in that commit's tree; either way reached through no
+        gitlink."""
         ...
-
-    def holding(self, folder: str) -> tuple[Repository, str]:
-        """The repository that holds the analysis in `folder`, the innermost, and the folder as
-        a path from its top."""
-        ...
-
-
-def in_repository(reader: Reader, folder: str, path: str) -> tuple[Repository, str]:
-    """The repository that holds the analysis in `folder` (`Reader.holding`), and `path`, a
-    file of that analysis from the top of the tree `reader` reads, as a path from that
-    repository's top."""
-    repo, inner = reader.holding(folder)
-    return repo, posixpath.join(inner, posixpath.relpath(path, folder or "."))
 
 
 def analysis_below(reader: Reader, folder: str, path: str) -> str | None:
@@ -96,8 +91,8 @@ def analysis_below(reader: Reader, folder: str, path: str) -> str | None:
 
 @dataclass(frozen=True)
 class WorktreeReader:
-    """The working tree, on disk: the root, and analyses reached by `path` alone. A reader
-    lists each folder once, so it reads the tree as it is while one question is answered."""
+    """The working tree, on disk: the analyses of the repository being read. A reader lists
+    each folder once, so it reads the tree as it is while one question is answered."""
 
     top: Path  # the top of the repository's working tree, or the analysis's folder without one
     repo: Repository | None
@@ -119,37 +114,15 @@ class WorktreeReader:
             return Entry(kind, os.readlink(self.top / path))
         return None if kind is None else Entry(kind)
 
+    def names(self, folder: str) -> tuple[str, ...]:
+        return tuple(self._entries(folder) or ())
+
     def follow(self, path: str) -> Path | None:
         file = (self.top / path).resolve()
         return file if file.is_file() else None
 
-    def tracked(self, folder: str, paths: Collection[str]) -> frozenset[str]:
-        if self.repo is None:
-            return frozenset()
-        top = self._holding(folder)
-        if top == "":
-            return self.repo.tracked(paths)
-        own = {path[len(top) + 1 :]: path for path in paths if lies_inside(path, top)}
-        return frozenset(own[path] for path in Repository(self.top / top).tracked(own))
-
-    def holding(self, folder: str) -> tuple[Repository, str]:
-        if self.repo is None:
-            raise ValueError(f"{self.top} is in no repository")
-        top = self._holding(folder)
-        if top == "":
-            return self.repo, folder
-        return Repository(self.top / top), folder[len(top) + 1 :]
-
-    def _holding(self, folder: str) -> str:
-        """The top of the repository that holds the analysis in `folder`, the innermost: the
-        deepest checked-out submodule on the way to it, or "" for the root's."""
-        segments = folder.split("/") if folder else []
-        for count in range(len(segments), 0, -1):
-            prefix = "/".join(segments[:count])
-            entry = self.stat(prefix)
-            if entry is not None and entry.kind == "gitlink":
-                return prefix
-        return ""
+    def tracked(self, paths: Collection[str]) -> frozenset[str]:
+        return frozenset() if self.repo is None else self.repo.tracked(paths)
 
     def _entries(self, folder: str) -> dict[str, Kind] | None:
         """The kind of each entry of `folder`, by name; None where `folder` names no folder or
@@ -234,11 +207,20 @@ class CommitReader:
     got from or, for a local one, its repository's default remote, or else its folder, as git
     resolves it."""
 
-    def __init__(self, repo: Repository, commit: str, url: str | None, remotes: Remotes) -> None:
+    def __init__(
+        self,
+        repo: Repository,
+        commit: str,
+        url: str | None,
+        remotes: Remotes,
+        mount: tuple[CommitReader, str] | None = None,
+    ) -> None:
         self.repo = repo  # the local repository, or the store of `url`
         self.commit = commit
         self.url = url  # the remote the commit was got from; None for a local one
         self.remotes = remotes
+        self.mount = mount  # for a submodule read through a gitlink: the reader of the commit
+        # whose tree holds the gitlink, and the gitlink's path there
         self._objects = Objects(repo, lazy=not remotes.offline)
         self._top: _Found | None = None
         self._trees: dict[str, Mapping[str, tuple[str, str]]] = {}
@@ -260,26 +242,36 @@ class CommitReader:
             return Entry(kind, os.fsdecode(found.reader._blob(found.oid, path)))
         return Entry(kind)
 
+    def names(self, folder: str) -> tuple[str, ...]:
+        found = self._found(folder)
+        if found is None or found.mode != _TREE:
+            return ()
+        return tuple(found.reader._tree(found.oid))
+
     def follow(self, path: str) -> Path | None:
         return None  # a commit's tree isn't on disk, and a tool's store is the tool's to read
 
-    def tracked(self, folder: str, paths: Collection[str]) -> frozenset[str]:
-        # The analysis's folder crosses no gitlink: binding reads it in the submodule's commit.
+    def tracked(self, paths: Collection[str]) -> frozenset[str]:
         def kept(path: str) -> bool:
             found = self._walk(path, cross=False)
             return found is not None and found.mode[:3] in ("100", "120")
 
         return frozenset(path for path in paths if kept(path))
 
-    def holding(self, folder: str) -> tuple[Repository, str]:
-        return self.repo, folder
+    def gitlink(self, path: str) -> bool:
+        """Whether this commit's own tree holds a gitlink at `path`, reached through none."""
+        found = self._walk(path, cross=False)
+        return found is not None and found.mode == _GITLINK
 
-    def locate(self, path: str) -> tuple[CommitReader, str] | None:
-        """The reader of the commit whose tree holds the file at `path`, through any gitlink on
-        the way, and its path there; None where no file is there. Raises UnreachableError where
-        a gitlink's commit can't be got."""
-        found = self._walk(path, cross=True)
-        if found is None or not found.mode.startswith("100"):
+    def enter(self, folder: str) -> tuple[CommitReader, str] | None:
+        """The reader of the commit whose tree holds the folder at `folder`, through any gitlink
+        on the way and the one that may be there, and the folder's path in that tree ("" for a
+        submodule's top); None where no folder is there. Raises UnreachableError where a
+        gitlink's commit can't be got."""
+        found = self._walk(folder, cross=True)
+        if found is not None and found.mode == _GITLINK:
+            found = found.reader._inside(found)
+        if found is None or found.mode != _TREE:
             return None
         return found.reader, found.path
 
@@ -342,7 +334,13 @@ class CommitReader:
             self._submodules[gitlink.path] = (
                 UnreachableError(url, gitlink.oid)
                 if repo is None
-                else CommitReader(repo, gitlink.oid, None if repo is local else url, self.remotes)
+                else CommitReader(
+                    repo,
+                    gitlink.oid,
+                    None if repo is local else url,
+                    self.remotes,
+                    (self, gitlink.path),
+                )
             )
         found = self._submodules[gitlink.path]
         if isinstance(found, UnreachableError):

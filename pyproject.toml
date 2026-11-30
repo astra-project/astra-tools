@@ -116,3 +116,9 @@ markers = [
     "network: marks tests as requiring network access",
     "slow: marks tests as slow running",
 ]
+
+# Until astra-spec releases https://github.com/astra-project/astra-spec/pull/128, the
+# specification is that pull request's head. Remove this table, and lock the release, before
+# merging.
+[tool.uv.sources]
+astra-spec = { git = "https://github.com/astra-project/astra-spec", rev = "3fb69ea94a306968add59800166a7880559a0b92" }

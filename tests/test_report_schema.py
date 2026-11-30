@@ -115,7 +115,9 @@ def examples() -> dict[str, dict[str, Any]]:
     result = api.Result(
         "fit#baseline",
         "outputs.fit",
-        (api.Place("fit#baseline", "fit.json", "fit.csv"),),
+        "fit#baseline",
+        "fit.json",
+        "fit.csv",
         "universes.baseline",
         (api.Source("catalog", input="inputs.catalog"),),
         "python fit.py",

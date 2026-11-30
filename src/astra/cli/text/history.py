@@ -14,11 +14,11 @@ from astra.model.provenance_record import ProvenanceRecord
 
 
 def show_versions(versions: tuple[Version, ...]) -> None:
-    """Versions of records, each result's under its address and record's path."""
+    """Versions of records, each result's under its id and record's path."""
     out = console()
     for at, version in enumerate(versions):
-        if at == 0 or version.place != versions[at - 1].place:
-            out.print(Text(f"{version.place.address}  {version.place.record}", style="bold"))
+        if at == 0 or version.result != versions[at - 1].result:
+            out.print(Text(f"{version.result}  {version.place.record}", style="bold"))
         _version(out, version)
     out.print(f"{len(versions)} version(s)")
 
@@ -27,7 +27,7 @@ def show_lineage(lineage: Lineage, used_by: bool) -> None:
     """A result's record at HEAD, then what it was made from, or what uses it."""
     out = console()
     assert lineage.version is not None
-    out.print(Text(f"{lineage.place.address}  {lineage.place.record}", style="bold"))
+    out.print(Text(f"{lineage.result}  {lineage.place.record}", style="bold"))
     _version(out, lineage.version)
     if not isinstance(lineage.version.record, ProvenanceRecord):
         return
@@ -36,13 +36,13 @@ def show_lineage(lineage: Lineage, used_by: bool) -> None:
         for link in lineage.inputs:
             _link(out, link, "  ")
         return
-    out.print("used by" if lineage.users else "used by no planned result's record at HEAD")
+    out.print("used by" if lineage.users else "used by no record at HEAD of a result in scope")
     for use in lineage.users:
-        line = Text(f"  {use.version.place.address}", style="bold")
+        line = Text(f"  {use.version.result}", style="bold")
         line.append(f", its record of {use.version.commit}, through `{use.entry}`: ")
         line.append(_digest(use.digest))
         out.print(line)
-        out.print(Text(f"    {_read(lineage.place.address, use.read)}"))
+        out.print(Text(f"    {_read(lineage.result, use.read)}"))
 
 
 def _version(out: Console, version: Version) -> None:
@@ -72,21 +72,22 @@ def _link(out: Console, link: Link, indent: str) -> None:
     out.print(line)
     if link.path is not None:
         out.print(Text(f"{indent}  the file {link.path}"))
-    elif link.place is None:
+    elif link.result is None:
         out.print(Text(f"{indent}  an entry its output no longer lists", style="dim"))
     else:
-        out.print(Text(f"{indent}  {_read(link.place.address, link.version)}"))
+        out.print(Text(f"{indent}  {_read(link.result, link.version)}"))
     for below in link.inputs:
         _link(out, below, indent + "  ")
 
 
-def _read(address: str, version: Version | None) -> str:
-    """Which version of the record of `address` gives the hash and size recorded."""
+def _read(result: str, version: Version | None) -> str:
+    """Which version of the record of `result`, a result's id, gives the hash and size
+    recorded."""
     if version is None:
-        return f"no version of {address}'s record gives them"
+        return f"no version of {result}'s record gives them"
     record = version.record
     assert isinstance(record, ProvenanceRecord)
-    return f"{address}'s record of {version.commit}, made at {record.generated_by.commit}"
+    return f"{result}'s record of {version.commit}, made at {record.generated_by.commit}"
 
 
 def _digest(digest: Digest) -> str:

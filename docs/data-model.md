@@ -10,7 +10,7 @@ a file for each thing a function returns, and those files hold nothing else.
 | `validation_report.py` | [`ValidationReport`](#validationreport) | `validate` returns it |
 | `resolved_analysis.py` | [`ResolvedAnalysis`](#resolvedanalysis) and the classes it is made of | `resolve` returns it |
 | `status_report.py` | [`StatusReport`](#statusreport), [`Status`](#status), [`EvidenceStatus`](#evidencestatus) | `status` returns it |
-| `provenance_record.py` | [`ProvenanceRecord`](#provenancerecord), [`Generation`](#generation) and its parts | a runner gives `write_records` a `Generation`; a `Status` holds the record |
+| `provenance_record.py` | [`ProvenanceRecord`](#provenancerecord), [`Generation`](#generation) and its parts | a runner gives `write_record` a `Generation`; a `Status` holds the record |
 | `diagnostic.py` | [`Diagnostic`](#diagnostic), [`Location`](#location) | the reports hold them |
 | `paper.py` | [`Paper`](#paper), [`QuoteStatus`](#quotestatus) | the paper functions return them |
 
@@ -34,7 +34,7 @@ In the tables below, *optional* marks a field that can have no value.
 ### JSON report contract
 
 Each report carries a fixed `schema_version`: `astra-tools.validation-report.v1`,
-`astra-tools.resolved-analysis.v1` or `astra-tools.status-report.v1`. This identifies the JSON format,
+`astra-tools.resolved-analysis.v2` or `astra-tools.status-report.v1`. This identifies the JSON format,
 independently of the authored ASTRA `spec_version` and the astra-tools package version.
 The field is set by the report class and adds no constructor argument.
 
@@ -169,29 +169,37 @@ rules decide what is in it.
 
 The model holds each universe's effective selection, each result's effective inputs,
 and its rendered command. It also retains authored output dependencies and switch cases
-so consumers can inspect branches with no planned results. Universe inheritance and
+so consumers can inspect branches with no result in scope. Universe inheritance and
 recipe templates are not retained. What a file writes for people to read stays as written:
 labels, descriptions, rationales, claims, quotes.
 
-It holds **each fact once**. A result carries its places, what it reads and its command. It
-carries neither the options it is made with (its output's `decisions`, looked up in its
+It holds **each fact once**. A result carries where it is kept, what it reads and its command.
+It carries neither the options it is made with (its output's `decisions`, looked up in its
 universe's `selection`) nor the folder its recipe runs in (its output's analysis's `folder`).
 
 ### References, ids and paths
 
+- An analysis's **key** is its address from the root of the repository: the folders that lead
+  to it, joined by dots (`stages.cleaning`), and `""` for the root itself. An alias of
+  `analyses` is another spelling of an address, never a key.
+- An analysis read at a commit, through a `commit`, a `url` or a submodule, has no folder in
+  the working tree. Its key is the shortest address that leads into its repository at that
+  commit, through an alias or a submodule's folder, then the folders from there to it
+  (`upstream`, `upstream.stage`, `vendor.model_fit`), the first in alphabetical order among
+  equals. One above where that address leads, as the root of a repository of which only a
+  folder is declared, has the key of the folder below it, then `^` (`inner^`): it is in the
+  model, as its universes are the repository's, though no address reaches it.
 - A **ref** names an element among all the analyses of the stack: its analysis's key, the
   collection the file writes it in, and its id, joined by dots. `outputs.fit` is an output of
-  the driving analysis, and `stage.decisions.method` a decision of the analysis `stage`.
-- An analysis's **key** is its canonical address: the shortest chain of declarations that
-  reaches it from the driving analysis, the first in alphabetical order among equals, and `""`
-  for the driving analysis itself.
-- A result's **id** is its address, as its record gives it (`fit#baseline`), after the key of
-  the analysis it belongs to and a colon where that isn't the driving analysis
-  (`stage:fit#v1`).
-- Every **path** is a path from the driving analysis's folder, with `/` between folders and `.`
-  for that folder itself. A file of an analysis read at a commit is in that commit's tree, from
-  the top of the repository it is read in. A diagnostic's location isn't such a path: it names
-  its file from the top of the repository.
+  the root, and `stage.decisions.method` a decision of the analysis in `stage/`.
+- A result's **id** is its address from the root: its output's analysis's key and its output's
+  id, then `#` and its universe's own id for a result built in a universe (`fit#baseline`,
+  `stage.fit#baseline`, `upstream.fit#v1`). Its record names it by a shorter `address`, from
+  the folder that keeps it.
+- Every **path** is a path from the folder of the analysis that was asked for, with `/` between
+  folders and `.` for that folder itself. A file of an analysis read at a commit is in that
+  commit's tree, from the top of the repository it is read in. A diagnostic's location isn't
+  such a path: it names its file from the top of the repository.
 
 ### The analysis and its results
 
@@ -208,16 +216,14 @@ classDiagram
   }
   class Result {
     id : str
+    address : str
+    record_path : str
+    file_path : str
     command : str [0..1]
   }
   class Commit {
     id : str
     repository : str [0..1]
-  }
-  class Place {
-    address : str
-    record_path : str
-    file_path : str
   }
   class Source {
     entry : str
@@ -229,7 +235,6 @@ classDiagram
   ResolvedAnalysis *-- "1..*" Analysis : analyses
   ResolvedAnalysis *-- "*" Result : results
   ResolvedAnalysis *-- "*" Diagnostic : notes
-  Result *-- "1..*" Place : places
   Result *-- "*" Source : inputs
   Result *-- "0..1" Commit : commit
   Result o-- "1" Output : output
@@ -251,7 +256,7 @@ classDiagram
     label : str [0..1]
     description : str [0..1]
     tags : str [*]
-    declares : map of id to key
+    declares : map of alias to key
   }
   class Commit {
     id : str
@@ -341,14 +346,14 @@ classDiagram
 
 | Field | Type | Meaning |
 |---|---|---|
-| `spec_version` | `str` | The driving analysis's `spec_version` |
+| `spec_version` | `str` | The root's `spec_version` |
 | `head` | `str`, optional | The commit the repository is on, as HEAD names it; none where it has no commit yet |
-| `analyses` | list of [`Analysis`](#analysis) | The driving analysis, then each it declares, directly or not, by key |
-| `results` | list of [`Result`](#result) | The results, each after every result it reads |
+| `analyses` | list of [`Analysis`](#analysis) | The root of the repository, then each other analysis of the stack, by key |
+| `results` | list of [`Result`](#result) | The results in scope, each after every result it reads |
 | `notes` | list of [`Diagnostic`](#diagnostic) | What an author may want to tidy, which breaks no rule |
-| `schema_version` | `str` | Always `astra-tools.resolved-analysis.v1`; the JSON report format |
+| `schema_version` | `str` | Always `astra-tools.resolved-analysis.v2`; the JSON report format |
 
-The notes are `FALLBACK_PIN`, `UNPLANNED_OUTPUT` and `NOT_BUILT`, at the level `note`, and the
+The notes are `FALLBACK_PIN`, `OUT_OF_SCOPE` and `NOT_BUILT`, at the level `note`, and the
 runner rule `CODE_OUTSIDE_ANALYSIS`, a warning.
 
 `head` names the commit, not the files: the analysis is read in the working tree, so where a
@@ -362,20 +367,20 @@ One analysis of the stack, with what it declares.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `key` | `str` | Its canonical address; `""` for the driving analysis |
-| `folder` | `str` | Its folder; `.` for the driving analysis |
-| `commit` | [`Commit`](#commit), optional | The commit it is read at, where it isn't read as the driving analysis is |
+| `key` | `str` | Its address from the root; `""` for the root of the repository |
+| `folder` | `str` | Its folder; `.` for the analysis asked for |
+| `commit` | [`Commit`](#commit), optional | The commit it is read at, through a `commit`, a `url` or a submodule's gitlink; none where it is read in the working tree |
 | `label` | `str`, optional | |
 | `description` | `str`, optional | |
 | `tags` | list of `str` | |
-| `declares` | map of `str` to `str` | Each declaration's id, and the key of the analysis it reaches |
+| `declares` | map of `str` to `str` | Each alias its `analyses` declares, and the key of the analysis it reaches |
 | `inputs` | list of [`Input`](#input) | |
 | `decisions` | list of [`Decision`](#decision) | |
 | `outputs` | list of [`Output`](#output) | |
 | `prior_insights` | list of [`Insight`](#insight) | |
 | `findings` | list of [`Insight`](#insight) | |
-| `universes` | list of [`Universe`](#universe) | |
-| `switches` | list of [`Switch`](#switch), optional | Authored switches, including unplanned branches; absent in older reports |
+| `universes` | list of [`Universe`](#universe) | Only the root of a repository has any |
+| `switches` | list of [`Switch`](#switch), optional | Authored switches, including branches no result in scope reads through; absent in older reports |
 
 ### `Commit`
 
@@ -384,7 +389,7 @@ The commit an analysis is read at.
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | `str` | The commit's full id |
-| `repository` | `str`, optional | The URL of another repository; none for the one that holds the driving analysis |
+| `repository` | `str`, optional | The URL of the remote it was got from; none for one a local repository holds, the analysis's own or a submodule's checkout |
 
 ### `Input`
 
@@ -435,7 +440,7 @@ An authored address resolved to a canonical target, without evaluating switches.
 
 ### `Switch`
 
-A separate authored graph node, never a planned result or a concrete output.
+A separate authored graph node, never a result in scope or a concrete output.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -446,7 +451,7 @@ A separate authored graph node, never a planned result or a concrete output.
 ### `EvidenceBinding`
 
 One evaluation of artifact evidence. An omitted `output` means no concrete target was
-selected. A target can exist without a planned result. `cites` remains the ordered unique
+selected. A target can exist without a result in scope. `cites` remains the ordered unique
 list of result IDs in these bindings. A pinned artifact has one binding in its pinned
 universe; consumers must retain that binding regardless of their current selection.
 
@@ -480,7 +485,7 @@ result that reads it names what it reads there, in its `inputs`.
 | `tags` | list of `str` | |
 | `resources` | [`Resources`](#resources), optional | What its recipe asks for |
 | `decisions` | list of `str` | The decisions it is made with, by ref |
-| `inputs` | list of [`AuthoredReference`](#authoredreference), optional | Authored dependencies in input order, including unplanned outputs; absent in older reports |
+| `inputs` | list of [`AuthoredReference`](#authoredreference), optional | Authored dependencies in input order, including outputs with no result in scope; absent in older reports |
 
 ### `Resources`
 
@@ -524,7 +529,7 @@ What a claim rests on: a work, by its `doi`, or the results of an output, in `ci
 | `bindings` | list of [`EvidenceBinding`](#evidencebinding), optional | Artifact evaluations before aggregating `cites`; absent for DOI evidence and older reports |
 
 `artifact` preserves a switch address and any `#universe` pin. It remains present when `cites`
-is empty, so a reader can identify what the author cited even where no result is planned. It
+is empty, so a reader can identify what the author cited even where no result is in scope. It
 is an authored address, not a canonical ref. Evidence citing a DOI has no `artifact`.
 
 ### `TextQuoteSelector`
@@ -548,51 +553,49 @@ A place in a work or an output, as a fragment identifier.
 
 ### `Universe`
 
-A universe of an analysis, with the option it selects for each decision it uses.
+A universe of a repository, which its root defines, with the option it selects for each decision
+it uses.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `ref` | `str` | |
-| `selection` | map of `str` to `str` | A decision's ref, and the id of the option selected: exactly the decisions the universe uses |
+| `selection` | map of `str` to `str` | A decision's ref, and the id of the option selected: exactly the decisions the universe uses, of its own repository |
 | `label` | `str`, optional | |
 | `description` | `str`, optional | |
 | `tags` | list of `str` | |
 
 ### `Result`
 
-A result: one output, in one universe or once.
+A result: one output, in one universe or once, kept in the folder of the analysis that declares
+the output.
 
-The results are those of the outputs the driving analysis builds, each in every universe that
-builds it, and the results those read, in whatever analysis they belong to. The specification
-says the analysis *plans* these. An output with no result, such as one of a declared analysis
-that nothing reads, is named in the notes.
+The results are those in scope: those of the outputs the root of the repository starts from,
+each in every universe that builds it, and the results those read, in whatever analysis
+declares them. They are the results a check covers, and a runner chooses which to build. An
+output with no result in scope, such as one of a sub-analysis that nothing reads, is named in
+the notes.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `id` | `str` | |
+| `id` | `str` | Its address from the root |
 | `output` | `str` | Its output, by ref |
-| `places` | list of [`Place`](#place) | Where it is kept: one place, unless its analysis is driven through two chains of declarations |
+| `address` | `str` | What its record names it: its output's id, then `#` and its universe's own id for a result built in one |
+| `record_path` | `str` | Where its record is kept: `.astra/records/[<universe>/]<id>.json` in its output's analysis's folder |
+| `file_path` | `str` | Its file, where its bytes go: `results/[<universe>/]<id>.<format>` in the same folder. A stand-in may be there in their place: its [`Status`](#status) says |
 | `universe` | `str`, optional | Its universe, by ref; none for an output built once |
 | `inputs` | list of [`Source`](#source) | One for each entry of its output's `inputs`, in order |
 | `command` | `str`, optional | Its recipe's command as it runs, in the folder of its output's analysis, with each path relative to that folder |
-| `commit` | [`Commit`](#commit), optional | The commit whose tree its places are in, where the analysis it belongs to is read at one; none for a result whose places are in the working tree |
+| `commit` | [`Commit`](#commit), optional | The commit whose tree it is kept in, where its output's analysis is read at one; none for a result kept in the working tree |
 
 A result has no `command` where it isn't built from the working tree alone: a result of an
 analysis read at a commit, or one that reads a file at a commit, unless
 [`resolve`](api.md#files-from-another-commit) was given the folder a runner puts such files in.
 
 A result with a `commit` is a result from a commit: it is never built, its record is the one
-at that commit, and `write_records` refuses it.
-
-### `Place`
-
-Where one name of a result is kept.
-
-| Field | Type | Meaning |
-|---|---|---|
-| `address` | `str` | The name, then `#` and the universe's id for a result built in one |
-| `record_path` | `str` | Where its record goes |
-| `file_path` | `str` | The result's file, where its bytes go. A stand-in may be there in their place: its [`Status`](#status) says |
+at that commit, and `write_record` refuses it. Where the folder of its output's analysis holds
+no record of it at that commit, and an earlier revision kept one at the root of its repository,
+under the aliases that led to its analysis, that record and the bytes beside it are the ones
+given: `address` is then that earlier name (`calibration.sample#original`).
 
 ### `Source`
 
@@ -703,13 +706,9 @@ universes:
     {
       "id": "fit#baseline",
       "output": "outputs.fit",
-      "places": [
-        {
-          "address": "fit#baseline",
-          "record_path": ".astra/records/baseline/fit.json",
-          "file_path": "results/baseline/fit.json"
-        }
-      ],
+      "address": "fit#baseline",
+      "record_path": ".astra/records/baseline/fit.json",
+      "file_path": "results/baseline/fit.json",
       "universe": "universes.baseline",
       "inputs": [
         {
@@ -721,7 +720,7 @@ universes:
     }
   ],
   "notes": [],
-  "schema_version": "astra-tools.resolved-analysis.v1"
+  "schema_version": "astra-tools.resolved-analysis.v2"
 }
 ```
 
@@ -731,9 +730,9 @@ A status report says how the results of an analysis stand: one status for each r
 resolved analysis, with the records and bytes that are in the working tree. It holds none of
 the analysis itself. Each status is under its result's id, and `resolve` gives the result.
 
-A result is `unchanged` where it has a record at each of its places and nothing it is made from
-has changed since the commit the record names; `stale` where something has; and `missing` where
-a place has no record that is the result's own.
+A result is `unchanged` where it has a record at its place and nothing it is made from has
+changed since the commit the record names; `stale` where something has; and `missing` where its
+place has no record that is the result's own.
 
 Separately, the report says where the [bytes](#bytes) of each result and of each input are:
 `present` where reading the file gives its content, and `absent` otherwise. A result's state
@@ -788,13 +787,13 @@ classDiagram
 
 ### `Status`
 
-A result's status: the worst of its places'.
+The status of a result in scope.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `state` | `str` | `unchanged`, `stale` or `missing` |
 | `bytes` | [`Bytes`](#bytes), optional | Where its bytes are; none for a result of an analysis read at a commit that no recipe reads |
-| `record` | [`ProvenanceRecord`](#provenancerecord), optional | Its record, where every place holds one that is the result's: the first place's |
+| `record` | [`ProvenanceRecord`](#provenancerecord), optional | Its record, where its place holds one that is the result's |
 | `why` | list of [`Diagnostic`](#diagnostic) | Each rule the result itself breaks |
 | `stale_inputs` | list of `str` | Each entry of its output's `inputs` that reads a result that isn't unchanged, or one made again since with other bytes than the record gives |
 

@@ -1,5 +1,5 @@
 """Pins, and outputs built per universe or once. `UNKNOWN_PIN_UNIVERSE` and `PIN_NOT_BUILT`
-are tested with driving and switches.
+are tested with selections and switches.
 
 The stack is the worked example with an `output3` built once, an `output4` built per universe,
 and `output6`, which reads `output4` unpinned and pinned to `u2`, and pins an input.

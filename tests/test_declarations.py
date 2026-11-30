@@ -1,6 +1,6 @@
-"""Declared analyses: `DECLARATION_OUTSIDE_REPOSITORY`, `MISSING_DECLARED_ANALYSIS` for
-declarations by path, and `CLASHING_RESULT_NAME`, with what an invalid declared file and a
-declaration that can't be read leave unchecked."""
+"""Declared analyses: `DECLARATION_OUTSIDE_REPOSITORY`, for a declaration's `path` and for a
+folder an address goes through, and `MISSING_DECLARED_ANALYSIS` for declarations by path, with
+what an invalid declared file and a declaration that can't be read leave unchecked."""
 
 from __future__ import annotations
 
@@ -30,8 +30,8 @@ def found(report: api.ValidationReport) -> list[tuple[str, str, str, str | None]
 def test_a_path_above_the_top_breaks_declaration_outside_repository(
     tmp_path: Path, path: str
 ) -> None:
-    """Tidied as text, the path goes above the top of the root's working tree, whatever is on
-    disk there; MISSING_DECLARED_ANALYSIS isn't checked."""
+    """Tidied as text, the path goes above the top of the repository's working tree, whatever
+    is on disk there; MISSING_DECLARED_ANALYSIS isn't checked."""
     top = repository(tmp_path / "repo", {"astra.yaml": declaring(f"{{up: {{path: '{path}'}}}}")})
     report = api.validate(top)
     assert found(report) == [
@@ -42,8 +42,8 @@ def test_a_path_above_the_top_breaks_declaration_outside_repository(
 
 
 def test_a_path_inside_the_working_tree_keeps_it(tmp_path: Path) -> None:
-    """`stage`'s `..` reaches the root, and `../other` its sibling, both inside the root's
-    working tree; `x/../stage` is `stage`."""
+    """`stage`'s `..` reaches the root, and `../other` its sibling, both inside the
+    repository's working tree; `x/../stage` is `stage`."""
     stage = declaring("{parent: {path: ..}, other: {path: ../other}}", "stage_result")
     files = {
         "astra.yaml": declaring("{stage: {path: stage}, round: {path: x/../stage}}"),
@@ -53,9 +53,11 @@ def test_a_path_inside_the_working_tree_keeps_it(tmp_path: Path) -> None:
     assert found(api.validate(repository(tmp_path, files))) == []
 
 
-def test_the_top_is_the_root_working_trees_not_the_roots_folder(tmp_path: Path) -> None:
-    """From a root below the top, `..` stays inside; and from a declared
-    analysis, a path above the top breaks the rule in its own file."""
+def test_the_top_is_the_repositorys_not_the_folder_of_the_analysis_asked_for(
+    tmp_path: Path,
+) -> None:
+    """From an analysis below the top, `..` stays inside; and from an analysis it declares, a
+    path above the top breaks the rule in its own file."""
     files = {
         "stage/astra.yaml": declaring("{parent: {path: ..}, inner: {path: inner}}"),
         "astra.yaml": MINIMAL,
@@ -89,7 +91,7 @@ def missing(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
     (top / "aliased" / "astra.yaml").symlink_to("../sub/astra.yaml")
     (top / "linked").symlink_to("sub")
     git(top, "submodule", "--quiet", "add", str(library), "library")
-    return api.validate(top)
+    return api.validate(repository(top, {}))
 
 
 def test_a_folder_without_an_astra_yaml_file_breaks_missing_declared_analysis(
@@ -110,7 +112,7 @@ def test_a_folder_without_an_astra_yaml_file_breaks_missing_declared_analysis(
 def test_a_folder_or_a_submodule_holding_an_astra_yaml_keeps_it(
     missing: api.ValidationReport,
 ) -> None:
-    """A declared analysis can be a git submodule, whose entries are read in its own repository."""
+    """A declared analysis can be a git submodule, read at the commit its gitlink records."""
     assert not any("/sub/" in d.location.pointer for d in missing.diagnostics)
     assert not any("library" in d.location.pointer for d in missing.diagnostics)
 
@@ -128,32 +130,60 @@ def test_an_invalid_declared_file_is_there_and_its_declarations_arent_followed(
     assert found(report) == [("UNKNOWN_FIELD", "sub/astra.yaml", "", "name")]
 
 
-# --- CLASHING_RESULT_NAME ---
-
-
-def test_an_output_sharing_its_id_with_a_declaration_breaks_clashing_result_name(
+def test_a_submodule_whose_gitlink_isnt_committed_is_outside_the_repository(
     tmp_path: Path,
 ) -> None:
-    """Reported at the output, with the declaration as a related place, in whichever file of
-    the stack has both."""
-    files = {
-        "astra.yaml": declaring("{sub: {path: sub}}", "sub"),
-        "sub/astra.yaml": declaring("{parent: {path: ..}}", "parent"),
-    }
-    report = api.validate(repository(tmp_path, files))
+    """Added and not yet committed, the submodule is a repository that no gitlink of HEAD
+    records: by a declaration's `path`, and by a folder's name in an address, each breaks
+    DECLARATION_OUTSIDE_REPOSITORY and nothing else, as nothing of it is read."""
+    library = repository(tmp_path / "library", {"astra.yaml": MINIMAL})
+    text = declaring("{library: {path: vendor/library}}").replace(
+        "    recipe:", "    inputs: [vendor.library.result]\n    recipe:"
+    )
+    top = repository(tmp_path / "repo", {"astra.yaml": text})
+    git(top, "submodule", "--quiet", "add", str(library), "vendor/library")
+    assert found(api.validate(top)) == [
+        ("DECLARATION_OUTSIDE_REPOSITORY", "astra.yaml", "/outputs/result/inputs/0", None),
+        ("DECLARATION_OUTSIDE_REPOSITORY", "astra.yaml", "/analyses/library/path", None),
+    ]
+    assert found(api.validate(repository(top, {}))) == []
+
+
+def test_a_submodule_cant_reach_above_its_own_repository(tmp_path: Path) -> None:
+    """Read at its gitlink's commit, the submodule's `..` goes above the top of its own tree:
+    reported in its file there, and at the declaration that leads to it."""
+    library = repository(
+        tmp_path / "library", {"astra.yaml": declaring("{parent: {path: ..}}", "theirs")}
+    )
+    top = repository(tmp_path / "repo", {"astra.yaml": declaring("{library: {path: library}}")})
+    git(top, "submodule", "--quiet", "add", str(library), "library")
+    report = api.validate(repository(top, {}))
     assert found(report) == [
-        ("CLASHING_RESULT_NAME", "astra.yaml", "/outputs", "sub"),
-        ("CLASHING_RESULT_NAME", "sub/astra.yaml", "/outputs", "parent"),
+        ("DECLARED_ANALYSIS_INVALID", "astra.yaml", "/analyses/library", None),
+        ("DECLARATION_OUTSIDE_REPOSITORY", "astra.yaml", "/analyses/parent/path", None),
     ]
-    related = report.diagnostics[0].related
-    assert [(r.file, r.pointer, r.key, r.line) for r in related] == [
-        ("astra.yaml", "/analyses", "sub", 8)
-    ]
+    assert [d.location.commit is None for d in report.diagnostics] == [True, False]
+
+
+# --- Ids shared between kinds ---
+
+
+def test_an_output_may_share_its_id_with_an_alias(tmp_path: Path) -> None:
+    """A result is kept in its own analysis's folder under its output's id, so an alias of the
+    same id names nothing a result's place could be: `sub.result` is the output of `sub`."""
+    text = declaring("{sub: {path: sub}}", "sub").replace(
+        "    recipe:", "    inputs: [sub.result]\n    recipe:"
+    )
+    files = {
+        "astra.yaml": text,
+        "sub/astra.yaml": declaring("{parent: {path: ..}}", "result"),
+    }
+    assert found(api.validate(repository(tmp_path, files))) == []
 
 
 def test_ids_of_other_kinds_may_be_the_same(tmp_path: Path) -> None:
-    """Only an input and an output, and an output and a declaration, never share an id; a
-    decision may share one with a declaration."""
+    """Only an input and an output never share an id; a decision may share one with an
+    alias."""
     text = declaring("{sub: {path: sub}}") + "decisions:\n  sub:\n    options: {a: {}}\n"
     files = {"astra.yaml": text, "sub/astra.yaml": MINIMAL}
     assert found(api.validate(repository(tmp_path, files))) == []

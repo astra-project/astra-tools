@@ -8,19 +8,40 @@ import pytest
 from astra._internal.documents.grammar import (
     Address,
     fill,
+    fold,
+    is_id,
     parse_address,
     parse_option_reference,
     parse_reference,
 )
 
 
-def test_an_address_is_its_declarations_then_its_element() -> None:
-    """`subanalysis.decision1` is the decision `decision1` of the analysis declared as
-    `subanalysis`; `decision1` alone is an element of the analysis itself."""
+def test_an_address_is_the_way_to_its_analysis_then_its_element() -> None:
+    """`subanalysis.decision1` is the decision `decision1` of the analysis in the folder, or
+    under the alias, `subanalysis`; `decision1` alone is an element of the analysis itself."""
     address = parse_address("subanalysis.decision1")
-    assert (address.declarations, address.id) == (("subanalysis",), "decision1")
-    assert parse_address("decision1").declarations == ()
+    assert (address.analysis, address.id) == (("subanalysis",), "decision1")
+    assert parse_address("decision1").analysis == ()
     assert str(address) == "subanalysis.decision1"
+
+
+@pytest.mark.parametrize("name", ["stage", "2MASS", "model-fit", "_private", "Fit", "42"])
+def test_a_folder_named_by_an_id_gives_an_address_a_component(name: str) -> None:
+    """Elements: ASCII letters, digits, `_` and `-`, in any case."""
+    assert is_id(name)
+
+
+@pytest.mark.parametrize("name", ["", "-fit", "model.fit", "Raw Data", "χ2", "fit\n", ".astra"])
+def test_a_name_that_is_no_id_gives_none(name: str) -> None:
+    """No leading hyphen, no dot, no blank, no letter outside ASCII, and no final line break,
+    which Python's `$` would let through."""
+    assert not is_id(name)
+
+
+def test_names_collide_where_only_the_case_of_their_ascii_letters_differs() -> None:
+    """Elements *collide*: `A`-`Z` as `a`-`z`, and nothing else folded."""
+    assert fold("Fit") == fold("fit") == "fit"
+    assert fold("Χ2") != fold("χ2")  # a Greek capital isn't an ASCII letter
 
 
 def test_a_reference_may_end_in_a_pin() -> None:

@@ -101,7 +101,7 @@ def test_the_api_gives_every_class_of_the_model_and_every_error() -> None:
         "validate",
         "resolve",
         "status",
-        "write_records",
+        "write_record",
         "init_analysis",
         "paper",
         "add_paper",

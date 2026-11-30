@@ -2,9 +2,10 @@
 validator report it, at the pointer the case gives, and `unchecked` is empty. astra-spec's
 examples and the worked example are in `test_validate.py`.
 
-The cases are small stacks, one folder each, in one repository shared by all of them. The
-modules beside this one (`test_names.py`, `test_inputs.py`, ...) hold each rule's breaking and
-keeping cases in full, and the cases where a rule isn't checked.
+The cases are small stacks, each in a repository of its own, as only the analysis at the top
+of a repository has universes. The modules beside this one (`test_names.py`,
+`test_inputs.py`, ...) hold each rule's breaking and keeping cases in full, and the cases where
+a rule isn't checked.
 """
 
 from __future__ import annotations
@@ -53,7 +54,7 @@ outputs:
 """A decision, `decision1`, and an output built per universe with it."""
 
 SUBANALYSIS = """spec_version: "0.1.0"\n""" + DECISIONS
-"""An analysis with a decision of its own, for the root to declare."""
+"""An analysis with a decision of its own, in a folder below the root's."""
 
 ZERO = "0" * 40
 """A full commit id that no repository has."""
@@ -62,11 +63,14 @@ ZERO = "0" * 40
 @dataclass(frozen=True)
 class Case:
     """A stack that breaks a code: its root's `astra.yaml` after `spec_version`, the other files
-    committed beside it, and the pointer in the root's file where the code is reported."""
+    committed beside it, and the pointer where the code is reported, in a file of the working
+    tree. `first` is the root's `astra.yaml` at the repository's first commit, for a case that
+    declares that commit, as `{first}`, or one of another branch, as `{side}`."""
 
     root: str
     pointer: str
     files: Mapping[str, str] = field(default_factory=dict)
+    first: str | None = None
 
 
 CASES: Mapping[str, Case] = {
@@ -123,7 +127,12 @@ outputs:
         "/outputs/result/recipe/command",
     ),
     "UNIVERSES_IN_SUB_ANALYSIS": Case(
-        DECISIONS + "universes: {u1: {decisions: {decision1: a}}}\n", "/universes"
+        OUTPUT.replace("    recipe:", "    inputs: [subanalysis.output1#u1]\n    recipe:"),
+        "/universes",
+        {"subanalysis/astra.yaml": SUBANALYSIS + "universes: {u1: {decisions: {decision1: a}}}\n"},
+    ),
+    "INVALID_ANALYSIS_FOLDER": Case(
+        "analyses: {fit: {path: model.fit}}\n" + OUTPUT, "", {"model.fit/astra.yaml": MINIMAL}
     ),
     "UNKNOWN_DERIVED_FROM": Case(
         DECISIONS + "universes:\n  u1: {decisions: {decision1: a}}\n  u2: {derived_from: u9}\n",
@@ -181,38 +190,27 @@ universes:
         "analyses: {subanalysis: {path: subanalysis}}\n" + OUTPUT,
         "/analyses/subanalysis/path",
     ),
-    "CLASHING_RESULT_NAME": Case(
-        "analyses: {result: {path: subanalysis}}\n" + OUTPUT,
-        "/outputs",
-        {"subanalysis/astra.yaml": MINIMAL},
-    ),
     "NOT_BUILT_IN_UNIVERSE": Case(
-        """\
-analyses: {subanalysis: {path: subanalysis}}
-outputs:
+        "analyses: {old: {path: ., commit: '{first}'}}\n"
+        + DECISIONS
+        + """\
   output6:
     type: metric
     format: json
-    inputs: [subanalysis.output1]
+    inputs: [old.output1]
     recipe:
       command: python make.py '{output}'
-universes: {u1: {label: Drives nothing}}
+universes: {u1: {decisions: {decision1: a}}}
 """,
         "/outputs/output6/inputs/0",
-        {"subanalysis/astra.yaml": SUBANALYSIS},
+        first=DECISIONS + "universes: {u1: {decisions: {decision1: a}}}\n",
     ),
     "DUPLICATE_ELEMENT": Case(
-        "analyses: {subanalysis: {path: subanalysis}, again: {path: subanalysis}}\n"
+        "analyses: {again: {path: subanalysis}}\n"
         + OUTPUT.replace("    recipe:", "    decisions: [subanalysis.decision1]\n    recipe:")
         + "universes: {u1: {decisions: {subanalysis.decision1: a, again.decision1: a}}}\n",
         "/universes/u1/decisions",
         {"subanalysis/astra.yaml": SUBANALYSIS},
-    ),
-    "LOOPING_KEY": Case(
-        "analyses: {again: {path: .}}\n"
-        + DECISIONS
-        + "universes: {u1: {decisions: {again.decision1: a}}}\n",
-        "/universes/u1/decisions",
     ),
     "KEY_THROUGH_COMMIT": Case(
         "analyses: {old: {path: subanalysis, commit: '{first}'}}\n"
@@ -220,6 +218,7 @@ universes: {u1: {label: Drives nothing}}
         + "universes: {u1: {decisions: {old.decision1: a}}}\n",
         "/universes/u1/decisions",
         {"subanalysis/astra.yaml": SUBANALYSIS},
+        first=OUTPUT,
     ),
     "MISSING_DECISION": Case(
         DECISIONS.replace(
@@ -250,23 +249,6 @@ universes: {u1: {decisions: {decision1: a, decision3: a}}}
 """,
         "/universes/u1/decisions",
     ),
-    "UNDRIVEN_DECLARATION": Case(
-        """\
-analyses:
-  subanalysis: {path: subanalysis}
-  undriven: {path: subanalysis}
-outputs:
-  output6:
-    type: metric
-    format: json
-    inputs: [undriven.output1]
-    recipe:
-      command: python make.py '{output}'
-universes: {u1: {decisions: {subanalysis.decision1: a}}}
-""",
-        "/outputs/output6/inputs/0",
-        {"subanalysis/astra.yaml": SUBANALYSIS},
-    ),
     "UNKNOWN_PIN_UNIVERSE": Case(
         DECISIONS
         + """\
@@ -296,26 +278,6 @@ universes: {u1: {decisions: {decision1: a}}}
 """,
         "/outputs/output2/inputs/0",
     ),
-    "RESULT_IN_TWO_PLACES": Case(
-        """\
-analyses:
-  stage: {path: stage}
-  inner: {path: stage/inner}
-outputs:
-  result:
-    type: metric
-    format: json
-    inputs: [inner.output1]
-    recipe:
-      command: python make.py '{output}'
-universes:
-  u1: {decisions: {stage.inner.decision1: a}}
-  u2: {decisions: {inner.decision1: b}}
-""",
-        "/analyses/inner",
-        {"stage/astra.yaml": MINIMAL + "analyses: {inner: {path: inner}}\n"}
-        | {"stage/inner/astra.yaml": SUBANALYSIS},
-    ),
     "COMMIT_NOT_FOUND": Case(
         f"analyses: {{old: {{path: ., commit: '{ZERO}'}}}}\n" + OUTPUT,
         "/analyses/old/commit",
@@ -323,6 +285,7 @@ universes:
     "COMMIT_NOT_ANCESTOR": Case(
         "analyses: {side: {path: ., commit: '{side}'}}\n" + OUTPUT,
         "/analyses/side/commit",
+        first=OUTPUT,
     ),
     "REMOTE_UNREACHABLE": Case(
         f"analyses: {{up: {{url: 'file:///nowhere/up.git', commit: '{ZERO}'}}}}\n" + OUTPUT,
@@ -331,9 +294,10 @@ universes:
     "DECLARED_ANALYSIS_INVALID": Case(
         "analyses: {old: {path: ., commit: '{first}'}}\n" + OUTPUT,
         "/analyses/old",
+        first=OUTPUT.replace("    recipe:", "    inputs: [nothing]\n    recipe:"),
     ),
 }
-"""For each validator code, a case that breaks it, at a pointer of the root's file."""
+"""For each validator code, a case that breaks it, at a pointer of a file of its working tree."""
 
 
 def text(root: str) -> str:
@@ -342,47 +306,36 @@ def text(root: str) -> str:
 
 @pytest.fixture(scope="module")
 def cases(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """One repository with a folder per case, each named by its code in lower case, and an
-    `astra.yaml` at its top:
+    """A folder with a repository per case, each named by its code in lower case, with the
+    case's root at its top:
 
     - `UNSUPPORTED_SPEC_VERSION` states 0.2; `INPUT_NOT_TRACKED`'s input is written after the
       last commit; `MISSING_INPUT_FILE`'s isn't written;
-    - `COMMIT_NOT_ANCESTOR` declares its folder at a commit of another branch;
-    - `DECLARED_ANALYSIS_INVALID` declares its folder at the first commit, where its file
-      reads an address that names nothing, and `KEY_THROUGH_COMMIT` its `subanalysis` there.
+    - a case with a `first` has two commits, the second declaring the first, or for
+      `COMMIT_NOT_ANCESTOR` a commit of another branch.
 
-    `NOT_IN_REPOSITORY` is copied out of the repository by its test, and `MISSING_TOP_ANALYSIS`
-    is in a repository of its own."""
-    top = tmp_path_factory.mktemp("cases")
-    files: dict[str, str] = {"astra.yaml": MINIMAL}
+    `NOT_IN_REPOSITORY` is copied out of its repository by its test, and
+    `MISSING_TOP_ANALYSIS` is built by its own."""
+    folder = tmp_path_factory.mktemp("cases")
     for code, case in CASES.items():
-        folder = code.lower()
-        files[f"{folder}/astra.yaml"] = text(case.root)
-        files.update({f"{folder}/{path}": content for path, content in case.files.items()})
-    files["unsupported_spec_version/astra.yaml"] = text(OUTPUT).replace("0.1.0", "0.2.0")
-    files["declared_analysis_invalid/astra.yaml"] = text(CASES["UNRESOLVED_ADDRESS"].root)
-    files["commit_not_ancestor/astra.yaml"] = MINIMAL
-    repository(top, files)
-    first = git(top, "rev-parse", "HEAD").strip()
-    git(top, "checkout", "--quiet", "-b", "side")
-    repository(top, {"side.txt": "a commit of another branch\n"})
-    side = git(top, "rev-parse", "HEAD").strip()
-    git(top, "checkout", "--quiet", "-")
-    later = {
-        "declared_analysis_invalid/astra.yaml": text(
-            CASES["DECLARED_ANALYSIS_INVALID"].root.replace("{first}", first)
-        ),
-        "commit_not_ancestor/astra.yaml": text(
-            CASES["COMMIT_NOT_ANCESTOR"].root.replace("{side}", side)
-        ),
-        "key_through_commit/astra.yaml": text(
-            CASES["KEY_THROUGH_COMMIT"].root.replace("{first}", first)
-        ),
-    }
-    repository(top, later)
-    (top / "input_not_tracked" / "data").mkdir()
-    (top / "input_not_tracked" / "data" / "input1.csv").write_text("1\n")
-    return top
+        top = folder / code.lower()
+        root = text(case.root if case.first is None else case.first)
+        if code == "UNSUPPORTED_SPEC_VERSION":
+            root = root.replace("0.1.0", "0.2.0")
+        repository(top, {"astra.yaml": root, **case.files})
+        if case.first is None:
+            continue
+        first = side = git(top, "rev-parse", "HEAD").strip()
+        if "{side}" in case.root:
+            git(top, "checkout", "--quiet", "-b", "side")
+            repository(top, {"side.txt": "a commit of another branch\n"})
+            side = git(top, "rev-parse", "HEAD").strip()
+            git(top, "checkout", "--quiet", "-")
+        later = case.root.replace("{first}", first).replace("{side}", side)
+        repository(top, {"astra.yaml": text(later)})
+    (folder / "input_not_tracked" / "data").mkdir()
+    (folder / "input_not_tracked" / "data" / "input1.csv").write_text("1\n")
+    return folder
 
 
 VALIDATOR_CODES = Catalogue.load().codes("validator")
@@ -404,7 +357,7 @@ def test_the_validator_reports_each_code(
     folder = cases / code.lower()
     if code == "NOT_IN_REPOSITORY":
         monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
-        folder = Path(shutil.copytree(folder, tmp_path / "outside"))
+        folder = Path(shutil.copytree(folder, tmp_path / "outside", ignore=lambda *_: [".git"]))
     if code == "MISSING_TOP_ANALYSIS":
         folder = repository(tmp_path, {"analysis/astra.yaml": text(CASES[code].root)}) / "analysis"
     report = api.validate(folder, offline=True)

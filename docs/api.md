@@ -16,22 +16,32 @@ they raise ([Errors](#errors)).
 | [`resolve`](#resolve) | Says what an analysis means | [`ResolvedAnalysis`](data-model.md#resolvedanalysis) |
 | [`status`](#status) | Says how each of its results stands: whether its record still holds | [`StatusReport`](data-model.md#statusreport) |
 | [`init_analysis`](#init_analysis) | Makes a folder an analysis, where it isn't one | nothing |
-| [`write_records`](#write_records) | Writes a result's record at each of its places | nothing |
+| [`write_record`](#write_record) | Writes a result's record at its place | nothing |
 | [`paper`](#paper) | Looks a paper up in the paper cache | [`Paper`](data-model.md#paper), or `None` |
 | [`add_paper`](#add_paper) | Puts a paper in the paper cache | [`Paper`](data-model.md#paper) |
 | [`verify_quote`](#verify_quote) | Seeks a quote in a cached paper | [`QuoteStatus`](data-model.md#quotestatus) |
 
 The first three are functions of the analysis's files and of git, and nothing else. None runs a
 recipe. What to build, in what order, where and in which environment is a runner's own
-business, and nothing here says it.
+business, and nothing here says it: the results `resolve` gives are the ones a check covers,
+and a runner chooses among them.
 
 ## Reading an analysis
 
 `validate`, `resolve` and `status` read an analysis the same way. `path` is the analysis's
 folder, the current folder by default, and it holds the analysis's `astra.yaml`: nothing is
-searched for. The analysis is read in the working tree of the git repository that holds it, and
-each analysis it declares is read with it, in the working tree or at its commit.
+searched for. The analysis is read in the working tree of the git repository that holds it.
 
+An analysis is a repository's. The `astra.yaml` at the top of the repository is its root, and
+the only one with universes; each folder below with an `astra.yaml` of its own is a
+sub-analysis. So whichever folder `path` is, the stack that is read starts with the root and
+with the analysis in `path`, and holds every analysis the two lead to: by a folder's name in
+an address (`stage.output3`), which needs no declaration, or by an alias of `analyses`. An
+`astra.yaml` that nothing leads to isn't read.
+
+An analysis reached through a `commit`, a `url` or a submodule is read at a commit, never in a
+checkout. A submodule is read at the commit its gitlink has in the repository's `HEAD`,
+whatever its checkout holds; one whose gitlink isn't committed yet is outside the repository.
 A commit of another repository is fetched into the cache, once. With `offline=True` nothing is
 fetched, and only the commits kept from earlier fetches can be read.
 
@@ -66,9 +76,16 @@ def resolve(path=None, *, offline=False, commits=None) -> ResolvedAnalysis
 ```
 
 The analysis, resolved: every analysis of its stack with what it declares, each universe's
-selection, and its results, each with its places, what it reads and its command as it runs. It
-also gives `head`, the commit the repository is on. Every rule of the specification is already applied, so a reader follows ids and applies
-none itself.
+selection, and the results in scope, each with where it is kept, what it reads and its command
+as it runs. It also gives `head`, the commit the repository is on. Every rule of the
+specification is already applied, so a reader follows ids and applies none itself.
+
+The results in scope are those the root of the repository starts from, where they are built,
+and every result they read ([Results](https://astra-spec.org/0.1/specification/#results)).
+They are the same whichever folder `path` is; only the paths differ, each being from that
+folder. A result is kept in the folder of the analysis that declares its output:
+`stage.output3#u1` has its record at `stage/.astra/records/u1/output3.json` and its bytes at
+`stage/results/u1/output3.csv`.
 
 Raises [`InvalidAnalysisError`](#errors) where the analysis breaks a `MUST`: only a valid
 analysis resolves. The error's `report` is the validator's report.
@@ -76,7 +93,7 @@ analysis resolves. The error's `report` is the validator's report.
 ```python
 analysis = api.resolve("my-analysis")
 for result in analysis.results:
-    print(result.id, result.places[0].file_path, result.command)
+    print(result.id, result.file_path, result.command)
 ```
 
 ### Files from another commit
@@ -85,8 +102,8 @@ A file of an analysis read at a commit has no place in the working tree, so a re
 one, an input's file or a result from a commit's bytes, has no command. A runner that gives its
 recipe such files says where it puts them with `commits`: a folder, from the analysis's folder,
 under which each is at `<commits>/<commit id>/<its path in that commit's tree>`, the path a
-[`Place`](data-model.md#place) or an [`Input`](data-model.md#input) of that commit gives. Such a
-result then has a command, in which the placeholder for the file gives that path:
+[`Result`](data-model.md#result) or an [`Input`](data-model.md#input) of that commit gives. Such
+a result then has a command, in which the placeholder for the file gives that path:
 
 ```python
 analysis = api.resolve("my-analysis", commits=".runner/commits")
@@ -169,32 +186,32 @@ repository.
 
 Raises `OSError` where the file can't be written.
 
-## `write_records`
+## `write_record`
 
 ```python
-def write_records(folder, result, content_hash, size, generated_by) -> None
+def write_record(folder, result, content_hash, size, generated_by) -> None
 ```
 
-Records a result as a run made it. `folder` is the analysis's folder, `result` a
+Records a result as a run made it. `folder` is the folder `resolve` was asked for, `result` a
 [`Result`](data-model.md#result) of its resolved analysis, `content_hash` and `size` the hash
 (`sha256:<hex>`) and size of the bytes the recipe made, and `generated_by` the run, a
 [`Generation`](data-model.md#generation).
 
-A [`ProvenanceRecord`](data-model.md#provenancerecord) is written at each of the result's
-places, with that place's address. Each is JSON with sorted keys, written to a temporary file
-and moved into place.
+A [`ProvenanceRecord`](data-model.md#provenancerecord) is written at the result's
+`record_path`, with the result's `address`. It is JSON with sorted keys, written to a temporary
+file and moved into place.
 
 What a record says is the runner's to find out, and true of its run: this function hashes no
 file and reads no checkout.
 
 Raises `ValueError`, and writes nothing, where:
 
-- `result` is a result from a commit (it has a `commit`): it is never built, and its places
-  aren't in the working tree;
+- `result` is a result from a commit (it has a `commit`): it is never built, and it isn't kept
+  in the working tree;
 - the record would be invalid: `generated_by` hasn't one item of `inputs` for each entry the
   result's output lists, or a field hasn't the form the record schema asks for.
 
-Raises `OSError` where a record can't be written.
+Raises `OSError` where the record can't be written.
 
 ## Papers
 
@@ -273,8 +290,9 @@ Raises [`PaperError`](#errors) where the PDF's text can't be read.
 ## A runner, in brief
 
 This is the least a runner does with the API: ask for the analysis and for the status of its
-results, build what isn't `unchanged` in the order the results come in, and record each. It leaves out what the specification's runner rules
-ask for, such as building only from a committed tree.
+results, build what isn't `unchanged` in the order the results come in, and record each. It
+leaves out what the specification's runner rules ask for, such as building only from a
+committed tree, and it builds every result in scope, where a runner may choose.
 
 ```python
 import hashlib
@@ -312,9 +330,9 @@ for result in analysis.results:  # each comes after every result it reads
         if source.input is not None:
             path = inputs[source.input].path
         else:
-            path = results[source.result].places[0].file_path
+            path = results[source.result].file_path
         read.append(api.RecordedInput(source.entry, *digest(folder / path)))
-    # The recipe runs in the folder of the analysis its output belongs to.
+    # The recipe runs in the folder of the analysis that declares its output, and writes there.
     owner = analyses[".".join(result.output.split(".")[:-2])]
     started = now()
     subprocess.run(result.command, shell=True, cwd=folder / owner.folder, check=True)
@@ -326,7 +344,7 @@ for result in analysis.results:  # each comes after every result it reads
         started=started,
         finished=now(),
     )
-    api.write_records(folder, result, *digest(folder / result.places[0].file_path), generation)
+    api.write_record(folder, result, *digest(folder / result.file_path), generation)
 ```
 
 After it, `astra status` reads the record back:

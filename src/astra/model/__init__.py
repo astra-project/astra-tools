@@ -6,7 +6,7 @@ Definitions only, a file for each:
 - `resolved_analysis`: `ResolvedAnalysis`, what `resolve` returns, and the classes it is made of;
 - `status_report`: `StatusReport`, what `status` returns;
 - `provenance_record`: `ProvenanceRecord`, a result's record, which a runner gives
-  `write_records` and a status report holds;
+  `write_record` and a status report holds;
 - `diagnostic`: `Diagnostic`, a rule broken and where, which the reports hold;
 - `paper`: `Paper` and `QuoteStatus`, what the paper functions return.
 

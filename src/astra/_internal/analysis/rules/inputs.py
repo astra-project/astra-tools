@@ -1,19 +1,19 @@
 """Inputs: an input's `path` names a file, or a stand-in for one (`MISSING_INPUT_FILE`),
 tracked in the repository that holds its analysis (`INPUT_NOT_TRACKED`), inside its analysis's
-folder and outside every analysis below it (`INPUT_IN_ANOTHER_ANALYSIS`); and no input's or
-declaration's `path` is, or lies inside, the `results/` or `.astra/` of an analysis of the
-stack (`RESERVED_PATH`).
+folder and outside every analysis below it (`INPUT_IN_ANOTHER_ANALYSIS`). That it is outside
+every analysis's `results/` and `.astra/` is `rules.folders`'s (`RESERVED_PATH`).
 
 A path is joined to its file's folder and tidied as text, and names the entry at exactly that
 path, a symlink never followed. Each analysis is read through its own Reader, in the working tree
 or at a commit. Stand-ins are those `sources.standins` registers. An input that breaks
 `MISSING_INPUT_FILE` isn't checked by `INPUT_NOT_TRACKED`. One whose tidied path goes above the
-top breaks `INPUT_IN_ANOTHER_ANALYSIS` only.
+top breaks `INPUT_IN_ANOTHER_ANALYSIS` only. An analysis below is any folder holding an
+`astra.yaml` file, in the stack or not: a look at whether the file is there, which reads
+nothing of it.
 """
 
 from __future__ import annotations
 
-import posixpath
 from collections.abc import Iterator, Sequence
 
 from astra._internal.analysis.rules.context import Context
@@ -24,19 +24,13 @@ from astra._internal.sources.reader import Reader, analysis_below
 from astra._internal.sources.standins import StandIn, look, registered
 from astra.model.diagnostic import Diagnostic
 
-CODES = frozenset(
-    {"MISSING_INPUT_FILE", "INPUT_NOT_TRACKED", "INPUT_IN_ANOTHER_ANALYSIS", "RESERVED_PATH"}
-)
-
-RESERVED = ("results", ".astra")
-"""The folders of an analysis that belong to runners (`RESERVED_PATH`)."""
+CODES = frozenset({"MISSING_INPUT_FILE", "INPUT_NOT_TRACKED", "INPUT_IN_ANOTHER_ANALYSIS"})
 
 
 def check(context: Context) -> Iterator[Diagnostic]:
     standins = registered()
     for member, analysis in context.stack.determined():
         yield from _inputs(context, member, analysis, standins)
-        yield from _reserved(context, member, analysis)
 
 
 def _inputs(
@@ -50,7 +44,7 @@ def _inputs(
         if path is not None
         for place in (path, *(standin.place(path) for standin in standins))
     }
-    tracked = reader.tracked(folder, places)
+    tracked = reader.tracked(places)
     for id_, input_ in analysis.inputs.items():
         path, written = joined[id_], input_.path
         at = context.at(member.identity, ("inputs", id_, "path"))
@@ -75,7 +69,7 @@ def _inputs(
             yield context.diagnostic("INPUT_IN_ANOTHER_ANALYSIS", f"`{written}` {why}", at)
 
 
-_ELSEWHERE = "another analysis's input is read by its address, such as `<declaration>.<input>`"
+_ELSEWHERE = "another analysis's input is read by its address, such as `<folder>.<input>`"
 
 
 def _no_file(reader: Reader, path: str, standins: Sequence[StandIn]) -> str | None:
@@ -106,34 +100,3 @@ def _elsewhere(reader: Reader, folder: str, path: str) -> str | None:
     if inner is not None:
         return f"is inside `{inner}`, which holds an analysis of its own: {_ELSEWHERE}"
     return None
-
-
-def _reserved(
-    context: Context, member: Member, analysis: document.Analysis
-) -> Iterator[Diagnostic]:
-    """`RESERVED_PATH` on each path `member`'s file writes, against the analyses read in the
-    same tree as it: the working tree, or the same commit."""
-    reserved = [
-        posixpath.join(other.identity.folder, name)
-        for other in context.stack.analyses.values()
-        if other.identity.commit == member.identity.commit
-        for name in RESERVED
-    ]
-    written = [(("inputs", id_, "path"), input_.path) for id_, input_ in analysis.inputs.items()]
-    for id_, declared in analysis.analyses.items():
-        if declared.path is not None:
-            written.append((("analyses", id_, "path"), declared.path))
-    for pointer, path in written:
-        tidied = paths.join(member.identity.folder, path)
-        if tidied is None:
-            continue
-        for folder in reserved:
-            if tidied == folder or paths.lies_inside(tidied, folder):
-                where = "is" if tidied == folder else "lies inside"
-                message = (
-                    f"`{path}` {where} `{folder}`, which belongs to runners: move it out "
-                    "of every analysis's `results/` and `.astra/`"
-                )
-                at = context.at(member.identity, pointer)
-                yield context.diagnostic("RESERVED_PATH", message, at)
-                break

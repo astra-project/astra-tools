@@ -1,7 +1,8 @@
 """The validation report: what a validator found of an analysis.
 
-It holds a diagnostic for each rule broken in the analysis and in every analysis it declares,
-directly or not: a `MUST` broken is an error, and a `SHOULD` a warning. An analysis is valid
+It holds a diagnostic for each rule broken in the analysis's stack: the root of its repository,
+the analysis itself and every analysis they lead to, by an alias or a folder's name: a `MUST`
+broken is an error, and a `SHOULD` a warning. An analysis is valid
 when it breaks no `MUST`, and only a valid one resolves.
 """
 

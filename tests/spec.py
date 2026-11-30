@@ -1,12 +1,14 @@
-"""astra-spec's source tree at the tag of the installed release: its conformance suite
+"""astra-spec's source tree as the installed astra-spec was built from it: its conformance suite
 (`conformance/`), its `examples/` and its test documents are the oracle. The published package
-ships none of them, so the first run downloads them from that tag on GitHub and keeps them, one
-folder per version, in the user's cache."""
+ships none of them, so the first run downloads them from GitHub, at the release's tag or, for an
+astra-spec installed from a git commit (PEP 610), at that commit, and keeps them, one folder per
+revision, in the user's cache."""
 
 from __future__ import annotations
 
 import importlib.metadata
 import io
+import json
 import os
 import shutil
 import tarfile
@@ -16,10 +18,24 @@ from pathlib import Path
 
 import pytest
 
-TAG = f"v{importlib.metadata.version('astra-spec')}"
-"""The tag of the astra-spec release installed."""
 
-ARCHIVE = f"https://github.com/astra-project/astra-spec/archive/refs/tags/{TAG}.tar.gz"
+def _revision() -> tuple[str, str]:
+    """The revision of astra-spec's repository the installed astra-spec was built from, and
+    where its archive is from the repository's URL: a commit, for one installed from git, and
+    otherwise the tag of the release."""
+    installed = importlib.metadata.distribution("astra-spec")
+    direct = json.loads(installed.read_text("direct_url.json") or "{}")
+    commit = direct.get("vcs_info", {}).get("commit_id")
+    if commit is not None:
+        return commit, f"archive/{commit}.tar.gz"
+    tag = f"v{installed.version}"
+    return tag, f"archive/refs/tags/{tag}.tar.gz"
+
+
+TAG, _ARCHIVE = _revision()
+"""The revision of astra-spec installed: its release's tag, or the commit it was built from."""
+
+ARCHIVE = f"https://github.com/astra-project/astra-spec/{_ARCHIVE}"
 
 KEPT = ("conformance/", "examples/", "tests/data/")
 """The folders of the source tree the tests read."""
