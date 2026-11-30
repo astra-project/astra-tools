@@ -1,7 +1,8 @@
 """The folders that lead to analyses, and the names that collide: `INVALID_ANALYSIS_FOLDER`,
 `RESERVED_PATH` for a declaration's `path` and for an address, and `AMBIGUOUS_ID` for the keys
 of one map, for the folders of one folder, and for an alias that hides a folder. Only what
-leads to an analysis of the stack is judged."""
+leads to an analysis of the stack is judged: every `astra.yaml` that folder names can address
+from the top of the repository is one, whether or not anything refers to it."""
 
 from __future__ import annotations
 
@@ -63,8 +64,9 @@ def test_a_folder_on_the_way_to_an_analysis_is_named_by_an_id(tmp_path: Path) ->
 
 def test_ids_need_not_be_in_snake_case_and_other_folders_arent_judged(tmp_path: Path) -> None:
     """Digits, capitals and hyphens are an id's, anywhere but a leading hyphen; and a folder
-    that leads to no analysis of the stack is named as it likes, even one that holds an
-    `astra.yaml` of its own, whose content nothing reads."""
+    that leads to no analysis of the stack is named as it likes. No address goes through
+    `model.fit`, and nothing declares what is below it: its `astra.yaml` is outside the stack,
+    and its content nothing reads."""
     files = {
         "astra.yaml": reading("data-stages.2MASS.value"),
         "data-stages/2MASS/astra.yaml": STAGE,
@@ -72,6 +74,31 @@ def test_ids_need_not_be_in_snake_case_and_other_folders_arent_judged(tmp_path: 
         "Raw Data/x.csv": "1\n",
     }
     assert api.validate(repository(tmp_path, files)).diagnostics == ()
+
+
+def test_a_folder_that_names_can_address_is_read_whether_or_not_anything_refers_to_it(
+    tmp_path: Path,
+) -> None:
+    """Every `astra.yaml` that folder names lead to from the top is part of the analysis: the
+    one of `stages/inner`, which nothing declares and no address names, breaks a schema rule
+    there. The ones below a folder that is no id, inside an analysis's `results/`, and in a
+    submodule nothing names stay outside, whatever they hold."""
+    draft = STAGE + "unfinished: true\n"
+    library = repository(tmp_path / "library", {"astra.yaml": draft})
+    files = {
+        "astra.yaml": reading(),
+        "stages/inner/astra.yaml": draft,
+        "stages/model.fit/astra.yaml": draft,
+        ".drafts/stage/astra.yaml": draft,
+        "results/kept/astra.yaml": draft,
+        "stages/inner/RESULTS/kept/astra.yaml": draft,
+    }
+    top = repository(tmp_path / "top", files)
+    git(top, "submodule", "--quiet", "add", str(library), "module")
+    report = api.validate(repository(top, {}))
+    assert [(d.code, d.location.file, d.location.key) for d in report.diagnostics] == [
+        ("UNKNOWN_FIELD", "stages/inner/astra.yaml", "unfinished")
+    ]
 
 
 def test_a_submodules_mount_point_is_named_by_an_id(tmp_path: Path) -> None:
@@ -237,29 +264,30 @@ def test_an_alias_hides_no_folder_that_leads_to_an_analysis(
     tmp_path: Path, analyses: str, hidden: list[str]
 ) -> None:
     """An alias and a child folder whose names collide name one folder of one tree, or the
-    folder leads to no analysis. The folder's own files join no stack: `stages/inner`'s breaks
-    a schema rule, which nothing reports."""
+    folder leads to no analysis: `notes` holds only a file, `notes/model.fit` is reached by no
+    name, and what `results` holds is a runner's."""
     files = {
         "astra.yaml": reading(analyses=analyses),
         "other/astra.yaml": STAGE,
-        "stages/inner/astra.yaml": STAGE + "unfinished: true\n",
+        "stages/inner/astra.yaml": STAGE,
         "notes/x.txt": "nothing here\n",
-        "results/x.txt": "nothing here\n",
+        "notes/model.fit/astra.yaml": STAGE,
+        "results/kept/astra.yaml": STAGE,
     }
     report = api.validate(repository(tmp_path, files))
-    expected = [("AMBIGUOUS_ID", "astra.yaml", "/analyses", id_) for id_ in hidden]
-    if "stages/inner" in analyses:  # there, the file is read, as the alias leads to it
-        expected.append(("UNKNOWN_FIELD", "stages/inner/astra.yaml", "", "unfinished"))
-    assert found(report, "AMBIGUOUS_ID", "UNKNOWN_FIELD") == expected
+    assert report.diagnostics == tuple(d for d in report.diagnostics if d.code == "AMBIGUOUS_ID")
+    assert found(report, "AMBIGUOUS_ID") == [
+        ("AMBIGUOUS_ID", "astra.yaml", "/analyses", id_) for id_ in hidden
+    ]
 
 
 def test_an_alias_at_a_commit_hides_the_folder_of_its_name_in_the_working_tree(
     tmp_path: Path,
 ) -> None:
-    """One folder path in a commit's tree and in the working tree is two targets: `stage`,
-    read at a commit, and the folder `stage`, read as the root is."""
+    """A tree read at a commit and the working tree are two targets: `stage`, the repository
+    at an earlier commit, and the folder `stage`, read as the root is."""
     top = repository(tmp_path, {"astra.yaml": reading(), "stage/astra.yaml": STAGE})
-    alias = f"{{stage: {{path: stage, commit: {head(top)}}}}}"
+    alias = f"{{stage: {{path: ., commit: {head(top)}}}}}"
     report = api.validate(repository(top, {"astra.yaml": reading(analyses=alias)}))
     assert found(report, "AMBIGUOUS_ID") == [("AMBIGUOUS_ID", "astra.yaml", "/analyses", "stage")]
 

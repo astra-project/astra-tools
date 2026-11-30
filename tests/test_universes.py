@@ -412,13 +412,14 @@ def test_an_entry_of_a_sub_analysiss_universes_breaks_universes_in_sub_analysis(
 def test_a_sub_analysiss_universe_at_a_commit_is_an_invalid_declared_analysis(
     tmp_path: Path,
 ) -> None:
-    """Analyses from a commit are judged by the rule too: the universe is reported in the
-    sub-analysis's file at that commit, and the declaration of it breaks
+    """Analyses from a commit are judged by the rule too. The repository is declared at an
+    earlier commit, where its `study` had a universe, since removed: it is reported in the
+    sub-analysis's file at that commit, and the declaration of its repository there breaks
     DECLARED_ANALYSIS_INVALID."""
     top = repository(tmp_path, {"astra.yaml": PLAIN, "study/astra.yaml": DECIDING})
     first = head(top)
-    root = declaring(f"{{old: {{path: study, commit: '{first}'}}}}", PLAIN)
-    report = api.validate(repository(top, {"astra.yaml": root}))
+    root = declaring(f"{{previous: {{path: ., commit: '{first}'}}}}", PLAIN)
+    report = api.validate(repository(top, {"astra.yaml": root, "study/astra.yaml": PLAIN}))
     assert in_sub_analysis(report) == [("study/astra.yaml", "/universes", "v1", first)]
     assert [d.code for d in report.diagnostics if d.location.commit is None] == [
         "DECLARED_ANALYSIS_INVALID"

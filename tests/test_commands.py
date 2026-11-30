@@ -84,16 +84,18 @@ outputs:
 """
 
 
-VALID = ROOT.replace("  missing: {path: nothere}\n", "").replace(", subanalysis.decision1: a", "")
-"""`ROOT` without what makes it invalid: a declaration that reaches nothing, and a selection for
-a decision no result of the universe uses."""
+VALID = ROOT.replace("  missing: {path: nothere}\n", "")
+"""`ROOT` without what makes it invalid, a declaration that reaches nothing. Its universes
+select for `subanalysis`'s decision, which its `output1`, in scope as every output of the
+repository is, uses in each."""
 
 
 def test_info_shows_the_analysis_in_brief(tmp_path: Path) -> None:
     """The root's label and counts, then its inputs, outputs, decisions and universes, each
     universe with what it selects; then each other analysis of the stack. A switch is
     no output of the resolved analysis, so none is shown; it shows in what is in scope, as
-    `output1` is built only where the switch takes it."""
+    the root's `output1` is built only where the switch takes it, beside `subanalysis`'s,
+    built in both universes."""
     files = {"astra.yaml": MINIMAL, "subanalysis/astra.yaml": SUBANALYSIS, "data/input1.csv": "1\n"}
     top = repository(tmp_path, files)
     switch = "  switch1:\n    switch: decision1\n    cases: {a: output1, b: input1}\nuniverses:\n"
@@ -104,7 +106,7 @@ def test_info_shows_the_analysis_in_brief(tmp_path: Path) -> None:
     assert lines[:2] == ["Example analysis", "Spec version: 0.1.0"]
     assert "Inputs: 1 | Outputs: 1 | Decisions: 1 | Universes: 2" in lines
     assert "Layout: 1 sub-analysis in subanalysis/" in lines
-    assert "Results in scope: 1" in lines
+    assert "Results in scope: 3" in lines
     shown = " ".join(result.stdout.split())
     for part in ("Inputs:", "Outputs:", "Decisions:", "Universes:"):
         assert f"\n{part}\n" in result.stdout
@@ -112,13 +114,14 @@ def test_info_shows_the_analysis_in_brief(tmp_path: Path) -> None:
     assert "output1 │ metric │ json" in shown and "switch1" not in shown
     assert "decision1:" in shown and "Analysis: subanalysis" in shown
     # The effective selection: `u2` is derived from `u1`, and selects `b` itself.
-    assert "  u1: decisions.decision1 = a" in lines
-    assert "  u2: decisions.decision1 = b" in lines
+    assert "  u1: decisions.decision1 = a, subanalysis.decisions.decision1 = a" in lines
+    assert "  u2: decisions.decision1 = b, subanalysis.decisions.decision1 = a" in lines
 
 
 def test_info_shows_each_other_analysis_of_the_stack_after_the_root(tmp_path: Path) -> None:
-    """Each analysis the root leads to, directly or not, by its key and its file, one at a
-    commit with the commit."""
+    """Each other analysis of the repository, and of what it reads at a commit, by its key and
+    its file, one at a commit with the commit: `previous`, the repository as it was, and its
+    `subanalysis` there, reached by its folder's name."""
     files = {"astra.yaml": MINIMAL, "subanalysis/astra.yaml": SUBANALYSIS, "data/input1.csv": "1\n"}
     top = repository(tmp_path, files)
     first = git(top, "rev-parse", "HEAD").strip()
@@ -129,7 +132,8 @@ def test_info_shows_each_other_analysis_of_the_stack_after_the_root(tmp_path: Pa
     lines = result.stdout.splitlines()
     assert "Analysis: subanalysis  subanalysis/astra.yaml" in lines
     assert f"Analysis: previous  astra.yaml at {first}" in lines
-    assert result.stdout.count("\nOutputs:\n") == 3 and "\nDecisions:\n" not in result.stdout
+    assert f"Analysis: previous.subanalysis  subanalysis/astra.yaml at {first}" in lines
+    assert result.stdout.count("\nOutputs:\n") == 4 and "\nDecisions:\n" not in result.stdout
     assert lines.index("Example analysis") < lines.index(
         "Analysis: subanalysis  subanalysis/astra.yaml"
     )

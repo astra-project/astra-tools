@@ -885,15 +885,15 @@ findings:
       - artifact: unread
 """
 """`subanalysis`, whose evidence cites its `output1`, built per universe, and `unread`, which
-the root doesn't reach."""
+nothing reads."""
 
 
-def test_a_sub_analysiss_evidence_citing_a_result_in_scope_gets_a_status(tmp_path: Path) -> None:
-    """A check covers the evidence of another analysis than the root where it cites a result in
-    scope. `subanalysis`'s `output1` cites its results in each of the root's universes, as the
-    root's evidence does. `unread`, which the root doesn't reach, has no result in scope and
-    gets no status. A missing one fails the check (`STALE_EVIDENCE`), located in the file that
-    holds it."""
+def test_a_sub_analysiss_evidence_gets_a_status(tmp_path: Path) -> None:
+    """A check covers the evidence of every analysis of the repository. `subanalysis`'s `own`
+    cites `output1`, which the root reads, and `unread`, which nothing reads: an output needs
+    no reference to be in scope, so each cites its results in each of the root's universes, as
+    the root's evidence does. A missing one fails the check (`STALE_EVIDENCE`), located in the
+    file that holds it."""
     files = {
         "astra.yaml": CITED,
         "data/input1.csv": "1\n",
@@ -903,18 +903,17 @@ def test_a_sub_analysiss_evidence_citing_a_result_in_scope_gets_a_status(tmp_pat
     top = repository(tmp_path, files)
     build(top)
     cites = ("subanalysis.output1#u1", "subanalysis.output1#u2")
+    unread = ("subanalysis.unread#u1", "subanalysis.unread#u2")
     report = api.status(top)
-    assert set(report.statuses) == {*cites, "output1#u1", "output1#u2"}
+    assert set(report.statuses) == {*cites, *unread, "output1#u1", "output1#u2"}
     assert cited(api.resolve(top), report) == [
         ("findings.insight1", 0, cites, "unchanged"),
         ("subanalysis.findings.own", 0, cites, "unchanged"),
+        ("subanalysis.findings.own", 1, unread, "unchanged"),
     ]
-    # `unread` cites nothing in scope: the analysis says so, and a check doesn't cover it.
-    (own,) = api.resolve(top).analyses[1].findings
-    assert [evidence.cites for evidence in own.evidence] == [cites, ()]
     (top / "subanalysis" / ".astra" / "records" / "u2" / "output1.json").unlink()
     report = api.status(top)
-    assert [e.state for e in report.evidence] == ["missing", "missing"]
+    assert [e.state for e in report.evidence] == ["missing", "missing", "unchanged"]
     assert [(d.code, d.location.file, d.location.pointer) for d in report.evidence[1].why] == [
         ("STALE_EVIDENCE", "subanalysis/astra.yaml", "/findings/own/evidence/0/artifact")
     ]
@@ -926,6 +925,105 @@ def test_a_sub_analysiss_evidence_citing_a_result_in_scope_gets_a_status(tmp_pat
         "error STALE_EVIDENCE the evidence cites `subanalysis.output1#u1`, "
         "`subanalysis.output1#u2`: one of them is missing"
     )
+
+
+UNREFERENCED = """\
+spec_version: "0.1.0"
+decisions:
+  decision1:
+    options: {a: {}, b: {}}
+outputs:
+  varied:
+    type: metric
+    format: json
+    decisions: [decision1]
+    recipe:
+      command: python src/varied.py '{decisions.decision1}' '{output}'
+  once:
+    type: metric
+    format: json
+    recipe:
+      command: python src/once.py '{output}'
+findings:
+  own:
+    claim: Its decision changes its output.
+    evidence:
+      - artifact: varied
+      - artifact: once
+"""
+"""A stage that nothing refers to: `varied`, built per universe with its own decision, `once`,
+built once, and evidence that cites each."""
+
+
+def test_a_sub_analysis_that_nothing_refers_to_has_its_results_in_scope(tmp_path: Path) -> None:
+    """Results in scope start from the outputs of every analysis of the repository: the root
+    names nothing of `stage`, whose results are a check's all the same, in each of the root's
+    universes, each with its record and its bytes in `stage`'s folder, and its evidence takes
+    their status."""
+    root = MINIMAL + "universes:\n  u1: {decisions: {stage.decision1: a}}\n"
+    top = repository(tmp_path, {"astra.yaml": root, "stage/astra.yaml": UNREFERENCED})
+    assert statuses(api.status(top)) == {
+        "result": ("missing", "absent"),
+        "stage.varied#u1": ("missing", "absent"),
+        "stage.once": ("missing", "absent"),
+    }
+    assert [e.state for e in api.status(top).evidence] == ["missing", "missing"]
+    build(top)
+    report = api.status(top)
+    assert statuses(report) == {
+        "result": ("unchanged", "present"),
+        "stage.varied#u1": ("unchanged", "present"),
+        "stage.once": ("unchanged", "present"),
+    }
+    assert records(top) == [
+        ".astra/records/result.json",
+        "stage/.astra/records/once.json",
+        "stage/.astra/records/u1/varied.json",
+    ]
+    places = {r.id: (r.address, r.record_path, r.file_path) for r in api.resolve(top).results}
+    assert places["stage.varied#u1"] == (
+        "varied#u1",
+        "stage/.astra/records/u1/varied.json",
+        "stage/results/u1/varied.json",
+    )
+    assert cited(api.resolve(top), report) == [
+        ("stage.findings.own", 0, ("stage.varied#u1",), "unchanged"),
+        ("stage.findings.own", 1, ("stage.once",), "unchanged"),
+    ]
+    assert api.status(top / "stage") == report
+    (top / "stage" / "src").mkdir()
+    edited = UNREFERENCED.replace("python src/once.py", "python3 src/once.py")
+    (top / "stage" / "astra.yaml").write_text(edited)
+    report = api.status(top)
+    assert statuses(report)["stage.once"] == ("stale", "present")
+    assert [e.state for e in report.evidence] == ["unchanged", "stale"]
+
+
+def test_a_sub_analysiss_evidence_that_cites_no_result_is_missing(tmp_path: Path) -> None:
+    """Evidence cites an output's results in the root's universes, and none means `missing`: the
+    repository has no universes, so `varied`, built per universe, has no result. A check covers
+    the evidence of every analysis of the repository, whether or not it cites a result in
+    scope, so this one fails it (`STALE_EVIDENCE`), in the stage's file; `once` is cited as
+    built."""
+    top = repository(tmp_path, {"astra.yaml": MINIMAL, "stage/astra.yaml": UNREFERENCED})
+    build(top)
+    report = api.status(top)
+    assert statuses(report) == {
+        "result": ("unchanged", "present"),
+        "stage.once": ("unchanged", "present"),
+    }
+    assert cited(api.resolve(top), report) == [
+        ("stage.findings.own", 0, (), "missing"),
+        ("stage.findings.own", 1, ("stage.once",), "unchanged"),
+    ]
+    (broken,) = report.evidence[0].why
+    assert (broken.code, broken.level, broken.location.file, broken.location.pointer) == (
+        "STALE_EVIDENCE",
+        "error",
+        "stage/astra.yaml",
+        "/findings/own/evidence/0/artifact",
+    )
+    assert astra("status", str(top)).exit_code == 1
 
 
 # --- Results from a commit ---
@@ -1051,15 +1149,16 @@ def test_a_result_of_an_analysis_from_a_commit_that_a_result_in_scope_reads_has_
     build(top)
     (top / "lib" / "results" / "once.json").unlink()
     holding = head(repository(top, {}))
-    declared = f"{{path: lib, commit: '{holding}'}}"
-    root = FROM_COMMIT.split("findings:")[0] % (declared, "pinned.twice")
+    shutil.rmtree(top / "lib")  # `lib` is the commit's alone, with what the root built there
+    declared = f"{{path: ., commit: '{holding}'}}"
+    root = FROM_COMMIT.split("findings:")[0] % (declared, "pinned.lib.twice")
     report = api.status(repository(top, {"astra.yaml": root}))
     assert statuses(report) == {
-        "pinned.twice": ("unchanged", "present"),
-        "pinned.once": ("unchanged", "absent"),
+        "pinned.lib.twice": ("unchanged", "present"),
+        "pinned.lib.once": ("unchanged", "absent"),
         "result": ("missing", "absent"),
     }
-    (broken,) = report.statuses["pinned.once"].why
+    (broken,) = report.statuses["pinned.lib.once"].why
     assert (broken.code, broken.location.file, broken.location.commit) == (
         "ABSENT_RESULT",
         "lib/results/once.json",
@@ -1077,20 +1176,22 @@ def test_a_result_of_an_analysis_from_a_commit_is_stale_where_its_commit_changed
     build(top)
     edited = CHAINED.replace("python make.py {inputs}", "python3 make.py {inputs}")
     holding = head(repository(top, {"lib/astra.yaml": edited}))
-    root = FROM_COMMIT % (f"{{path: lib, commit: '{holding}'}}", "pinned.twice")
-    repository(top, {"astra.yaml": root})
+    shutil.rmtree(top / "lib")  # `lib` is the commit's alone, reached there by its name
+    root = FROM_COMMIT % (f"{{path: ., commit: '{holding}'}}", "pinned.lib.twice")
+    repository(top, {"astra.yaml": root.replace("pinned.once", "pinned.lib.once")})
     build(top)
     report = api.status(top)
-    assert statuses(report)["pinned.twice"] == ("stale", "present")
-    assert errors(report.statuses["pinned.twice"]) == ["STALE_RESULT"]
-    (broken,) = report.statuses["pinned.twice"].why
+    assert set(report.statuses) == {"pinned.lib.twice", "pinned.lib.once", "result"}
+    assert statuses(report)["pinned.lib.twice"] == ("stale", "present")
+    assert errors(report.statuses["pinned.lib.twice"]) == ["STALE_RESULT"]
+    (broken,) = report.statuses["pinned.lib.twice"].why
     assert (broken.location.file, broken.location.commit) == (
         "lib/.astra/records/twice.json",
         holding,
     )
-    assert statuses(report)["pinned.once"] == ("unchanged", "present")
+    assert statuses(report)["pinned.lib.once"] == ("unchanged", "present")
     found = report.statuses["result"]
-    assert (found.state, found.why, found.stale_inputs) == ("stale", (), ("pinned.twice",))
+    assert (found.state, found.why, found.stale_inputs) == ("stale", (), ("pinned.lib.twice",))
 
 
 PRODUCER = """\

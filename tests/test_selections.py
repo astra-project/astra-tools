@@ -322,12 +322,6 @@ def library(tmp_path: Path) -> Path:
             "remote",
             "declared by `url` and `commit`",
         ),
-        (  # case 133
-            "{old: {path: stage, commit: '<first>'}}",
-            "old.d",
-            "old",
-            "declared with a `commit`",
-        ),
         (  # its own folder at an earlier commit: another revision of the repository
             "{previous: {path: ., commit: '<first>'}}",
             "previous.d",
@@ -340,16 +334,16 @@ def library(tmp_path: Path) -> Path:
             "stage.remote",
             "declared by `url` and `commit`",
         ),
-        (  # a folder of a commit by its name, after the alias that leaves the working tree
+        (  # case 133: a folder of a commit by its name, after the alias that leaves the tree
             "{previous: {path: ., commit: '<first>'}}",
             "previous.stage.d",
             "previous",
             "declared with a `commit`",
         ),
-        (  # a sub-analysis at an earlier commit, then its parent there
-            "{old: {path: stage, commit: '<first>'}}",
-            "old.parent.d",
-            "old",
+        (  # a sub-analysis of an earlier commit, then its parent there
+            "{previous: {path: ., commit: '<first>'}}",
+            "previous.stage.parent.d",
+            "previous",
             "declared with a `commit`",
         ),
         (  # an unreachable remote: the key still goes through it
@@ -361,7 +355,6 @@ def library(tmp_path: Path) -> Path:
     ],
     ids=[
         "url",
-        "path-commit",
         "self-commit",
         "to-remote",
         "folder-at-a-commit",
@@ -374,12 +367,14 @@ def test_a_key_through_a_declaration_with_a_commit_breaks_key_through_commit(
 ) -> None:
     """Reported at the key, naming its ids up to the first that leaves the working tree, whose
     repository selects its own decisions there, whether or not it can be got. Nothing here uses
-    the decision, yet no UNUSED_DECISION follows: the key breaks this one rule."""
+    the decision, yet no UNUSED_DECISION follows: the key breaks this one rule. `u1` sets
+    `stage.d` too, which the working tree's own `stage.out` uses."""
     url, remote = library.as_uri(), head(library)
     stage = declaring(f"{{parent: {{path: ..}}, remote: {{url: '{url}', commit: '{remote}'}}}}")
     top = repository(tmp_path / "root", {"astra.yaml": DECIDED, "stage/astra.yaml": stage})
     text = analyses.replace("<url>", url).replace("<remote>", remote).replace("<first>", head(top))
-    report = api.validate(repository(top, {"astra.yaml": keying(text, f"{key}: a")}))
+    root = keying(text, f"stage.d: a, {key}: a")
+    report = api.validate(repository(top, {"astra.yaml": root}))
     assert keyed(report) == [("astra.yaml", "/universes/u1/decisions", key, None)]
     (diagnostic,) = [d for d in report.diagnostics if d.code == "KEY_THROUGH_COMMIT"]
     assert diagnostic.level == "error"
@@ -389,6 +384,21 @@ def test_a_key_through_a_declaration_with_a_commit_breaks_key_through_commit(
     )
     others = {d.code for d in report.diagnostics} - {"KEY_THROUGH_COMMIT", "REMOTE_UNREACHABLE"}
     assert others == set(), [d.message for d in report.diagnostics]
+
+
+def test_a_key_through_a_sub_analysis_declared_at_a_commit_breaks_both_rules(
+    tmp_path: Path,
+) -> None:
+    """Case 156: a `path` with a `commit` names the top of a repository, so `old`, the folder
+    `stage` at a commit, breaks COMMIT_OF_SUB_ANALYSIS at its `path`; and a key through it
+    crosses an explicit commit all the same."""
+    top = repository(tmp_path / "root", {"astra.yaml": DECIDED, "stage/astra.yaml": DECIDED})
+    root = keying(f"{{old: {{path: stage, commit: '{head(top)}'}}}}", "stage.d: a, old.d: a")
+    report = api.validate(repository(top, {"astra.yaml": root}))
+    assert [(d.code, d.location.pointer, d.location.key) for d in report.diagnostics] == [
+        ("COMMIT_OF_SUB_ANALYSIS", "/analyses/old/path", None),
+        ("KEY_THROUGH_COMMIT", "/universes/u1/decisions", "old.d"),
+    ], [d.message for d in report.diagnostics]
 
 
 def test_a_key_through_a_gitlink_breaks_key_through_commit(tmp_path: Path) -> None:
@@ -412,16 +422,18 @@ def test_a_key_through_a_gitlink_breaks_key_through_commit(tmp_path: Path) -> No
 def test_nothing_of_a_repository_read_at_a_commit_is_missing_from_a_universe_here(
     tmp_path: Path,
 ) -> None:
-    """The root reads `old.out` unpinned, which uses `d` and `e` at its commit, and keys `d`
-    through the declaration: the key breaks KEY_THROUGH_COMMIT and the read
+    """The root reads `previous.stage.out` unpinned, which uses `d` and `e` at its commit, and
+    keys `d` through the declaration: the key breaks KEY_THROUGH_COMMIT and the read
     NOT_BUILT_IN_UNIVERSE, and neither decision is missing from `u1`, which uses only decisions
-    of its own repository and revision, so that no advice to set `e` contradicts them."""
+    of its own repository and revision, so that no advice to set `e` contradicts them. The
+    working tree's own `stage` has no decision by then."""
     both = DECIDED.replace("decisions:\n  d:\n", "decisions:\n  e:\n    options: {a: {}}\n  d:\n")
     both = both.replace("    decisions: [d]\n", "    decisions: [d, e]\n")
     top = repository(tmp_path / "root", {"astra.yaml": DECIDED, "stage/astra.yaml": both})
-    root = keying(f"{{old: {{path: stage, commit: '{head(top)}'}}}}", "old.d: a")
-    root = root.replace("    decisions: [", "    inputs: [old.out]\n    decisions: [", 1)
-    report = api.validate(repository(top, {"astra.yaml": root}))
+    root = keying(f"{{previous: {{path: ., commit: '{head(top)}'}}}}", "previous.stage.d: a")
+    root = root.replace("    decisions: [", "    inputs: [previous.stage.out]\n    decisions: [", 1)
+    files = {"astra.yaml": root, "stage/astra.yaml": 'spec_version: "0.1.0"\n' + OUTPUT % "out"}
+    report = api.validate(repository(top, files))
     assert sorted(d.code for d in report.diagnostics) == [
         "KEY_THROUGH_COMMIT",
         "NOT_BUILT_IN_UNIVERSE",
@@ -433,11 +445,11 @@ def test_a_key_through_a_commit_in_a_universe_with_no_effective_selection_is_rep
 ) -> None:
     """`unknown` derives from no universe, so it has no effective selection, but its own keys
     are still checked by KEY_THROUGH_COMMIT."""
-    top = repository(tmp_path / "root", {"astra.yaml": DECIDED, "stage/astra.yaml": DECIDED})
-    root = keying(f"{{old: {{path: stage, commit: '{head(top)}'}}}}")
-    root += "  unknown:\n    derived_from: nowhere\n    decisions: {old.d: a}\n"
+    top = repository(tmp_path / "root", {"astra.yaml": DECIDED})
+    root = keying(f"{{previous: {{path: ., commit: '{head(top)}'}}}}")
+    root += "  unknown:\n    derived_from: nowhere\n    decisions: {previous.d: a}\n"
     report = api.validate(repository(top, {"astra.yaml": root}))
-    assert keyed(report) == [("astra.yaml", "/universes/unknown/decisions", "old.d", None)]
+    assert keyed(report) == [("astra.yaml", "/universes/unknown/decisions", "previous.d", None)]
 
 
 def test_a_remotes_universe_keying_through_a_commit_is_reported_in_its_file(
@@ -490,13 +502,11 @@ SWITCHING = """\
 """A switch over a remote's `out`, pinned to each of two of the remote's own universes."""
 
 
-def test_a_switch_over_a_remotes_pinned_results_keeps_key_through_commit(
-    tmp_path: Path, library: Path
-) -> None:
+def test_a_switch_over_a_remotes_pinned_results_keeps_key_through_commit(tmp_path: Path) -> None:
     """Case 135: a switch's cases read a remote's output pinned to two of its own universes, so
     each universe of the root reads one of them, and none selects anything of the remote."""
     universes = "universes:\n  va: {decisions: {d: a}}\n  vb: {decisions: {d: b}}\n"
-    remote = by_url(library, {"astra.yaml": DECIDED + universes})
+    remote = by_url(tmp_path / "remote", {"astra.yaml": DECIDED + universes})
     root = keying(f"{{remote: {remote}}}", "", SWITCHING)
     root += "  u2:\n    decisions: {decision1: b}\n"
     report = api.validate(repository(tmp_path / "root", {"astra.yaml": root}))

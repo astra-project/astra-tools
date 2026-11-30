@@ -56,7 +56,7 @@ def _top(reader: Reader, root: str, catalogue: Catalogue) -> list[Diagnostic]:
     else:
         message = (
             f"the top of this analysis's repository, `{top}` from its folder, held no astra.yaml "
-            f"file at `{commit}` (a symlink or a folder isn't one): declare a commit whose top "
+            f"file at `{commit}` (a symlink or a folder isn't one): use a commit whose top "
             "holds one"
         )
     location = Location(posixpath.join(root, "astra.yaml"), "", None, None, None, commit, url)

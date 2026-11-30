@@ -1,5 +1,6 @@
-"""Binding: every analysis of the stack read once, by its identity; what joins the stack; each
-declaration's outcome; and each address resolved, id by id, through aliases and folders."""
+"""Binding: every analysis of the stack read once, by its identity; what joins the stack, every
+analysis of the repository and of each tree it leads into; each declaration's outcome; and each
+address resolved, id by id, through aliases and folders."""
 
 from __future__ import annotations
 
@@ -107,6 +108,28 @@ def test_the_stack_starts_with_the_root_of_the_repository_and_the_analysis_asked
     assert found.analyses[Identity("sub")].declarations["parent"].reached == Identity("")
 
 
+def test_the_stack_is_the_repositorys_whichever_analysis_is_asked_for(tmp_path: Path) -> None:
+    """Rules *stack*: every analysis of the repository is in it, the root first and the others
+    by their folders, then those of each other tree in the order reached; asked for the root,
+    for `b` or for `a/deep`, only `start` differs."""
+    library = by_url(tmp_path / "library", {"astra.yaml": MINIMAL, "inner/astra.yaml": MINIMAL})
+    files = {
+        "astra.yaml": root(),
+        "b/astra.yaml": root(f"{{lib: {library}}}", "[lib.result]"),
+        "a/deep/astra.yaml": root("{parent: {path: ../..}}", "[parent.output2]"),
+        "a/astra.yaml": MINIMAL,
+    }
+    top = repository(tmp_path / "top", files)
+    at = head(tmp_path / "library")
+    members = [Identity(""), Identity("a"), Identity("a/deep"), Identity("b")]
+    members += [Identity("", at), Identity("inner", at)]
+    asked = {folder: stack(top, folder) for folder in ("", "b", "a/deep")}
+    for folder, found in asked.items():
+        assert (found.root, found.start) == (Identity(""), Identity(folder))
+        assert list(found.analyses) == members
+        assert found.resolutions == asked[""].resolutions
+
+
 def test_a_repository_whose_top_holds_no_analysis_has_no_root_in_its_stack(tmp_path: Path) -> None:
     """The stack is bound all the same, for `MISSING_TOP_ANALYSIS` to be reported beside what
     its files break; its universes are undetermined."""
@@ -116,24 +139,65 @@ def test_a_repository_whose_top_holds_no_analysis_has_no_root_in_its_stack(tmp_p
     assert list(found.roots()) == []
 
 
-def test_the_files_above_an_analysis_join_the_stack_and_unrelated_ones_dont(
-    tmp_path: Path,
-) -> None:
-    """Rules *stack*: the `astra.yaml` of each folder on the way to a target, from the top of
-    its repository; and no file that nothing leads to, even one that breaks a rule."""
+def test_every_analysis_that_folder_names_address_joins_the_stack(tmp_path: Path) -> None:
+    """Rules *stack*: the `astra.yaml` of each folder that names lead to from the root, through
+    folders that hold an analysis and folders that only group, whether or not anything refers
+    to it: `stages/draft`, which nothing names, as `stages/deep/inner`, which the root declares,
+    and `stages`, on the way to both."""
     files = {
         "astra.yaml": root("{inner: {path: stages/deep/inner}}"),
         "stages/astra.yaml": MINIMAL,
         "stages/deep/inner/astra.yaml": MINIMAL,
-        "stages/draft/astra.yaml": MINIMAL + "unfinished: true\n",
+        "stages/draft/astra.yaml": MINIMAL,
     }
     found, diagnostics = bound(repository(tmp_path, files))
     assert found is not None and diagnostics == ()
     assert list(found.analyses) == [
         Identity(""),
-        Identity("stages/deep/inner"),
         Identity("stages"),
+        Identity("stages/deep/inner"),
+        Identity("stages/draft"),
     ]
+
+
+def test_an_analysis_nothing_refers_to_is_read_and_reported(tmp_path: Path) -> None:
+    """Case 153: `draft`, which nothing names, is part of its repository's analysis: its file is
+    read, and what it breaks is reported, whichever analysis is asked for."""
+    files = {
+        "astra.yaml": root(),
+        "stage/astra.yaml": MINIMAL,
+        "draft/astra.yaml": MINIMAL + "unfinished: true\n",
+    }
+    top = repository(tmp_path, files)
+    for folder in ("", "stage"):
+        found, diagnostics = bound(top, folder)
+        assert found is not None
+        assert [(d.code, d.location.file, d.location.key) for d in diagnostics] == [
+            ("UNKNOWN_FIELD", "draft/astra.yaml", "unfinished")
+        ]
+
+
+def test_an_analysis_no_folder_names_address_stays_outside_the_stack(tmp_path: Path) -> None:
+    """Rules *stack*: a folder whose name is no id, an analysis's `results`, under any case, a
+    symbolic link and a folder that holds another repository lead nowhere, so the `astra.yaml`
+    below each, valid or not, is no part of the analysis; `group/results`, below a folder that
+    only groups, is a folder like another."""
+    broken = MINIMAL + "unfinished: true\n"
+    files = {
+        "astra.yaml": root(),
+        "sub/astra.yaml": SUB,
+        "my.notes/draft/astra.yaml": broken,
+        ".hidden/astra.yaml": broken,
+        "Results/kept/astra.yaml": broken,
+        "sub/results/kept/astra.yaml": broken,
+        "group/results/astra.yaml": MINIMAL,
+    }
+    top = repository(tmp_path / "top", files)
+    (top / "linked").symlink_to("sub")
+    repository(top / "nested", {"astra.yaml": broken})
+    found, diagnostics = bound(top)
+    assert found is not None and diagnostics == ()
+    assert list(found.analyses) == [Identity(""), Identity("group/results"), Identity("sub")]
 
 
 def test_self_names_the_analysis_itself(tmp_path: Path) -> None:
@@ -470,6 +534,21 @@ def test_a_path_through_a_gitlink_is_read_at_the_commit_head_records(tmp_path: P
     assert list(found.mounts) == [(None, "vendor/lib")]
 
 
+def test_a_submodule_is_read_whole_once_something_names_it_and_not_otherwise(
+    tmp_path: Path,
+) -> None:
+    """Case 155: a submodule nothing names stays outside the stack, for no folder name enters
+    another repository unasked; one an address leads into is another tree, read whole, so its
+    `inner`, which nothing names, is in the stack too."""
+    unnamed = stack(with_submodule(tmp_path / "unnamed", root()))
+    assert list(unnamed.analyses) == [Identity("")]
+    assert not unnamed.mounts
+    top = with_submodule(tmp_path / "named", root("{}", "[vendor.lib.result]"))
+    pinned = head(top / "vendor" / "lib")
+    named = stack(top)
+    assert list(named.analyses) == [Identity(""), Identity("", pinned), Identity("inner", pinned)]
+
+
 def test_a_submodule_that_isnt_checked_out_is_read_from_its_url(tmp_path: Path) -> None:
     top = with_submodule(tmp_path, root("{}", "[vendor.lib.result]"))
     pinned = head(top / "vendor" / "lib")
@@ -502,11 +581,12 @@ def test_a_repository_that_no_committed_gitlink_records_is_outside(tmp_path: Pat
 def test_an_alias_that_hides_a_folder_leading_to_an_analysis_is_kept(tmp_path: Path) -> None:
     """`Stages` collides with the folder `stages`, which leads to an analysis through a folder
     that only groups; `plain`, with a folder that leads to none, and `sub`, an alias for the
-    very folder of its name, hide nothing. What the look finds joins no stack."""
+    very folder of its name, hide nothing. The analysis the folder leads to is in the stack as
+    any other of the repository is."""
     files = {
         "astra.yaml": root("{Stages: {path: sub}, plain: {path: sub}, sub: {path: sub}}"),
         "sub/astra.yaml": SUB,
-        "stages/group/inner/astra.yaml": MINIMAL + "unfinished: true\n",
+        "stages/group/inner/astra.yaml": MINIMAL,
         "plain/notes.txt": "nothing here\n",
     }
     found, diagnostics = bound(repository(tmp_path, files))
@@ -514,7 +594,7 @@ def test_an_alias_that_hides_a_folder_leading_to_an_analysis_is_kept(tmp_path: P
     assert [(shadow.owner, shadow.id, shadow.folder) for shadow in found.shadows] == [
         (Identity(""), "Stages", "stages")
     ]
-    assert list(found.analyses) == [Identity(""), Identity("sub")]
+    assert list(found.analyses) == [Identity(""), Identity("stages/group/inner"), Identity("sub")]
 
 
 SWITCHES = """\

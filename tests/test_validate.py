@@ -14,7 +14,7 @@ from astra import api
 from astra._internal.analysis import rules, validate
 from astra._internal.documents import contract
 from astra._internal.documents.catalogue import Catalogue
-from tests.conftest import MINIMAL, analysis, git, git_init, repository
+from tests.conftest import MINIMAL, analysis, git, git_init, head, repository
 from tests.spec import SPEC
 
 
@@ -98,22 +98,34 @@ def test_missing_top_analysis_is_checked_whatever_the_roots_file_breaks(tmp_path
 
 
 def test_a_root_read_at_a_commit_is_judged_at_that_commit(tmp_path: Path) -> None:
-    """A folder declared at a commit whose top held no astra.yaml is judged as its own root
-    there: MISSING_TOP_ANALYSIS at that commit, with the commit in its location, and
-    DECLARED_ANALYSIS_INVALID on the declaration. The top holds one now."""
-    top = repository(tmp_path, {"stage/astra.yaml": MINIMAL})
-    first = git(top, "rev-parse", "HEAD").strip()
-    root = MINIMAL + f"analyses: {{old: {{path: stage, commit: '{first}'}}}}\n"
-    repository(top, {"astra.yaml": root.replace("  result:", "  top_result:")})
+    """A folder of a submodule whose top, at the commit its gitlink records, held no astra.yaml
+    is judged with that top as its root: MISSING_TOP_ANALYSIS at that commit, with the commit
+    and its path in that tree in its location, and DECLARED_ANALYSIS_INVALID on the declaration."""
+    lib = repository(tmp_path / "lib", {"inner/astra.yaml": MINIMAL})
+    first = head(lib)
+    top = git_init(tmp_path / "top")
+    git(top, "submodule", "add", "--quiet", lib.as_uri(), "lib")
+    root = (
+        'spec_version: "0.1.0"\n'
+        "analyses: {inner: {path: lib/inner}}\n"
+        "outputs:\n"
+        "  copy:\n"
+        "    type: metric\n"
+        "    format: json\n"
+        "    inputs: [inner.result]\n"
+        "    recipe:\n"
+        "      command: cp '{inputs}' '{output}'\n"
+    )
+    repository(top, {"astra.yaml": root})
     report = api.validate(top)
     found = [(d.code, d.location.file, d.location.commit) for d in report.diagnostics]
     assert found == [
         ("DECLARED_ANALYSIS_INVALID", "astra.yaml", None),
-        ("MISSING_TOP_ANALYSIS", "stage/astra.yaml", first),
+        ("MISSING_TOP_ANALYSIS", "inner/astra.yaml", first),
     ]
     at_commit = report.diagnostics[1]
     assert f"at `{first}`" in at_commit.message
-    assert "declare a commit whose top holds one" in at_commit.message
+    assert "use a commit whose top holds one" in at_commit.message
 
 
 @pytest.mark.parametrize(

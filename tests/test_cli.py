@@ -102,35 +102,41 @@ def test_validate_takes_an_astra_yaml_or_its_folder(tmp_path: Path) -> None:
 def test_validate_with_no_file_validates_every_analysis_here(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Each astra.yaml under the current folder that no other one found leads to, the top's
-    first, hidden, vendored and results folders skipped; one that another leads to is validated
-    with it."""
+    """Each astra.yaml under the current folder that no other one's stack holds, the top's
+    first, hidden, vendored and results folders skipped. Every analysis that folder names can
+    address is the repository's, validated with its root; one below a folder whose name is no
+    id is outside it, and gets a report of its own."""
     top = analysis(git_init(tmp_path), 'spec_version: "0.1.0"\n')
-    declaring = MINIMAL + "analyses:\n  part: {path: part}\n"
-    analysis(top / "one", declaring)
+    analysis(top / "one")
     analysis(top / "one" / "part")
     analysis(top / "two", MINIMAL + "name: x\n")
+    analysis(top / "drafts.old" / "three", MINIMAL + "name: x\n")
     for skipped in (".hidden", "node_modules", "results"):
-        analysis(top / skipped, MINIMAL + "name: x\n")
+        analysis(top / "drafts.old" / skipped, MINIMAL + "name: x\n")
     monkeypatch.chdir(top)
     result = astra("validate")
     assert result.exit_code == 1
-    assert "one/astra.yaml: valid" in result.stdout
-    assert "two/astra.yaml: invalid" in result.stdout
-    assert "part/astra.yaml:" not in result.stdout
-    assert result.stdout.splitlines()[-1] == "1/3 file(s) failed validation: two/astra.yaml"
+    assert "astra.yaml: invalid" in result.stdout
+    assert "two/astra.yaml\n" in result.stdout
+    assert "drafts.old/three/astra.yaml: invalid" in result.stdout
+    for held in ("one/astra.yaml:", "part/astra.yaml:", "skipped"):
+        assert held not in result.stdout
+    for skipped in (".hidden", "node_modules", "results"):
+        assert f"drafts.old/{skipped}/" not in result.stdout
+    assert result.stdout.splitlines()[-1] == (
+        "2/2 file(s) failed validation: astra.yaml, drafts.old/three/astra.yaml"
+    )
     monkeypatch.chdir(top / "one")
     result = astra("validate", "--json")
-    assert result.exit_code == 0
-    # With no FILE, a list: the report of each analysis validated.
+    assert result.exit_code == 1
+    # With no FILE, a list: the report of each analysis validated. Below `one`, that is the
+    # repository's, from `one`.
     assert json.loads(result.stdout) == [api.validate(top / "one").to_json()]
     monkeypatch.chdir(top)
     result = astra("validate", "--json")
-    assert result.exit_code == 1
     assert [(r["root"], r["valid"]) for r in json.loads(result.stdout)] == [
-        ("astra.yaml", True),
-        ("one/astra.yaml", True),
-        ("two/astra.yaml", False),
+        ("astra.yaml", False),
+        ("drafts.old/three/astra.yaml", False),
     ]
 
 

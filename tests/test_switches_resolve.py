@@ -233,8 +233,8 @@ universes:
 
 
 def test_an_output_a_case_names_is_in_scope_only_where_it_is_taken(tmp_path: Path) -> None:
-    """Results *results in scope*: the root starts from its switches that nothing of its own
-    reads, and from its outputs that no case of its own names, so `sw` brings into scope the
+    """Results *results in scope*: the starting points are the repository's switches that
+    nothing reads and its outputs that no case in it names, so `sw` brings into scope the
     case it takes where it is built, and `out_a`, `out_b` and `out_c` only there. `out_c`,
     never taken, has no result in scope, which is noted."""
     analysis = api.resolve(repository(tmp_path, {"astra.yaml": TAKEN}))
@@ -250,7 +250,7 @@ def test_an_output_a_case_names_is_in_scope_only_where_it_is_taken(tmp_path: Pat
 
 
 def test_an_output_a_case_names_is_built_everywhere_once_cited(tmp_path: Path) -> None:
-    """Results *results in scope*: what the root's evidence cites is a starting point, so an
+    """Results *results in scope*: what the repository's evidence cites is a starting point, so an
     output a case names that is also a deliverable is in scope where that case isn't taken once
     it is cited. A finding citing `out_c` brings it into scope in each universe, and its
     evidence cites both results."""
@@ -358,8 +358,8 @@ def test_an_output_built_in_none_of_the_roots_universes_has_no_result_to_give(
         "/outputs/base": "`base` has no result in scope: only a case of `gap` names it, so it is "
         "in scope only where something in scope reads it, and nothing does, so a check never "
         "covers it",
-        "/outputs/reader": "`reader` has no result in scope: it is built in none of the root's "
-        "universes, so a check never covers it",
+        "/outputs/reader": "`reader` has no result in scope: it is built in none of the "
+        "repository's universes, so a check never covers it",
     }
     (note,) = noted(analysis, "NOT_BUILT")
     assert note.message == (
@@ -401,7 +401,7 @@ universes:
 
 
 def test_a_switch_nothing_reads_is_noted_where_it_takes_nothing(tmp_path: Path) -> None:
-    """A switch the root starts from, which nothing reads (Results *results in scope*), gets a
+    """A switch that is a starting point, as nothing reads it (Results *results in scope*), gets a
     `NOT_BUILT` note where it takes nothing, as an output does: `gap` has no case for `a` in
     `u1`, and in `u3` takes `inner`, which has no case for `y`. `inner`, which `gap`'s case
     reads, is left to `gap`'s note."""

@@ -213,9 +213,10 @@ universes: {u1: {decisions: {decision1: a}}}
         {"subanalysis/astra.yaml": SUBANALYSIS},
     ),
     "KEY_THROUGH_COMMIT": Case(
-        "analyses: {old: {path: subanalysis, commit: '{first}'}}\n"
+        "analyses: {old: {path: ., commit: '{first}'}}\n"
         + OUTPUT
-        + "universes: {u1: {decisions: {old.decision1: a}}}\n",
+        + "universes: {u1: {decisions: "
+        + "{subanalysis.decision1: a, old.subanalysis.decision1: a}}}\n",
         "/universes/u1/decisions",
         {"subanalysis/astra.yaml": SUBANALYSIS},
         first=OUTPUT,
@@ -281,6 +282,12 @@ universes: {u1: {decisions: {decision1: a}}}
     "COMMIT_NOT_FOUND": Case(
         f"analyses: {{old: {{path: ., commit: '{ZERO}'}}}}\n" + OUTPUT,
         "/analyses/old/commit",
+    ),
+    "COMMIT_OF_SUB_ANALYSIS": Case(
+        "analyses: {old: {path: subanalysis, commit: '{first}'}}\n" + OUTPUT,
+        "/analyses/old/path",
+        {"subanalysis/astra.yaml": MINIMAL},
+        first=OUTPUT,
     ),
     "COMMIT_NOT_ANCESTOR": Case(
         "analyses: {side: {path: ., commit: '{side}'}}\n" + OUTPUT,

@@ -363,7 +363,8 @@ def test_no_address_through_an_undetermined_analysis_is_checked(
 ) -> None:
     """In the files that declare an undetermined analysis, no address through that alias is
     checked; the declaration's own code is reported, and the rules on what kind of declaration
-    it is still apply: the key `sub.decision1` through a `url` breaks KEY_THROUGH_COMMIT."""
+    it is still apply: the key `sub.decision1` through a `url` breaks KEY_THROUGH_COMMIT. The
+    folder `bad`, whose file is invalid, is there only where the alias leads to it."""
     text = (
         KEPT.replace(
             "analyses:\n  up: %s\n  again: {path: ./sub/}\n  self: {path: .}\n",
@@ -374,11 +375,9 @@ def test_no_address_through_an_undetermined_analysis_is_checked(
         .replace("again.", "sub.")
         .replace("self.", "")
     )
-    files = {
-        "astra.yaml": text,
-        "data/input1.csv": "1\n",
-        "bad/astra.yaml": SUB % "output1" + "name: x\n",
-    }
+    files = {"astra.yaml": text, "data/input1.csv": "1\n"}
+    if "bad" in analyses:
+        files["bad/astra.yaml"] = SUB % "output1" + "name: x\n"
     report = api.validate(repository(tmp_path, files))
     assert unresolved(report) == []
     assert [d.code for d in report.diagnostics] == codes

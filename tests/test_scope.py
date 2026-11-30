@@ -1,11 +1,12 @@
-"""The results in scope (Results *results in scope*), which start at the root of the
+"""The results in scope (Results *results in scope*), which start at every analysis of the
 repository, and the repositories whose universes they are built in, each judged from its own
 root.
 
 The stacks are `test_validate`'s worked example; an `output5` reading `subanalysis` in the
 root's `u1`, and `upstream`, a remote, in its own `u1` and `v1`, where `v1` selects the
 decision of `inner`, a folder of `upstream`'s; `stage.lib.output1#v1`, read through a folder
-and its alias for a remote; and one output read by its folders' names and through an alias.
+and its alias for a remote; one output read by its folders' names and through an alias; and
+outputs nothing reads, in a sub-analysis nothing names.
 """
 
 from __future__ import annotations
@@ -47,8 +48,8 @@ outputs:
         python src/unread.py '{decisions.decision1}' '{decisions.inner.decision2}' '{output}'
 """
 """`subanalysis`, with `inner` in a folder below it, and an output nothing reads, made with
-`inner`'s decision: where `subanalysis` is the root of its repository, its universes use that
-decision; below another root, which reaches nothing of `unread`, none does."""
+`inner`'s decision: it is in scope like any other, so the universes of its repository use that
+decision, whether `subanalysis` is the root or a folder below it."""
 
 INNER = """\
 spec_version: "0.1.0"
@@ -115,9 +116,9 @@ outputs:
       command: python make.py '{output}'
 universes:
   u1:
-    decisions: {decision1: a, subanalysis.decision1: a}
+    decisions: {decision1: a, subanalysis.decision1: a, subanalysis.inner.decision2: a}
   u2:
-    decisions: {decision1: b, subanalysis.decision1: b}
+    decisions: {decision1: b, subanalysis.decision1: b, subanalysis.inner.decision2: b}
   upstream_u1: {analysis: upstream, universe: u1}
   upstream_v1: {analysis: upstream, universe: v1}
 findings:
@@ -195,8 +196,8 @@ def test_each_repositorys_universes_are_judged_from_its_own_root(pinning: Path) 
     each has a run from its own root. The root's reads its own universes and, through the pins
     of `output5`, `upstream`'s own `u1`, by the import, and `v1`, with no entry `v1` at the
     root; a universe uses only decisions of its own repository, so the root's use
-    `subanalysis.decision1`, and not `inner`'s, which nothing the root reaches lists, while
-    `upstream`'s own use its `inner`'s, which its `unread` lists."""
+    `subanalysis.decision1` and `subanalysis`'s `inner`'s, which `unread` and `inner`'s own
+    `output2` list though nothing reads them, and `upstream`'s own use those of its tree."""
     found = context(pinning)
     up = from_commit(pinning)
     assert list(found.runs) == [ROOT_ID, up]
@@ -212,6 +213,7 @@ def test_each_repositorys_universes_are_judged_from_its_own_root(pinning: Path) 
     assert {(str(d.analysis), d.id) for d in found.used(Element(ROOT_ID, "universe", "u1"))} == {
         (".", "decision1"),
         ("subanalysis", "decision1"),
+        ("subanalysis/inner", "decision2"),
     }
     inner = Identity("inner", up.commit)
     assert found.used(Element(up, "universe", "v1")) == {
@@ -225,11 +227,11 @@ def test_each_result_in_scope_is_kept_by_the_analysis_that_declares_its_output(
     pinning: Path,
 ) -> None:
     """The root's outputs, `output5` once; `subanalysis.output1` in each of the root's
-    universes, a result of `subanalysis`, kept in its folder under the output's own id;
-    `output1` in `upstream`'s own `u1` and `v1`, and its `inner`'s `output2` in `v1`, each kept
-    in its own folder at `upstream`'s commit, whatever the root's file calls the universe. The
-    finding cites `subanalysis.output1` in each of the root's universes; `unread`, which nothing
-    reads or cites, isn't in scope."""
+    universes, a result of `subanalysis`, kept in its folder under the output's own id, as are
+    `unread` and `inner`'s `output2`, which nothing reads or cites; `output1` in `upstream`'s
+    own `u1` and `v1`, and its `inner`'s `output2` in `v1`, each kept in its own folder at
+    `upstream`'s commit, whatever the root's file calls the universe. What nothing here reads
+    of `upstream`, its `unread`, is in its own scope, not this repository's."""
     up = from_commit(pinning)
     assert set(scope(pinning)) == {
         (".", "output1", "u1"),
@@ -237,6 +239,10 @@ def test_each_result_in_scope_is_kept_by_the_analysis_that_declares_its_output(
         (".", "output5", None),
         ("subanalysis", "output1", "u1"),
         ("subanalysis", "output1", "u2"),
+        ("subanalysis", "unread", "u1"),
+        ("subanalysis", "unread", "u2"),
+        ("subanalysis/inner", "output2", "u1"),
+        ("subanalysis/inner", "output2", "u2"),
         (str(up), "output1", "u1"),
         (str(up), "output1", "v1"),
         (f"inner at {up.commit}", "output2", "v1"),
@@ -246,8 +252,12 @@ def test_each_result_in_scope_is_kept_by_the_analysis_that_declares_its_output(
         "output1#u1",
         "output1#u2",
         "output5",
+        "subanalysis.inner.output2#u1",
+        "subanalysis.inner.output2#u2",
         "subanalysis.output1#u1",
         "subanalysis.output1#u2",
+        "subanalysis.unread#u1",
+        "subanalysis.unread#u2",
         "upstream.inner.output2#v1",
         "upstream.output1#u1",
         "upstream.output1#v1",
@@ -270,23 +280,161 @@ def test_each_result_in_scope_is_kept_by_the_analysis_that_declares_its_output(
 
 def test_a_stack_read_in_its_own_universes_and_anothers_validates(pinning: Path) -> None:
     """Every pin of `output5` reads a universe of the repository that holds what it reads, and
-    `inner`, whose decision nothing the root reaches uses, needs no key at the root."""
+    each of the root's universes selects `inner`'s decision, which only outputs nothing reads
+    use: a key for it is no `UNUSED_DECISION`."""
     assert api.validate(pinning).diagnostics == ()
 
 
-def test_the_scope_starts_at_the_root_whichever_analysis_is_asked_for(pinning: Path) -> None:
-    """Asked for `subanalysis`, the stack still starts with the root of its repository, whose
-    universes there are: the results in scope are the same, and `unread`, an output of the
-    analysis asked for that the root doesn't reach, isn't among them."""
-    assert scope(pinning, "subanalysis") == scope(pinning)
-    asked = api.resolve(pinning / "subanalysis")
-    assert [result.id for result in asked.results] == [
-        result.id for result in api.resolve(pinning).results
+def test_the_scope_is_the_repositorys_whichever_analysis_is_asked_for(pinning: Path) -> None:
+    """Asked for `subanalysis` or for its `inner`, the stack is still the repository's, with
+    the root whose universes there are: the results in scope are the same, each under its
+    address from the root, and nothing is left out of scope."""
+    whole = api.resolve(pinning)
+    for folder in ("subanalysis", "subanalysis/inner"):
+        assert scope(pinning, folder) == scope(pinning)
+        asked = api.resolve(pinning / folder)
+        assert [result.id for result in asked.results] == [result.id for result in whole.results]
+        assert not [note for note in asked.notes if note.code == "OUT_OF_SCOPE"]
+
+
+# --- what nothing reads ---
+
+UNREAD = """spec_version: "0.1.0"
+analyses:
+  top: {path: ../..}
+decisions:
+  decision2:
+    options: {a: {}, b: {}}
+outputs:
+  varying:
+    type: metric
+    format: json
+    decisions: [decision2]
+    recipe:
+      command: python make.py '{decisions.decision2}' '{output}'
+  shared:
+    type: metric
+    format: json
+    decisions: [top.decision1]
+    recipe:
+      command: python make.py '{decisions.top.decision1}' '{output}'
+  fixed:
+    type: data
+    format: csv
+    recipe:
+      command: python make.py '{output}'
+"""
+"""`drafts/stage`, which nothing names: an output made with its own decision, one with the
+root's, through an alias, and one built once."""
+
+UNREAD_ROOT = """spec_version: "0.1.0"
+decisions:
+  decision1:
+    options: {a: {}, b: {}}
+outputs:
+  result:
+    type: metric
+    format: json
+    decisions: [decision1]
+    recipe:
+      command: python make.py '{decisions.decision1}' '{output}'
+universes:
+  u1:
+    decisions: {decision1: a, drafts.stage.decision2: a}
+  u2:
+    decisions: {decision1: b, drafts.stage.decision2: b}
+"""
+"""A root that reads nothing of `drafts/stage`, and whose universes select its decision."""
+
+
+def test_an_output_nothing_reads_is_in_scope_where_it_is_built(tmp_path: Path) -> None:
+    """Results *results in scope*, and case 153: an output needs no reference from the root to
+    be in scope. Each recipe output of `drafts/stage` is a starting point like the root's own:
+    built once, or in each of the root's universes, and kept in its own folder."""
+    top = repository(tmp_path, {"astra.yaml": UNREAD_ROOT, "drafts/stage/astra.yaml": UNREAD})
+    assert api.validate(top).diagnostics == ()
+    assert scope(top) == [
+        (".", "result", "u1"),
+        (".", "result", "u2"),
+        ("drafts/stage", "varying", "u1"),
+        ("drafts/stage", "varying", "u2"),
+        ("drafts/stage", "shared", "u1"),
+        ("drafts/stage", "shared", "u2"),
+        ("drafts/stage", "fixed", None),
     ]
-    assert not [result for result in asked.results if result.output.endswith(".unread")]
-    assert ("OUT_OF_SCOPE", "subanalysis/astra.yaml") in {
-        (note.code, note.location.file) for note in asked.notes
+    results = {result.id: result for result in api.resolve(top).results}
+    assert sorted(results) == [
+        "drafts.stage.fixed",
+        "drafts.stage.shared#u1",
+        "drafts.stage.shared#u2",
+        "drafts.stage.varying#u1",
+        "drafts.stage.varying#u2",
+        "result#u1",
+        "result#u2",
+    ]
+    assert results["drafts.stage.varying#u2"].record_path == (
+        "drafts/stage/.astra/records/u2/varying.json"
+    )
+    assert results["drafts.stage.fixed"].file_path == "drafts/stage/results/fixed.csv"
+
+
+def test_a_decision_only_an_output_nothing_reads_uses_must_be_selected(tmp_path: Path) -> None:
+    """Elements *a shared decision*, and case 154: each universe where an output nothing reads
+    is built selects the decisions it uses. `u2`, without a key for `drafts.stage.decision2`,
+    breaks `MISSING_DECISION` at the root, which names the decision by its address from there;
+    with the key, as in `u1`, it is a decision the universe uses, not one no branch does."""
+    root = UNREAD_ROOT.replace("{decision1: b, drafts.stage.decision2: b}", "{decision1: b}")
+    top = repository(tmp_path, {"astra.yaml": root, "drafts/stage/astra.yaml": UNREAD})
+    for asked in (top, top / "drafts" / "stage"):
+        report = api.validate(asked)
+        assert [(d.code, d.location.file, d.location.pointer) for d in report.diagnostics] == [
+            ("MISSING_DECISION", "astra.yaml", "/universes/u2/decisions")
+        ]
+        assert "`u2` selects nothing for `drafts.stage.decision2`" in report.diagnostics[0].message
+    found = context(top)
+    used = found.used(Element(ROOT_ID, "universe", "u1"))
+    assert Element(Identity("drafts/stage"), "decision", "decision2") in used
+
+
+def test_an_output_only_a_switch_case_names_is_in_scope_where_the_case_is_taken(
+    tmp_path: Path,
+) -> None:
+    """Results *starting points*: a recipe output that a switch case in the repository names is
+    no starting point, whichever analysis writes the case. `chooser`'s `model`, a switch
+    nothing reads, is one, and takes `fast.fit` in `u1` and `slow.fit` in `u2`: each is in scope
+    in that universe alone, which alone uses its decision, so `u1` needn't set `slow.decision5`
+    and is warned if it does."""
+    fit = (
+        'spec_version: "0.1.0"\ndecisions:\n  decision5:\n    options: {x: {}, y: {}}\n'
+        "outputs:\n  fit:\n    type: data\n    format: csv\n    decisions: [decision5]\n"
+        "    recipe:\n      command: python fit.py '{decisions.decision5}' '{output}'\n"
+    )
+    chooser = (
+        'spec_version: "0.1.0"\nanalyses:\n  top: {path: ..}\noutputs:\n  model:\n'
+        "    switch: top.decision1\n    cases: {a: top.fast.fit, b: top.slow.fit}\n"
+    )
+    root = (
+        'spec_version: "0.1.0"\ndecisions:\n  decision1:\n    options: {a: {}, b: {}}\n'
+        "universes:\n"
+        "  u1:\n    decisions: {decision1: a, fast.decision5: x}\n"
+        "  u2:\n    decisions: {decision1: b, slow.decision5: y}\n"
+    )
+    files = {
+        "astra.yaml": root,
+        "chooser/astra.yaml": chooser,
+        "fast/astra.yaml": fit,
+        "slow/astra.yaml": fit,
     }
+    top = repository(tmp_path / "taken", files)
+    assert api.validate(top).diagnostics == ()
+    assert scope(top) == [("fast", "fit", "u1"), ("slow", "fit", "u2")]
+    assert [result.id for result in api.resolve(top).results] == ["fast.fit#u1", "slow.fit#u2"]
+    both = "fast.decision5: x, slow.decision5: x}"
+    files["astra.yaml"] = root.replace("fast.decision5: x}", both)
+    report = api.validate(repository(tmp_path / "set", files))
+    assert [(d.code, d.level, d.location.key) for d in report.diagnostics] == [
+        ("INACTIVE_DECISION", "warning", "slow.decision5")
+    ]
 
 
 STAGE = """\

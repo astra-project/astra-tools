@@ -59,17 +59,17 @@ outputs:
 FROM_COMMIT = """\
 spec_version: "0.1.0"
 analyses:
-  pinned: {path: lib, commit: "%s"}
+  pinned: {path: ., commit: "%s"}
 outputs:
   result:
     type: table
     format: csv
-    inputs: [pinned.once]
+    inputs: [pinned.lib.once]
     recipe:
       command: python make.py {inputs} '{output}'
 """
-"""A root that reads `once` of `lib/` as it was at a commit that holds its records, under the
-alias `pinned`."""
+"""A root that reads `once` of `lib/` as it was at a commit that holds its records: the
+repository at that commit has the alias `pinned`, and its `lib` is reached there by name."""
 
 STAGED = """\
 spec_version: "0.1.0"
@@ -421,13 +421,15 @@ def test_a_result_of_an_analysis_from_a_commit_has_its_one_version(tmp_path: Pat
     holding = commit(top)
     repository(top, {"astra.yaml": FROM_COMMIT % holding})
     kept = history(top)
-    (version,) = kept.timeline("pinned.once")
-    assert (version.result, version.commit) == ("pinned.once", holding)
+    (version,) = kept.timeline("pinned.lib.once")
+    assert (version.result, version.commit) == ("pinned.lib.once", holding)
     assert version.place.record == "lib/.astra/records/once.json"
     assert record(version).address == "once"
-    assert kept.get("pinned.once", holding) == b"lib.once\n"
+    assert kept.get("pinned.lib.once", holding) == b"lib.once\n"
+    # the working tree's own `lib.once` stays in scope, though the root no longer reads it
+    assert [(v.result, v.commit) for v in kept.timeline("lib.once")] == [("lib.once", holding)]
     with pytest.raises(RequestError, match="no result in scope"):
-        kept.timeline("lib.once")  # the root no longer reads it in the working tree
+        kept.timeline("pinned.once")  # the snapshot's folders are reached by name
 
 
 # --- astra history ---

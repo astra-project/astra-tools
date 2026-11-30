@@ -129,7 +129,7 @@ universes:
 FROM_COMMIT = """\
 spec_version: "0.1.0"
 analyses:
-  earlier: {path: lib, commit: "%s"}
+  earlier: {path: ., commit: "%s"}
 decisions:
   method:
     options: {a: {}, b: {}}
@@ -137,7 +137,7 @@ outputs:
   result:
     type: table
     format: csv
-    inputs: [earlier.once]
+    inputs: [earlier.lib.once]
     decisions: [method]
     recipe:
       command: python make.py {inputs} '{decisions.method}' '{output}'
@@ -145,8 +145,8 @@ universes:
   u1:
     decisions: {method: a}
 """
-"""A root that reads its folder `lib` at a commit, under an alias of another name than the
-folder's, only as it was built there: its `once`, built once."""
+"""A root that declares its repository at a commit and reads its folder `lib` there, by the
+folder's name, only as it was built there: its `once`, built once."""
 
 
 def astra(*args: str) -> Result:
@@ -229,9 +229,9 @@ def test_astra_view_shows_what_an_entry_reads_through_a_switch(tmp_path: Path) -
 def test_astra_view_shows_no_command_for_what_isnt_built_from_the_working_tree_alone(
     tmp_path: Path,
 ) -> None:
-    """`result#u1` reads `lib`'s own result, from the commit `earlier` reads it at, by the id
-    `earlier.once`, which a runner reads at that commit and doesn't build: it has no command to
-    show."""
+    """`result#u1` reads `lib`'s own result, from the commit `earlier` reads the repository at,
+    by the id `earlier.lib.once`, which a runner reads at that commit and doesn't build: it has
+    no command to show."""
     files = {"astra.yaml": MINIMAL, "lib/astra.yaml": TABLES, "lib/data/table.csv": "1\n"}
     top = repository(tmp_path, files)
     commit = git(top, "rev-parse", "HEAD").strip()
@@ -242,7 +242,7 @@ def test_astra_view_shows_no_command_for_what_isnt_built_from_the_working_tree_a
         "universe u1",
         "  decisions.method = a",
         "result#u1  results/u1/result.csv",
-        "  earlier.once reads earlier.once",
+        "  earlier.lib.once reads earlier.lib.once",
     ]
 
 
