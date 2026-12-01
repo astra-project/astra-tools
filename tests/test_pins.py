@@ -1,9 +1,10 @@
-"""Pins, the universe each names, and outputs built per universe or once. `UNKNOWN_PIN_UNIVERSE`
-and `PIN_NOT_IDENTIFIED` are tested with driving and switches.
+"""Pins, the universe each names and `UNKNOWN_PIN_UNIVERSE`, and outputs built per universe or
+once. `PIN_NOT_IDENTIFIED` is tested with switches.
 
 The stacks are the worked example with an `output3` built once, an `output4` built per universe,
-and `output6`, which reads `output4` unpinned and pinned to `u2`, and pins an input; and
-`test_driving`'s root, beside `subanalysis`, a remote with universes of its own.
+and `output6`, which reads `output4` unpinned and pinned to `u2`, and pins an input; and a
+root beside `subanalysis`, a remote with universes of its own, with a pin for each way to name
+no universe.
 """
 
 from __future__ import annotations
@@ -20,7 +21,6 @@ from astra._internal.documents.catalogue import Catalogue
 from astra._internal.sources.git import Repository
 from astra._internal.sources.reader import WorktreeReader
 from tests.conftest import by_url, head, repository
-from tests.test_driving import PINNING, SUBANALYSIS
 
 ROOT = """\
 spec_version: "0.1.0"
@@ -102,9 +102,82 @@ def test_a_stack_whose_pins_name_universes_is_valid(kept: Path) -> None:
     assert api.validate(kept).diagnostics == ()
 
 
+SUBANALYSIS = """\
+spec_version: "0.1.0"
+inputs:
+  input1: {path: data/input1.csv}
+decisions:
+  decision1:
+    options: {a: {}, b: {}}
+outputs:
+  output1:
+    type: metric
+    format: json
+    inputs: [input1]
+    decisions: [decision1]
+    recipe:
+      command: python src/output1.py '{inputs.input1}' '{decisions.decision1}' '{output}'
+universes:
+  u1:
+    decisions: {decision1: a}
+  v1:
+    decisions: {decision1: b}
+"""
+"""`subanalysis`, the top of a repository of its own, with universes `u1` and `v1` of its own."""
+
+PINNING = """\
+spec_version: "0.1.0"
+analyses:
+  subanalysis: <subanalysis>
+inputs:
+  input1: {path: data/input1.csv}
+decisions:
+  decision1:
+    options: {a: {}, b: {}}
+outputs:
+  output1:
+    type: metric
+    format: json
+    inputs: [input1]
+    decisions: [decision1]
+    recipe:
+      command: python src/output1.py '{inputs.input1}' '{decisions.decision1}' '{output}'
+  output5:
+    type: table
+    format: csv
+    inputs:
+      - subanalysis.output1#u1   # subanalysis's own u1, though the root has a u1
+      - subanalysis.output1#v1   # subanalysis's own v1
+      - output1#u2
+      - input1#u1
+    recipe:
+      command: python make.py '{output}'
+  output6:
+    type: table
+    format: csv
+    inputs:
+      - subanalysis.output1#v9
+      - output1#v1
+      - input1#v1
+      - nothere.output1#v9
+    recipe:
+      command: python make.py '{output}'
+universes:
+  u1:
+    decisions: {decision1: a}
+  u2:
+    decisions: {decision1: b}
+findings:
+  insight1:
+    claim: The two universes differ.
+    evidence: [{artifact: "output1#u9"}, {artifact: "subanalysis.output1#v1"}]
+"""
+"""`output5`, and in `output6` a pin for each way to name no universe."""
+
+
 @pytest.fixture(scope="module")
 def pinning(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """`test_driving`'s root, in a folder beside `subanalysis`, a remote."""
+    """The root, in a folder beside `subanalysis`, a remote."""
     top = tmp_path_factory.mktemp("pinning")
     files = {"astra.yaml": SUBANALYSIS, "data/input1.csv": "2\n"}
     subanalysis = by_url(top / "subanalysis", files)
@@ -131,3 +204,28 @@ def test_a_pin_names_a_universe_of_the_top_of_its_elements_repository(pinning: P
         ("outputs", "output5", "inputs", 2): Element(root, "universe", "u2"),
         ("outputs", "output5", "inputs", 3): Element(root, "universe", "u1"),
     }
+
+
+def test_a_pin_that_names_no_universe_breaks_unknown_pin_universe(pinning: Path) -> None:
+    """The analysis at the top of the element's repository, `subanalysis` or the root, has no
+    universe of the pin's id; and evidence pins as `Output.inputs` does. A reference that names
+    nothing isn't checked. The message names that analysis."""
+    report = api.validate(pinning)
+    pinned = [
+        (d.location.pointer, d.level)
+        for d in report.diagnostics
+        if d.code == "UNKNOWN_PIN_UNIVERSE"
+    ]
+    assert pinned == [
+        ("/outputs/output6/inputs/0", "error"),
+        ("/outputs/output6/inputs/1", "error"),
+        ("/outputs/output6/inputs/2", "error"),
+        ("/findings/insight1/evidence/0/artifact", "error"),
+    ]
+    messages = [d.message for d in report.diagnostics if d.code == "UNKNOWN_PIN_UNIVERSE"]
+    assert messages[0] == (
+        "`subanalysis`, the top of its repository, has no universe `v9`: pin one of its universes"
+    )
+    assert messages[1] == (
+        "the top of this repository, `.`, has no universe `v1`: pin one of its universes"
+    )

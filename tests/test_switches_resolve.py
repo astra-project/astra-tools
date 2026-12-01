@@ -179,12 +179,18 @@ def test_nested_switches_read_through_each_case_they_take(nested: Path) -> None:
     ]
 
 
-def test_a_universe_selects_for_a_nested_switchs_decision_only_where_it_is_taken(
-    nested: Path,
+def test_every_universe_sets_decision2_whether_or_not_the_switch_takes_it_there(
+    nested: Path, tmp_path: Path
 ) -> None:
-    """Results *uses*: `inner`'s decision matters only where `outer` takes it. `ua` and `w`,
-    where `outer` takes `inner`, use `decision2`; `ub`, where `outer` takes `fit#w`, a result of
-    `w`, and `uc`, where it takes an input, don't."""
+    """Every universe sets `inner`'s `decision2`, whether or not `outer` takes `inner` there:
+    `ub`, where `outer` takes `fit#w`, a result of `w`, breaks `MISSING_DECISION` without it. A
+    universe's selection holds the decisions it uses (Results *uses*): `ua` and `w`, where
+    `outer` takes `inner`, use `decision2`; `ub`, and `uc`, where `outer` takes an input, don't."""
+    unset = variant(NESTED_FILES["astra.yaml"], ("{decision1: b, decision2: x}", "{decision1: b}"))
+    report = api.validate(repository(tmp_path, {**NESTED_FILES, "astra.yaml": unset}))
+    assert [(d.code, d.location.pointer) for d in report.diagnostics] == [
+        ("MISSING_DECISION", "/universes/ub/decisions")
+    ]
     assert selections(api.resolve(nested)) == {
         "universes.ua": {"decisions.decision1": "a", "decisions.decision2": "x"},
         "universes.ub": {"decisions.decision1": "b"},
@@ -394,9 +400,9 @@ switches:
     cases: {x: base}
 universes:
   u1:
-    decisions: {decision1: a}
+    decisions: {decision1: a, decision2: x}
   u2:
-    decisions: {decision1: b}
+    decisions: {decision1: b, decision2: x}
   u3:
     decisions: {decision1: c, decision2: y}
 """

@@ -32,7 +32,6 @@ ALLOWED = {
     "astra._internal.analysis.rules.context": ("ruamel.yaml",),
     "astra._internal.analysis.rules.decisions": ("ruamel.yaml",),
     "astra._internal.analysis.rules.declarations": ("ruamel.yaml",),
-    "astra._internal.analysis.rules.driving": ("ruamel.yaml",),
     "astra._internal.analysis.rules.inputs": ("ruamel.yaml",),
     "astra._internal.analysis.rules.insights": ("ruamel.yaml",),
     "astra._internal.analysis.rules.names": ("ruamel.yaml",),

@@ -1,14 +1,18 @@
 """Universes: effective selections, and `UNKNOWN_DERIVED_FROM`, `DERIVED_FROM_CYCLE` and
 `EXCLUDED_OPTION_SELECTED`, and what is still checked for a universe with no effective
-selection; and `UNIVERSES_IN_SUB_ANALYSIS`, on small stacks of their own.
+selection; `UNIVERSES_IN_SUB_ANALYSIS`, on small stacks of their own; and `DUPLICATE_ELEMENT` and
+`MISSING_DECISION` on keys through declarations, with what isn't checked through an undetermined
+analysis, a name that names nothing or a declaration with a `commit`.
 
-The stacks share the root's two decisions and `subanalysis`, which the root's universes drive.
-The keeping one has `u1`, `u2` and `u3`; the breaking one, a universe for each way to break a
-rule.
+The first stacks share the root's two decisions and `subanalysis`, whose decision the root's
+universes set. The keeping one has `u1`, `u2` and `u3`; the breaking one, a universe for each way
+to break a rule. The nested ones hold `stage`, which declares `inner`, `again: {path: .}` and
+`parent: {path: ..}`, with the root declaring `inner` a second time.
 """
 
 from __future__ import annotations
 
+import shutil
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -23,6 +27,7 @@ from astra._internal.documents.catalogue import Catalogue
 from astra._internal.sources.git import Repository
 from astra._internal.sources.reader import WorktreeReader
 from tests.conftest import head, repository
+from tests.spec import SPEC
 
 SUBANALYSIS = """\
 spec_version: "0.1.0"
@@ -116,8 +121,8 @@ FILES = {
     "src/output1.py": "",
 }
 
-CHECKED = rules.universes.CODES | rules.driving.CODES
-"""The codes of the rules on universes and on driving."""
+CHECKED = rules.universes.CODES
+"""The codes of the rules on universes."""
 
 ROOT_ID = Identity("")
 
@@ -276,8 +281,8 @@ def test_a_universe_with_no_effective_selection_checks_and_drives_by_its_own_key
     """`unknown` has no effective selection, but UNKNOWN_OPTION
     (`decision2: z`) and DUPLICATE_ELEMENT (`again.decision1` spells `subanalysis.decision1`) are
     still checked on its own `decisions`; and driving counts them, so the root's universes drive
-    `subanalysis` and `again`, and `u1`, which leaves `subanalysis`'s `decision1` unset, breaks
-    MISSING_DECISION."""
+    `subanalysis` and `again`. `u1` leaves `subanalysis`'s `decision1` unset, and
+    MISSING_DECISION spells it by the first of its shortest addresses, `again.decision1`."""
     top = repository(tmp_path, {**FILES, "astra.yaml": NO_SELECTION})
     report = api.validate(top)
     assert sorted((d.code, d.location.pointer, d.location.key) for d in report.diagnostics) == [
@@ -286,7 +291,7 @@ def test_a_universe_with_no_effective_selection_checks_and_drives_by_its_own_key
         ("UNKNOWN_DERIVED_FROM", "/universes/unknown/derived_from", None),
         ("UNKNOWN_OPTION", "/universes/unknown/decisions/decision2", None),
     ]
-    assert "selects nothing for `subanalysis.decision1`" in next(
+    assert "selects nothing for `again.decision1`" in next(
         d.message for d in report.diagnostics if d.code == "MISSING_DECISION"
     )
     stack = bind(WorktreeReader(top, Repository(top)), "")[0]
@@ -398,3 +403,210 @@ def test_the_top_keeps_universes_in_sub_analysis(tmp_path: Path) -> None:
     top = repository(tmp_path, files)
     for root in (top, top / "stage"):
         assert api.validate(root).diagnostics == ()
+
+
+# --- Keys through declarations: DUPLICATE_ELEMENT and MISSING_DECISION ---
+
+OUTPUT = """\
+outputs:
+  %s:
+    type: metric
+    format: json
+    recipe:
+      command: python make.py '{output}'
+"""
+
+INNER = (
+    """spec_version: "0.1.0"
+decisions:
+  d:
+    options: {a: {}, b: {}}
+"""
+    + OUTPUT % "inner_result"
+)
+
+STAGE = """spec_version: "0.1.0"
+analyses:
+  inner: {path: inner}
+  again: {path: .}
+  parent: {path: ..}
+decisions:
+  d:
+    options:
+      a: {}
+      b: {}
+      c: {excluded: It isn't what stage is for.}
+""" + (OUTPUT % "stage_result").replace(
+    "    recipe:", "    decisions: [d, inner.d, parent.decision1]\n    recipe:"
+)
+"""`stage`: a sub-analysis, so it has no universes, and the root's universes set its
+decisions."""
+
+LIB = (
+    """spec_version: "0.1.0"
+analyses:
+  deep: {path: deep}
+  parent: {path: ..}
+"""
+    + OUTPUT % "lib_result"
+)
+"""An analysis with no decisions, which declares another and its parent."""
+
+NESTED = (
+    """spec_version: "0.1.0"
+analyses:
+  stage: {path: stage}
+  stage2: {path: stage}
+  inner: {path: stage/inner}
+  lib: {path: lib}
+  self: {path: .}
+  bad: {path: bad}
+decisions:
+  decision1:
+    options: {a: {}, b: {}}
+"""
+    + (OUTPUT % "result").replace(
+        "    recipe:", "    decisions: [decision1, stage.d, stage.inner.d]\n    recipe:"
+    )
+    + """\
+universes:
+  u1:
+    decisions: {decision1: a, stage.d: a, stage.inner.d: a}
+  u2:
+    decisions: {decision1: b, stage.d: a, inner.d: b}
+  u3:
+    derived_from: u1
+    decisions: {stage.inner.d: b}
+"""
+)
+"""The root of `stage`, which declares `inner`, `again: {path: .}` and `parent: {path: ..}`, with
+the root declaring `inner` a second time: its keys spell `stage.inner.d` and `inner.d`."""
+
+NESTED_KEPT = {
+    "astra.yaml": NESTED.replace("  bad: {path: bad}\n", ""),
+    "stage/astra.yaml": STAGE,
+    "stage/inner/astra.yaml": INNER,
+    "lib/astra.yaml": LIB,
+    "lib/deep/astra.yaml": 'spec_version: "0.1.0"\n' + OUTPUT % "deep_result",
+}
+
+NESTED_BROKEN = {
+    **NESTED_KEPT,
+    "astra.yaml": NESTED
+    + """\
+  two_keys:
+    decisions: {decision1: a, stage.d: a, stage.inner.d: a, inner.d: a}
+  other_key:
+    derived_from: u1
+    decisions: {inner.d: b}
+  again:
+    decisions: {decision1: a, stage2.again.d: c, stage.inner.d: a}
+  parent:
+    decisions: {stage.d: a, stage.inner.d: a, stage.parent.decision1: a}
+  itself:
+    decisions: {self.decision1: a, stage.d: a, stage.inner.d: a}
+  unset:
+    decisions: {decision1: b}
+  through_bad:
+    decisions: {decision1: a, stage.d: a, stage.inner.d: a, bad.parent.decision1: a}
+  through_nothing:
+    decisions: {decision1: a, stage.d: a, stage.inner.d: a, stage.nothere.parent.decision1: a}
+""",
+    "bad/astra.yaml": LIB + "name: not a field\n",
+}
+
+
+@pytest.fixture(scope="module")
+def nested_report(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
+    return api.validate(repository(tmp_path_factory.mktemp("nested"), NESTED_BROKEN))
+
+
+def test_a_decision_set_under_either_of_its_addresses_breaks_no_rule(tmp_path: Path) -> None:
+    """`stage.inner.d` and `inner.d` name one decision, set under either in different
+    universes; u3 changes it under the key it inherits. Each universe sets every decision of the
+    root, `stage` and `inner`."""
+    assert found(api.validate(repository(tmp_path, NESTED_KEPT))) == []
+
+
+def test_each_rule_on_keys_through_declarations_is_broken(
+    nested_report: api.ValidationReport,
+) -> None:
+    """Two own keys naming one decision, even selecting one option (DUPLICATE_ELEMENT), though
+    an own key replaces a decision inherited under another key; and a universe that leaves the
+    decisions of `stage` and `inner` unset (MISSING_DECISION). A key that loops
+    (`stage2.again.d` through `again: {path: .}`, `stage.parent.decision1` back to the root, and
+    `self.decision1`) still names its decision, so the excluded `stage.d: c` is
+    EXCLUDED_OPTION_SELECTED, and `again`, `parent` and `itself` set every decision."""
+    assert found(nested_report) == [
+        ("DUPLICATE_ELEMENT", "/universes/two_keys/decisions", "inner.d"),
+        ("EXCLUDED_OPTION_SELECTED", "/universes/again/decisions", "stage2.again.d"),
+        ("MISSING_DECISION", "/universes/unset/decisions", None),
+        ("MISSING_DECISION", "/universes/unset/decisions", None),
+    ]
+
+
+def test_duplicate_element_names_the_other_key(nested_report: api.ValidationReport) -> None:
+    """The message says to remove one of the two keys, and the other key is a related place."""
+    (two,) = [d for d in nested_report.diagnostics if d.code == "DUPLICATE_ELEMENT"]
+    assert two.message == "`inner.d` and `stage.inner.d` name one decision: remove one"
+    assert [(r.pointer, r.key) for r in two.related] == [
+        ("/universes/two_keys/decisions", "stage.inner.d")
+    ]
+
+
+def test_missing_decision_names_each_decision_unset(nested_report: api.ValidationReport) -> None:
+    """`unset` sets `decision1` alone. Each decision it leaves unset is named by its shortest
+    address from the top, among equals the first in alphabetical order: `inner.d`, not
+    `stage.inner.d`, and `stage.d`, not `stage2.d`."""
+    assert [d.message for d in nested_report.diagnostics if d.code == "MISSING_DECISION"] == [
+        "`unset` selects nothing for `inner.d`: select one of its options",
+        "`unset` selects nothing for `stage.d`: select one of its options",
+    ]
+
+
+def test_nothing_through_an_undetermined_analysis_or_a_name_that_names_nothing(
+    nested_report: api.ValidationReport,
+) -> None:
+    """`bad.parent.decision1` goes through `bad`, whose file is invalid, and
+    `stage.nothere.parent.decision1` through `nothere`, which `stage` doesn't declare: no decision
+    of `bad` is missing, and the second names nothing."""
+    reported = {
+        (d.code, d.location.key)
+        for d in nested_report.diagnostics
+        if d.location.pointer.startswith(("/universes/through_", "/universes/bad"))
+        or d.location.file == "bad/astra.yaml"
+    }
+    assert reported == {
+        ("UNRESOLVED_ADDRESS", "stage.nothere.parent.decision1"),
+        ("UNKNOWN_FIELD", "name"),
+    }
+
+
+DECIDED = """spec_version: "0.1.0"
+decisions:
+  d:
+    options: {a: {}, b: {}}
+""" + (OUTPUT % "out").replace("    recipe:", "    decisions: [d]\n    recipe:")
+"""An analysis with a decision `d`, which its `out`, built per universe, uses."""
+
+
+def test_no_decision_of_an_analysis_declared_with_a_commit_is_missing(tmp_path: Path) -> None:
+    """`old` is the root's own top at a commit, which declares `stage`, a sub-analysis with
+    decisions `d` and `e`. The root's universe sets neither, as it sets no decision through a
+    declaration with a `commit`, and `old` has no universes to set them."""
+    both = DECIDED.replace("decisions:\n  d:\n", "decisions:\n  e:\n    options: {a: {}}\n  d:\n")
+    both = both.replace("    decisions: [d]\n", "    decisions: [d, e]\n")
+    files = {"astra.yaml": declaring("{stage: {path: stage}}", DECIDED), "stage/astra.yaml": both}
+    top = repository(tmp_path / "root", files)
+    root = declaring(
+        f"{{old: {{path: ., commit: '{head(top)}'}}}}",
+        DECIDED + "universes:\n  u1:\n    decisions: {d: a}\n",
+    )
+    assert api.validate(repository(top, {"astra.yaml": root})).diagnostics == ()
+
+
+def test_examples_iris_pipeline_breaks_no_rule_on_selections(tmp_path: Path) -> None:
+    """astra-spec's `examples/iris_pipeline`: the root's universes set every decision of both
+    stages, whose `..` and sibling declarations add none; `mlp_svm` inherits the rest."""
+    shutil.copytree(SPEC / "examples" / "iris_pipeline", tmp_path / "pipeline")
+    assert found(api.validate(repository(tmp_path / "pipeline", {}))) == []

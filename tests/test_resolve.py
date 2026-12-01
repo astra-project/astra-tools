@@ -7,7 +7,7 @@ notes; and the model as JSON.
 The stacks are a worked example; astra-spec's `examples/iris_pipeline`; `output5` reading
 `subanalysis` and `upstream`, a remote, in two universes, where `upstream`'s own `v1` drives its
 `inner`, with an output of every placeholder; a sub-analysis, driving, whose paths climb out of
-its folder; an analysis with a declaration no key drives, whose outputs nothing reads; `inner`
+its folder; an analysis whose sub-analyses' outputs nothing planned reads; `inner`
 reached through `inner` and `stage.inner`; analyses reached by chains of one length; an analysis
 from a commit, read pinned and built once; an analysis with every optional field and one with
 none; and one with each note a stack read as the root is can have.
@@ -616,10 +616,10 @@ def test_the_models_paths_are_from_the_top_whatever_folder_is_given(reads_parent
     assert analysis.notes == ()
 
 
-# --- A declaration no key drives ---
+# --- Outputs nothing planned reads ---
 
 
-UNDRIVEN = """\
+THROUGH_STAGE = """\
 spec_version: "0.1.0"
 analyses:
   stage: {path: stage}
@@ -634,12 +634,11 @@ outputs:
     recipe:
       command: python make.py '{decisions.decision1}' '{output}'
 universes:
-  u1: {decisions: {decision1: a}}
-  u2: {decisions: {decision1: b}}
+  u1: {decisions: {decision1: a, stage.lone.d: a}}
+  u2: {decisions: {decision1: b, stage.lone.d: b}}
 """
-"""A root whose universes drive `stage`, which has no decisions to set, and set no key
-through `stage.lone`; nothing they plan uses `lone`'s decision, so they drive `lone` too, with
-nothing to set (Elements)."""
+"""A root declaring `stage`, which has no decisions and declares `lone`: its universes set
+`lone`'s `d` through `stage`, though nothing they plan uses it."""
 
 READS_LONE = """\
 spec_version: "0.1.0"
@@ -672,12 +671,11 @@ outputs:
 
 
 def test_outputs_nothing_planned_reads_break_no_rule_and_have_no_result(tmp_path: Path) -> None:
-    """The root's universes drive `stage` and, through it, `lone`, as nothing they plan uses
-    `lone`'s `d` (Elements), so they set it nowhere. `stage.lone.out` lists `d`, and
-    `stage.reader` reads `lone.out`, but nothing planned reads either, so the stack breaks no
-    rule: only the root's own `output1` is planned, and each of the two is noted. `lone`, which
-    only `stage` declares, is known by the chain through it, and its folder isn't `stage`'s."""
-    files = {"astra.yaml": UNDRIVEN, "stage/astra.yaml": READS_LONE, "lone/astra.yaml": LONE}
+    """`stage.lone.out` lists `d`, and `stage.reader` reads `lone.out`, but nothing planned reads
+    either, so the stack breaks no rule: only the root's own `output1` is planned, and each of
+    the two is noted. `lone`, which only `stage` declares, is known by the chain through it, and
+    its folder isn't `stage`'s."""
+    files = {"astra.yaml": THROUGH_STAGE, "stage/astra.yaml": READS_LONE, "lone/astra.yaml": LONE}
     top = repository(tmp_path, files)
     assert api.validate(top).diagnostics == ()
     analysis = api.resolve(top)

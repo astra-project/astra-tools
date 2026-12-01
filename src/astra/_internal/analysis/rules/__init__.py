@@ -14,7 +14,6 @@ from astra._internal.analysis.rules import (
     commits,
     decisions,
     declarations,
-    driving,
     inputs,
     insights,
     names,
@@ -43,7 +42,6 @@ MODULES: tuple[RuleModule, ...] = (
     pins,
     insights,
     declarations,
-    driving,
     commits,
 )
 

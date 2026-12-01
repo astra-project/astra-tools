@@ -216,9 +216,9 @@ universes:
   ua:
     decisions: {decision1: a, decision2: x}
   ub:
-    decisions: {decision1: b}
+    decisions: {decision1: b, decision2: x}
   uc:
-    decisions: {decision1: c}
+    decisions: {decision1: c, decision2: y}
   w:
     decisions: {decision1: a, decision2: y}
 """
@@ -259,13 +259,20 @@ switches:
     decision: method
     cases: {quick: fast.fit, careful: slow.fit}
 universes:
-  q: {decisions: {method: quick, prior: flat, fast.decision5: x}}
-  c: {decisions: {method: careful, prior: flat, slow.decision5: y}}
-  m: {decisions: {method: manual}}
+  q:
+    decisions:
+      {method: quick, prior: flat, fast.decision5: x, slow.decision5: y, tools.decision6: p}
+  c:
+    decisions:
+      {method: careful, prior: flat, fast.decision5: x, slow.decision5: y, tools.decision6: p}
+  m:
+    decisions:
+      {method: manual, prior: flat, fast.decision5: x, slow.decision5: y, tools.decision6: p}
 """
 """`model` takes `fast.fit` in `q`, `slow.fit` in `c` and nothing in `m`, where `method`
 selects `manual`, which has no case: `refined` is built in `q` and `c` only, and `m` uses
-`method` alone. `report`, built once, pins `refined` in `q`."""
+`method` alone. `report`, built once, pins `refined` in `q`. Every universe sets every decision
+of the root, `fast`, `slow` and `tools`."""
 
 FIT = """\
 spec_version: "0.1.0"
@@ -612,100 +619,6 @@ def test_the_decision_that_turns_an_output_off_is_used(tmp_path: Path) -> None:
     assert "selects nothing for `decision1`" in diagnostic.message
 
 
-def test_a_decision_nothing_uses_needs_no_key(tmp_path: Path) -> None:
-    """Rules, `MISSING_DECISION`: an effective selection sets every decision its universe uses;
-    `decision2`, which nothing lists or switches on, needn't be set."""
-    text = """\
-spec_version: "0.1.0"
-decisions:
-  decision1:
-    options:
-      a: {}
-      b: {}
-  decision2:
-    options:
-      a: {}
-      b: {}
-outputs:
-  output1:
-    type: metric
-    format: json
-    decisions: [decision1]
-    recipe:
-      command: python make.py '{decisions.decision1}' '{output}'
-universes:
-  u1:
-    decisions: {decision1: a}
-"""
-    assert found(validated(tmp_path, {"astra.yaml": text})) == []
-
-
-# --- driving an analysis whose decisions nothing uses ---
-
-DRIVING_TOOLS = """\
-spec_version: "0.1.0"
-analyses:
-  tools: {path: tools}
-decisions:
-  decision1:
-    options: {a: {}, b: {}}
-outputs:
-  result:
-    type: metric
-    format: json
-    inputs: [tools.output10]
-    decisions: [decision1]
-    recipe:
-      command: python make.py '{inputs.tools.output10}' '{decisions.decision1}' '{output}'
-universes:
-  u1:
-    decisions: {decision1: a}
-  u2:
-    decisions: {decision1: b}
-"""
-
-TOOLS_WITH_A_DECISION = """\
-spec_version: "0.1.0"
-analyses:
-  parent: {path: ..}
-inputs:
-  input3: {path: data/input3.csv}
-decisions:
-  decision7:
-    options: {x: {}, y: {}}
-outputs:
-  output9:
-    type: data
-    format: csv
-    inputs: [input3]
-    decisions: [decision7]
-    recipe:
-      command: python make.py '{inputs.input3}' '{decisions.decision7}' '{output}'
-  output10:
-    type: metric
-    format: json
-    decisions: [parent.decision1]
-    recipe:
-      command: python make.py '{decisions.parent.decision1}' '{output}'
-"""
-"""Elements' `tools`, with a decision that only `output9` lists."""
-
-
-def test_an_analysis_none_of_whose_decisions_is_used_is_driven_without_a_key(
-    tmp_path: Path,
-) -> None:
-    """Elements: an analysis with no decisions of its own, or none that a universe of the
-    driving analysis uses, has nothing to set. The root reads `tools.output10`, built per
-    universe, and nothing of `output9`, so no key drives `tools`, and it is built in `u1` and
-    `u2`."""
-    files = {
-        "astra.yaml": DRIVING_TOOLS,
-        "tools/astra.yaml": TOOLS_WITH_A_DECISION,
-        "tools/data/input3.csv": "3\n",
-    }
-    assert found(validated(tmp_path, files)) == []
-
-
 # --- PIN_NOT_IDENTIFIED ---
 
 PINNED = """\
@@ -812,7 +725,7 @@ universes:
     ]
 
 
-# --- driving, through switches ---
+# --- a switch no universe determines ---
 
 UNDETERMINED = (
     'spec_version: "0.1.0"\nanalyses:\n  stage: {path: stage}\n'
@@ -830,29 +743,37 @@ O1_STAGE = (
 )
 
 
-def test_driving_no_universe_determines_isnt_judged(tmp_path: Path) -> None:
-    """With `u2` alone, whether `stage` is used, and so driven, is undetermined, and only the
-    cause is reported."""
+def test_a_switch_no_universe_determines_has_only_its_cause_reported(tmp_path: Path) -> None:
+    """With `u2` alone, which sets nothing, what `sw` takes is undetermined, and only the cause
+    is reported: `u2` leaves `decision1` and `stage.decision2` unset (`MISSING_DECISION`)."""
     root = variant(UNDETERMINED, ("  u1:\n    decisions: {decision1: a}\n", ""))
     files = {"astra.yaml": root, "stage/astra.yaml": O1_STAGE}
     assert found(validated(tmp_path, files)) == [
-        ("MISSING_DECISION", "astra.yaml", "/universes/u2", None)
+        ("MISSING_DECISION", "astra.yaml", "/universes/u2", None),
+        ("MISSING_DECISION", "astra.yaml", "/universes/u2", None),
     ]
 
 
 # --- a switch that chooses between declared analyses ---
 
 
-def test_a_switch_between_analyses_drives_each_where_it_takes_it(tmp_path: Path) -> None:
-    """Elements: a switch can choose between analyses. `q` uses and sets `fast.decision5`, `c`
-    `slow.decision5`; `m` uses `method` alone, and needn't set `prior`; `tools`, none of whose
-    decisions is used, is driven without a key."""
+def test_every_universe_sets_the_decisions_of_each_analysis_a_switch_chooses_between(
+    tmp_path: Path,
+) -> None:
+    """Elements: a switch can choose between analyses. Every universe sets `fast.decision5` and
+    `slow.decision5`, whichever `model` takes there, and `tools.decision6`, which nothing planned
+    uses."""
     assert found(validated(tmp_path, CHOOSING_FILES)) == []
 
 
 CHOOSING_VARIANTS: Mapping[str, tuple[tuple[tuple[str, str], ...], list[Seen]]] = {
-    "q-switches-to-careful": (
-        (("{method: quick,", "{method: careful,"),),
+    "q-leaves-slow-unset": (
+        (
+            (
+                "{method: quick, prior: flat, fast.decision5: x, slow.decision5: y,",
+                "{method: quick, prior: flat, fast.decision5: x,",
+            ),
+        ),
         [("MISSING_DECISION", "astra.yaml", "/universes/q/decisions", None)],
     ),
 }
@@ -861,8 +782,8 @@ CHOOSING_VARIANTS: Mapping[str, tuple[tuple[tuple[str, str], ...], list[Seen]]] 
 
 @pytest.mark.parametrize("name", CHOOSING_VARIANTS)
 def test_what_a_switch_between_analyses_breaks_once_changed(tmp_path: Path, name: str) -> None:
-    """Results *uses*, and Rules: `q` switching to `careful` now uses `slow.decision5`, unset
-    (`MISSING_DECISION`)."""
+    """Rules: `q` leaving `slow.decision5` unset, though `model` takes `fast.fit` there, breaks
+    `MISSING_DECISION`."""
     edits, expected = CHOOSING_VARIANTS[name]
     files = {**CHOOSING_FILES, "astra.yaml": variant(CHOOSING, *edits)}
     assert found(validated(tmp_path, files)) == ordered(expected)

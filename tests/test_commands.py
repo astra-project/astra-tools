@@ -64,9 +64,8 @@ outputs:
 """
 
 
-VALID = ROOT.replace("  missing: {path: nothere}\n", "").replace(", subanalysis.decision1: a", "")
-"""`ROOT` without what makes it invalid: a declaration that reaches nothing, and a selection for
-a decision no result of the universe uses."""
+VALID = ROOT.replace("  missing: {path: nothere}\n", "")
+"""`ROOT` without what makes it invalid: a declaration that reaches nothing."""
 
 
 def test_info_shows_the_analysis_in_brief(tmp_path: Path) -> None:

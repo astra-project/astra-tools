@@ -87,8 +87,8 @@ def test_the_worked_example_plans_its_three_results(worked: Path) -> None:
 def test_the_universes_built_are_the_roots_and_those_pins_name(pinning: Path) -> None:
     """The root's universes, and those a pin on an output built per universe names in a planned
     result's `inputs`: `upstream`'s own `v1`. In each, its own analysis is the driver, and is
-    built with what its universes drive: the root's drive `subanalysis`, and `inner` through it,
-    whose decision they don't use; `upstream`'s drive its own `inner`, at its commit."""
+    built with what its universes drive: the root's drive `subanalysis`, and `inner` through it;
+    `upstream`'s drive its own `inner`, at its commit."""
     universes = building(pinning).universes
     up = from_commit(pinning)
     up_inner = Identity("inner", up.commit)
@@ -122,7 +122,7 @@ def test_each_planned_result_is_named_from_the_analysis_whose_universe_it_is_bui
 
 def test_a_stack_read_in_its_own_universes_and_anothers_validates(pinning: Path) -> None:
     """Every pin of `output5` reads a universe where the analysis it reads is built, and
-    `inner`, which the root's universes drive by extension, adds no name in them."""
+    `inner`, whose decision the root's universes set, adds no name in them."""
     assert api.validate(pinning).diagnostics == ()
 
 

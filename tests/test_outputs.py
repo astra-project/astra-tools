@@ -198,11 +198,10 @@ outputs:
       command: python make.py {inputs} '{output}'
 universes:
   u1:
-    decisions: {d: b}
+    decisions: {d: b, sub.e: a}
 """
 """`first` and `second` read each other, `first` made with `d`; `reader` reads `first`, unpinned
-and pinned to `u1`, and `sub`'s `lower`, which is on a cycle in `sub`, in `u1`, which doesn't
-drive `sub`."""
+and pinned to `u1`, and `sub`'s `lower`, which is on a cycle in `sub`, in `u1`."""
 
 LOOPING = """\
 spec_version: "0.1.0"

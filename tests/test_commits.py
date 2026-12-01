@@ -199,16 +199,16 @@ outputs:
       command: python make.py '{decisions.e}' '{output}'
 universes:
   u1:
-    decisions: {e: a}
+    decisions: {e: a, lib.d: a}
 """
-"""An analysis whose own `u1` reads `lib.out` through a `lib` it doesn't drive, and uses its key
-`e` through `uses_e`, which nothing reads (Results *uses*)."""
+"""An analysis whose own `u1` sets `e` and `lib`'s `d`: `result` reads `lib.out`, and `uses_e`,
+which nothing reads, uses `e`."""
 
 
 def test_a_must_found_only_as_its_own_root_isnt_reported(tmp_path: Path) -> None:
-    """Validated as its own root, `remote` builds its `u1`, where `result` reads `lib.out`
-    though `lib` isn't built there; this root builds no universe of `remote`'s. An analysis from
-    a commit is judged only within the stack, so nothing is reported."""
+    """Validated as its own root, `remote` builds its `u1`, where `result` reads `lib.out`; this
+    root builds no universe of `remote`'s. An analysis from a commit is judged only within the
+    stack, so nothing is reported."""
     files = {"astra.yaml": OWN_UNIVERSE, "lib/astra.yaml": LIBRARY}
     remote = repository(tmp_path / "remote", files)
     head = git(remote, "rev-parse", "HEAD").strip()

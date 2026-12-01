@@ -96,9 +96,9 @@ outputs:
       command: python make.py '{output}'
 universes:
   u1:
-    decisions: {decision1: a, subanalysis.decision1: a}
+    decisions: {decision1: a, subanalysis.decision1: a, subanalysis.inner.decision2: a}
   u2:
-    decisions: {decision1: b, subanalysis.decision1: b}
+    decisions: {decision1: b, subanalysis.decision1: b, subanalysis.inner.decision2: b}
 findings:
   insight1:
     claim: The decision of subanalysis changes its output.
