@@ -57,7 +57,7 @@ def _no_result(context: Context) -> Iterator[Diagnostic]:
         universe = context.pins[entry]
         if universe is None or context.selections.get(universe) is None:
             continue
-        if context.has_result(element, universe) is not False:
+        if context.meaning.has_result(element, universe) is not False:
             continue
         cause = context.meaning.cause(element, universe)
         assert cause is not None  # what has no result has a switch with no case on its way

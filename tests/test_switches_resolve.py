@@ -50,7 +50,7 @@ def noted(analysis: api.ResolvedAnalysis, code: str) -> list[api.Diagnostic]:
 
 
 def selections(analysis: api.ResolvedAnalysis) -> dict[str, dict[str, str]]:
-    """The selection of each of the driving analysis's universes, by the universe's ref."""
+    """The selection of each universe of the analysis at the top, by the universe's ref."""
     return {universe.ref: dict(universe.selection) for universe in analysis.analyses[0].universes}
 
 
@@ -117,7 +117,7 @@ def test_an_entry_naming_a_switch_reads_the_case_it_takes(running: Path) -> None
     )
 
 
-def test_an_output_a_switch_leaves_unbuilt_is_noted(running: Path) -> None:
+def test_an_output_a_switch_leaves_without_a_result_is_noted(running: Path) -> None:
     """The resolved analysis says which outputs have no result in which universe, and why: the
     switch with no case there for the option its decision selects. A missing case breaks no
     rule, so it is a note."""
@@ -139,7 +139,7 @@ def nested(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def test_nested_switches_read_through_each_case_they_take(nested: Path) -> None:
     """Elements: a case that names a switch nests the two, and reading the outer reads what the
-    inner takes, in the universe the case is read in; a pinned case reads its target as built in
+    inner takes, in the universe the case is read in; a pinned case reads its target's result in
     its pin's universe; a case on an input reads the input's file. `fit` has a result in every
     universe, whether or not `reader` reads it there."""
     analysis = api.resolve(nested)
@@ -642,14 +642,14 @@ def test_evidence_bindings_and_authored_graph(tmp_path: Path) -> None:
     assert root.outputs[-1].inputs == (api.AuthoredReference("sw", "switches.sw"),)
 
 
-def test_bindings_and_authored_edges_survive_without_planned_results(tmp_path: Path) -> None:
+def test_bindings_and_authored_edges_survive_without_results(tmp_path: Path) -> None:
     root = 'spec_version: "0.1.0"\nanalyses: {child: %s}\n'
     files = {"astra.yaml": root % by_url(tmp_path / "child", {"astra.yaml": CHECKED})}
     analysis = api.resolve(repository(tmp_path / "root", files))
     assert analysis.results == ()
     child = analysis.analyses[1]
     assert child.switches and child.outputs[-1].inputs
-    # A pinned artifact is evaluated in its own universe even when the root plans nothing.
+    # A pinned artifact is evaluated in its own universe even when the root has no results.
     pinned = {"astra.yaml": CHECKED.replace("artifact: reader", "artifact: reader#u1")}
     (tmp_path / "root/astra.yaml").write_text(root % by_url(tmp_path / "child", pinned))
     child = api.resolve(tmp_path / "root").analyses[1]

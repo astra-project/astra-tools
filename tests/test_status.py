@@ -517,8 +517,8 @@ def test_bytes_that_arent_the_recorded_ones_are_absent(worked: Path) -> None:
 
 
 def test_evidence_gets_the_status_of_the_results_it_cites(worked: Path) -> None:
-    """STALE_EVIDENCE: an `artifact` pinned names one result; one naming an output built per
-    universe without a pin cites its results in each of the root's universes, and gets the
+    """STALE_EVIDENCE: an `artifact` pinned names one result; one naming an output with results
+    per universe without a pin cites its results in each of the root's universes, and gets the
     worst of their statuses, `missing` then `stale`."""
     text = WORKED_EXAMPLE.replace(
         "      - artifact: output2\n",
@@ -558,8 +558,8 @@ findings:
       - artifact: lib.out
 """
 )
-"""A root with no universes, whose evidence cites `lib`'s `out`, built per universe, without a
-pin."""
+"""A root with no universes, whose evidence cites `lib`'s `out`, with results per universe,
+without a pin."""
 
 
 CITES_OUT = LONE + "findings:\n  own:\n    claim: d changes out.\n    evidence: [{artifact: out}]\n"
@@ -727,7 +727,8 @@ outputs:
       command: python make.py {inputs} '{output}'
 """
 """A sub-analysis whose decision `d` is set in the universes of the top of its repository:
-`out` lists it, and `picked`, built once, reads `pick`, which switches on it, pinned to `u1`."""
+`out` lists it, and `picked`, with one result, reads `pick`, which switches on it, pinned to
+`u1`."""
 
 READS_PICKING = """\
 spec_version: "0.1.0"
@@ -750,8 +751,8 @@ def test_a_sub_analysiss_result_is_compared_with_its_records_commit_from_the_top
 ) -> None:
     """A result is compared with the stack at its record's commit bound from the top of its
     repository, whose universes set a sub-analysis's decisions and name its pins. `stage`'s
-    `picked`, built once and recorded in `stage`'s folder, is unchanged as built, as `pick#u1`
-    names the top's `u1`. Once `u1` selects `b` for `stage.d`, `out#u1` is stale by its
+    `picked`, with one result and recorded in `stage`'s folder, is unchanged as built, as
+    `pick#u1` names the top's `u1`. Once `u1` selects `b` for `stage.d`, `out#u1` is stale by its
     decision, `picked` by the option `pick` takes and the other input its case reads, and
     `result` only through both."""
     files = {
@@ -849,7 +850,7 @@ READS_TWICE = FROM_COMMIT.split("findings:")[0] % ("lib: {path: lib}", "lib.twic
 and recorded there."""
 
 
-def test_a_result_of_an_analysis_from_a_commit_that_a_planned_result_reads_has_its_bytes(
+def test_a_result_of_an_analysis_from_a_commit_that_a_result_reads_has_its_bytes(
     tmp_path: Path,
 ) -> None:
     """ABSENT_RESULT: only a result of an analysis from a commit that no

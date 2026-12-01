@@ -166,10 +166,8 @@ def worktree(path: str | os.PathLike[str] | None) -> tuple[Reader, str]:
 
 @dataclass(frozen=True)
 class _Found:
-    """An entry, and the reader of the commit whose tree holds it."""
+    """An entry of the commit's tree: its mode and its object."""
 
-    reader: CommitReader
-    path: str  # from the top of that commit's tree
     mode: str
     oid: str
 
@@ -191,7 +189,7 @@ class CommitReader:
         found = self._walk(path)
         if found is None or not found.mode.startswith("100"):
             raise FileNotFoundError(errno.ENOENT, f"no file at {path} in {self.commit}", path)
-        return found.reader._blob(found.oid, path)[:limit]
+        return self._blob(found.oid, path)[:limit]
 
     def stat(self, path: str) -> Entry | None:
         found = self._walk(path)
@@ -199,7 +197,7 @@ class CommitReader:
             return None
         kind = _KINDS.get(found.mode, "file")
         if kind == "symlink":
-            return Entry(kind, os.fsdecode(found.reader._blob(found.oid, path)))
+            return Entry(kind, os.fsdecode(self._blob(found.oid, path)))
         return Entry(kind)
 
     def follow(self, path: str) -> Path | None:
@@ -218,10 +216,10 @@ class CommitReader:
         for segment in path.split("/") if path else ():
             if found.mode != _TREE:
                 return None
-            entry = found.reader._tree(found.oid).get(segment)
+            entry = self._tree(found.oid).get(segment)
             if entry is None:
                 return None
-            found = _Found(found.reader, f"{found.path}/{segment}".lstrip("/"), *entry)
+            found = _Found(*entry)
         return found
 
     def _root(self) -> _Found:
@@ -232,7 +230,7 @@ class CommitReader:
                 message = f"{self.repo.top} has no commit {self.commit}"
                 raise FileNotFoundError(errno.ENOENT, message)
             tree = found[1].split(b"\n", 1)[0].removeprefix(b"tree ").decode("ascii")
-            self._top = _Found(self, "", _TREE, tree)
+            self._top = _Found(_TREE, tree)
         return self._top
 
     def _tree(self, oid: str) -> Mapping[str, tuple[str, str]]:

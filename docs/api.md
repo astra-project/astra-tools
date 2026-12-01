@@ -186,7 +186,7 @@ in one of the three lists of the [`Requirements`](data-model.md#requirements):
 A result is off-branch where, in a universe of the request, a case a switch doesn't take leads
 to it, and nothing on the branch does. On the branch is what a root reaches without passing
 through a case not taken: a root is a result, or a switch in a universe, that nothing reads or
-names, in a universe of the request, or a result built once that nothing reads or names. A
+names, in a universe of the request, or an output's one result that nothing reads or names. A
 case names its target whether it is taken or not. Evidence names nothing. Asking for a result
 makes it required, even off-branch.
 

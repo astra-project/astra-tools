@@ -133,7 +133,7 @@ def input_path(stack: Stack, input_: Element) -> str:
 def selected(entries: tuple[Resolution, ...], selection: Selection | None) -> dict[str, str | None]:
     """Each entry of an output's `decisions`, among the addresses it writes (`entries`), as
     written, and the option `selection`, the effective selection of the universe its result is
-    built in, selects for it; None where there is no selection, the entry names nothing or no
+    in, selects for it; None where there is no selection, the entry names nothing or no
     option is selected, as only at a commit a record names, whose stack needn't be valid."""
     return {
         entry.written: None

@@ -130,9 +130,9 @@ class _Then:
 
     context: Context  # the stack bound there, from the top of its repository
     output: Element  # its output there, by its analysis's folder and its id
-    universe: Element | None  # its universe there, the top's; None for a result built once
-    selection: Selection | None  # its universe's effective selection there; None for a result
-    # built once, and where that universe has none
+    universe: Element | None  # its universe there, the top's; None for an output's one result
+    selection: Selection | None  # its universe's effective selection there; None for an
+    # output's one result, and where that universe has none
 
 
 class _Checker:

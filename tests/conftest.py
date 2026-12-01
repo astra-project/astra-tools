@@ -121,7 +121,7 @@ ENVIRONMENT = api.Environment("urn:example:environment1")
 
 
 def owner(analysis: api.ResolvedAnalysis, result: api.Result) -> api.Analysis:
-    """The analysis `result` belongs to: its universe's or, for a result built once, its
+    """The analysis `result` belongs to: its universe's or, for an output's one result, its
     output's."""
     for each in analysis.analyses:
         held = each.outputs if result.universe is None else each.universes
@@ -137,11 +137,10 @@ def build(
     made: Callable[[api.Result], bytes] = lambda result: f"{result.places[0].address}\n".encode(),
 ) -> tuple[api.Result, ...]:
     """Build the analysis at the top of the working tree `top`, as a runner would but without
-    running a recipe: each planned result that isn't a result from a commit, each after what it
-    reads, gets the bytes `made` gives it at each of its default places, and a record at each of
-    its places, naming `commit` (HEAD by default) as the commit its recipe ran from. What an
-    entry reads of a result from a commit is got from git. Nothing is committed. Gives the
-    planned results."""
+    running a recipe: each result that isn't a result from a commit, each after what it reads,
+    gets the bytes `made` gives it at its default place, and a record at its place, naming
+    `commit` (HEAD by default) as the commit its recipe ran from. What an entry reads of a result
+    from a commit is got from git. Nothing is committed. Gives the results."""
     commit = commit or head(top)
     analysis = api.resolve(top)
     inputs = {each.ref: each for found in analysis.analyses for each in found.inputs}

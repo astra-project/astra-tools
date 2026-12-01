@@ -6,8 +6,8 @@ Pure functions of a Stack, each of which `rules.Context` computes once:
 - `selections`: every universe's effective selection;
 - `written`: the addresses each decision, output, switch and universe writes;
 - `pins`: the universe each pin names;
-- `per_universe`: the outputs built per universe, every other output but a switch being built
-  once (Elements *built per universe*);
+- `per_universe`: the outputs with results per universe, every other output but a switch having
+  one result (Elements *results per universe*);
 - `depends` and `cycles`: what each output and switch reads directly, through `inputs` and
   `cases`, and those that read themselves (Rules `OUTPUT_CYCLE`);
 - `Meaning`: the case each switch takes in each universe (Elements *takes*), whether each element
@@ -26,12 +26,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from astra._internal.analysis.stack import Declaration, Element, Identity, Resolution, Stack
+from astra._internal.analysis.stack import Element, Identity, Resolution, Stack
 from astra._internal.documents import document
-
-Chain = tuple[Declaration, ...]
-"""Declarations from one analysis's file, each in the file of the analysis the one before reaches:
-an address's, or a key's, as far as they resolve."""
 
 
 @dataclass(frozen=True)
@@ -178,14 +174,14 @@ def pins(stack: Stack) -> Mapping[Resolution, Element | None]:
     return MappingProxyType(found)
 
 
-# --- built per universe or built once ---
+# --- results per universe or one result ---
 
 
 def per_universe(stack: Stack) -> frozenset[Element]:
-    """The outputs built per universe (Elements *built per universe*): each output other than a
-    switch that lists `decisions`, or has an unpinned entry of `inputs` naming a switch or an
-    output built per universe, through any declaration. Every other output is built once; a
-    switch is neither. An entry that names nothing names no output."""
+    """The outputs with results per universe (Elements *results per universe*): each output other
+    than a switch that lists `decisions`, or has an unpinned entry of `inputs` naming a switch or
+    an output with results per universe, through any declaration. Every other output has one
+    result; a switch is neither. An entry that names nothing names no output."""
     found = {
         Element(member.identity, "output", id_)
         for member, analysis in stack.determined()
@@ -243,15 +239,7 @@ def cycles(depends: Depends) -> frozenset[Element]:
     return frozenset(found)
 
 
-@dataclass(frozen=True)
-class Place:
-    """Where a result is kept (Results *place*): each path from the top of the tree it is read
-    in."""
-
-    name: str  # its output's id
-    address: str  # the name, then `#` and the universe's own id for results per universe
-    record: str  # the place of its record
-    bytes: str  # the default place of its bytes
+# --- what each switch takes, and what has a result ---
 
 
 def read_in(
@@ -261,9 +249,9 @@ def read_in(
     per_universe: frozenset[Element],
 ) -> Element | None:
     """The universe in which an entry of `inputs`, a case, or evidence, read from `universe` or
-    once, reads what it names (Elements *pin*, *takes*): for a switch, or an output built per
-    universe, the one its pin names (`pins`), or else `universe`; None for an input or an output
-    built once, whose one result is read pinned or not, and for a pin that names nothing."""
+    once, reads what it names (Elements *pin*, *takes*): for a switch, or an output with results
+    per universe, the one its pin names (`pins`), or else `universe`; None for an input or an
+    output with one result, which is read pinned or not, and for a pin that names nothing."""
     element = entry.element
     if element is None or (element.kind != "switch" and element not in per_universe):
         return None
@@ -271,7 +259,7 @@ def read_in(
 
 
 At = tuple[Element, Element | None]
-"""An element and the universe it is in, None for an output built once."""
+"""An element and the universe it is in, None for an output with one result."""
 
 
 @dataclass(frozen=True)
@@ -301,14 +289,9 @@ class Through:
 
     entry: Resolution  # an entry of `inputs`, a case or an `artifact`, as written
     target: Element  # of kind `input` or `output`
-    universe: Element | None  # where `target` is read; None for an input or an output built once
+    universe: Element | None  # where `target` is read; None for an input or an output with one
+    # result
     steps: tuple[Step, ...]  # each switch on the way, in order
-
-    @property
-    def chain(self) -> Chain:
-        """The declarations from the entry's file to the target's analysis: the entry's, then
-        each case's."""
-        return (*self.entry.chain, *(d for step in self.steps for d in step.case.chain))
 
 
 @dataclass(frozen=True)
@@ -324,10 +307,10 @@ class Cause:
 class Meaning:
     """What each switch takes in each universe (Elements *takes*), and whether each element has
     a result there (Results *has a result*), each answer computed once. An input, and an output
-    built once, always have one; an output built per universe has one where everything it reads
-    without a pin has one; a switch has one where it takes a case that is pinned, or that names
-    what has one where it reads it. A pin never takes its reader's result away:
-    `PIN_NOT_IDENTIFIED` judges it where it is written. One for each `rules.Context`."""
+    with one result, always have one; an output with results per universe has one where
+    everything it reads without a pin has one; a switch has one where it takes a case that is
+    pinned, or that names what has one where it reads it. A pin never takes its reader's result
+    away: `PIN_NOT_IDENTIFIED` judges it where it is written. One for each `rules.Context`."""
 
     def __init__(
         self,
@@ -380,10 +363,10 @@ class Meaning:
 
     def has_result(self, element: Element, universe: Element | None) -> bool | None:
         """Whether `element`, an input, an output or a switch, has a result in `universe` (None:
-        once). None where that is undetermined: for an element on a cycle; for an output built
-        per universe, or a switch, in a universe with no effective selection; for a switch
-        undetermined there, or whose case taken there is pinned to no universe; and for one that
-        reads, without a pin, what names nothing or what is undetermined."""
+        once). None where that is undetermined: for an element on a cycle; for an output with
+        results per universe, or a switch, in a universe with no effective selection; for a
+        switch undetermined there, or whose case taken there is pinned to no universe; and for
+        one that reads, without a pin, what names nothing or what is undetermined."""
         key = (element, universe)
         if key not in self._results:
             self._results[key] = None  # what reads itself is on a cycle, and undetermined
@@ -426,7 +409,7 @@ class Meaning:
         where it has one, or that is undetermined."""
         if self.has_result(element, universe) is not False:
             return None
-        assert universe is not None  # only what is built per universe can have none
+        assert universe is not None  # only in a universe can anything have none
         if element.kind == "switch":
             taken = self.taken(element, universe)
             assert taken is not None
@@ -534,6 +517,17 @@ def identified(
             if through is not None:
                 add(through.target, through.universe)
     return tuple(found)
+
+
+@dataclass(frozen=True)
+class Place:
+    """Where a result is kept (Results *place*): each path from the top of the tree it is read
+    in."""
+
+    name: str  # its output's id
+    address: str  # the name, then `#` and the universe's own id for results per universe
+    record: str  # the place of its record
+    bytes: str  # the default place of its bytes
 
 
 def place(stack: Stack, result: Identified) -> Place:

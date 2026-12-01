@@ -1,10 +1,11 @@
-"""Pins, the universe each names and `UNKNOWN_PIN_UNIVERSE`, and outputs built per universe or
-once. `PIN_NOT_IDENTIFIED` is tested with switches.
+"""Pins, the universe each names and `UNKNOWN_PIN_UNIVERSE`, and outputs with results per
+universe or one result. `PIN_NOT_IDENTIFIED` is tested with switches.
 
-The stacks are the worked example with an `output3` built once, an `output4` built per universe,
-and `output6`, which reads `output4` unpinned and pinned to `u2`, and pins an input; and a
-root beside `subanalysis`, a remote with universes of its own, with a pin for each way to name
-no universe; and a pin into a universe of `subanalysis` that leaves its `inner`'s decision unset.
+The stacks are the worked example with an `output3` with one result, an `output4` with results
+per universe, and `output6`, which reads `output4` unpinned and pinned to `u2`, and pins an
+input; and a root beside `subanalysis`, a remote with universes of its own, with a pin for each
+way to name no universe; and a pin into a universe of `subanalysis` that leaves its `inner`'s
+decision unset.
 """
 
 from __future__ import annotations
@@ -68,8 +69,8 @@ universes:
   u2:
     decisions: {decision1: b}
 """
-"""The worked example, an `output3` built once and an `output4` built per universe; `output6`
-reads `output4` unpinned and pinned to `u2`, and pins an input."""
+"""The worked example, an `output3` with one result and an `output4` with results per universe;
+`output6` reads `output4` unpinned and pinned to `u2`, and pins an input."""
 
 KEPT = (
     ROOT + "findings:\n  insight1:\n    claim: Figure 4.\n    evidence: [{artifact: output4#u2}]\n"
@@ -85,10 +86,10 @@ def kept(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return repository(tmp_path_factory.mktemp("kept"), files(KEPT))
 
 
-def test_outputs_built_per_universe_and_once(kept: Path) -> None:
+def test_outputs_with_results_per_universe_or_one_result(kept: Path) -> None:
     """`output1` and `output4` list `decisions`, and
     `output6` reads `output4` without a pin; `output2` reads `output1` pinned to each universe,
-    and `output3` reads only `input1`, so both are built once."""
+    and `output3` reads only `input1`, so both have one result."""
     stack = bind(WorktreeReader(kept, Repository(kept)), "")[0]
     assert stack is not None
     per_universe = Context(stack, Catalogue.load()).per_universe

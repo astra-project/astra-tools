@@ -25,12 +25,10 @@ def _environment(*, lazy: bool = False) -> dict[str, str]:
     }
 
 
-def _git(*args: str, input: bytes | None = None) -> subprocess.CompletedProcess[bytes]:
+def _git(*args: str) -> subprocess.CompletedProcess[bytes]:
     """Run git in `_environment()`."""
     try:
-        return subprocess.run(
-            ["git", *args], capture_output=True, env=_environment(), input=input, check=False
-        )
+        return subprocess.run(["git", *args], capture_output=True, env=_environment(), check=False)
     except FileNotFoundError:
         raise GitError(_NOT_FOUND) from None
 

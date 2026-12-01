@@ -59,7 +59,7 @@ class Context:
 
     @cached_property
     def per_universe(self) -> frozenset[Element]:
-        """The outputs built per universe."""
+        """The outputs with results per universe."""
         return universes.per_universe(self.stack)
 
     @cached_property
@@ -92,11 +92,6 @@ class Context:
         return universes.identified(
             self.stack, self.meaning, self.written, self.pins, self.per_universe
         )
-
-    def has_result(self, element: Element, universe: Element | None) -> bool | None:
-        """Whether `element` has a result in `universe` (Results *has a result*;
-        `Meaning.has_result`)."""
-        return self.meaning.has_result(element, universe)
 
     # --- when a rule isn't checked ---
 

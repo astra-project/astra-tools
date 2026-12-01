@@ -223,12 +223,12 @@ outputs:
     recipe:
       command: python make.py {inputs} '{output}'
 """
-"""An analysis whose `lower` and `upper` read each other, `lower` built per universe."""
+"""An analysis whose `lower` and `upper` read each other, `lower` with results per universe."""
 
 
 def test_no_rule_on_what_reads_an_output_on_a_cycle_is_checked(tmp_path: Path) -> None:
-    """For an output on a cycle, whether it is built per universe can turn on the cycle, so no rule
-    on what reads it is checked. The breach is reported as OUTPUT_CYCLE alone."""
+    """For an output on a cycle, whether it has results per universe can turn on the cycle, so no
+    rule on what reads it is checked. The breach is reported as OUTPUT_CYCLE alone."""
     files = {"astra.yaml": ON_A_CYCLE, "sub/astra.yaml": LOOPING}
     report = api.validate(repository(tmp_path, files))
     assert [(d.code, d.location.file, d.location.pointer) for d in report.diagnostics] == [

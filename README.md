@@ -95,8 +95,8 @@ api.verify_quote(doi, quote)    # is the quote in it, and on which page
 ```
 
 A resolved analysis holds every analysis of the stack with what it declares, each universe's
-selection, and the planned results, each after every result it reads: its places, what each
-entry of its output's `inputs` reads, and its command as it runs. It holds what the rules give
+selection, and the results, each after every result it reads: its place, what each entry of
+its output's `inputs` reads, and its command as it runs. It holds what the rules give
 and not what they start from, so it has no switch, no `derived_from` and no template, and each
 fact once, so a reference is an id (`outputs.fit`, `stage.decisions.method`, `fit#baseline`).
 
@@ -104,7 +104,7 @@ That is what a runner builds on. It decides itself what to build, in what order 
 status report gives it one status for each of those results, by the result's id: what the result itself breaks (`why`), and
 which entries read a result that isn't unchanged (`stale_inputs`), so that it can tell, once it
 has rebuilt those, whether a result that only read them needs building too. What its run made it
-writes with `write_records`, a record at each of the result's places.
+writes with `write_records`, a record at the result's place.
 
 The status report holds none of the analysis. `resolve` and `status` each give `head`, the
 commit the repository was on, so a runner that asks for both can tell that nothing was committed

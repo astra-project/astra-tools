@@ -284,7 +284,7 @@ universes:
     decisions: {d: c}
 """
 """`sw` takes `base` for `a` and `b`, and `other` for `c`; `reader` reads it; `extra`, and
-`report` and `notes`, each built once, read nothing, and nothing reads them."""
+`report` and `notes`, each with one result, read nothing, and nothing reads them."""
 
 
 @pytest.fixture(scope="module")
@@ -303,9 +303,9 @@ def test_a_target_a_taken_case_and_one_not_taken_both_name_is_on_the_branch(both
     )
 
 
-def test_with_u_empty_a_result_built_once_that_nothing_reads_is_optional(both: Path) -> None:
-    """Asking only for `report`, built once, names no universe: `notes`, built once, which
-    nothing reads, is optional, and every result per universe is not required."""
+def test_with_u_empty_an_outputs_one_result_that_nothing_reads_is_optional(both: Path) -> None:
+    """Asking only for `report`, with one result, names no universe: `notes`, with one result,
+    which nothing reads, is optional, and every result per universe is not required."""
     assert asked(both, "report") == (
         ["report"],
         ["notes"],

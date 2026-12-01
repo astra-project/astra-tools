@@ -7,7 +7,7 @@ every decision of that analysis and its sub-analyses (`MISSING_DECISION`).
 
 A sub-analysis is an analysis in a folder below the top of its repository: one whose identity's
 folder isn't "". Each entry of its `universes` breaks the first rule, reported at that entry,
-whether the sub-analysis is validated as the root, driven or not, or read at a commit.
+whether the sub-analysis is in the working tree or read at a commit.
 
 Every universe of every analysis of the stack is checked, on its own `decisions` and on its
 effective selection (`universes.selections`). The last two rules aren't checked for a universe

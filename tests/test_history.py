@@ -41,9 +41,9 @@ outputs:
     recipe:
       command: python make.py {inputs} '{output}'
 """
-"""A root that reads `lib`'s `once`, built once: given a declaration (`id:` and a flow map), of
-`lib` by `path` alone, or of the root's own top at a commit that holds their records, which
-declares `lib`; and the address of `once`."""
+"""A root that reads `lib`'s `once`, with one result: given a declaration (`id:` and a flow
+map), of `lib` by `path` alone, or of the root's own top at a commit that holds their records,
+which declares `lib`; and the address of `once`."""
 
 
 def astra(*args: str) -> Result:

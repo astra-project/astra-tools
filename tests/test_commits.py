@@ -157,68 +157,6 @@ def test_a_must_broken_at_a_commit_is_reported_at_its_place(
     assert (there.location.line, there.location.column) == (6, 14)
 
 
-LIBRARY = """\
-spec_version: "0.1.0"
-decisions:
-  d:
-    options: {a: {}, b: {}}
-outputs:
-  out:
-    type: metric
-    format: json
-    decisions: [d]
-    recipe:
-      command: python make.py '{decisions.d}' '{output}'
-"""
-"""An analysis whose `out` is built per universe."""
-
-OWN_UNIVERSE = """\
-spec_version: "0.1.0"
-analyses:
-  lib: {path: lib}
-decisions:
-  e:
-    options: {a: {}, b: {}}
-outputs:
-  result:
-    type: metric
-    format: json
-    inputs: [lib.out]
-    recipe:
-      command: python make.py '{inputs.lib.out}' '{output}'
-  other:
-    type: metric
-    format: json
-    recipe:
-      command: python make.py '{output}'
-  uses_e:
-    type: metric
-    format: json
-    decisions: [e]
-    recipe:
-      command: python make.py '{decisions.e}' '{output}'
-universes:
-  u1:
-    decisions: {e: a, lib.d: a}
-"""
-"""An analysis whose own `u1` sets `e` and `lib`'s `d`: `result` reads `lib.out`, and `uses_e`,
-which nothing reads, uses `e`."""
-
-
-def test_a_must_found_only_as_its_own_root_isnt_reported(tmp_path: Path) -> None:
-    """Validated as its own root, `remote` builds its `u1`, where `result` reads `lib.out`; this
-    root builds no universe of `remote`'s. An analysis from a commit is judged only within the
-    stack, so nothing is reported."""
-    files = {"astra.yaml": OWN_UNIVERSE, "lib/astra.yaml": LIBRARY}
-    remote = repository(tmp_path / "remote", files)
-    head = git(remote, "rev-parse", "HEAD").strip()
-    text = declaring(
-        f"{{remote: {{url: '{remote.as_uri()}', commit: '{head}'}}}}", "[remote.other]"
-    )
-    report = api.validate(repository(tmp_path / "root", {"astra.yaml": text}))
-    assert (report.diagnostics, report.valid) == ((), True)
-
-
 def test_a_file_whose_version_has_no_schema_is_reported_at_its_commit(
     broken: api.ValidationReport, upstream: dict[str, str]
 ) -> None:

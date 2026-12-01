@@ -334,8 +334,8 @@ def test_an_entry_of_a_sub_analysiss_universes_breaks_universes_in_sub_analysis(
     tmp_path: Path,
 ) -> None:
     """`stage`, in a folder below the top of its repository, is a sub-analysis: each entry of its
-    `universes` is an error, reported at its key in `stage`'s file, whether `stage` is validated
-    from the top, which declares it, or as the root."""
+    `universes` is an error, reported at its key in `stage`'s file, whether `validate` is given
+    the top, which declares it, or `stage`'s folder."""
     files = {"astra.yaml": declaring("{stage: {path: stage}}", PLAIN), "stage/astra.yaml": DECIDING}
     top = repository(tmp_path, files)
     for root in (top, top / "stage"):
@@ -382,8 +382,8 @@ def test_universes_in_sub_analysis_names_the_top_from_the_sub_analysiss_folder(
 
 
 def test_the_top_keeps_universes_in_sub_analysis(tmp_path: Path) -> None:
-    """The analysis at the top of its repository has universes of its own, whether it is
-    validated as the root or reached from a sub-analysis that declares it."""
+    """The analysis at the top of its repository has universes of its own, whether `validate` is
+    given its folder or that of a sub-analysis that declares it."""
     files = {
         "astra.yaml": declaring("{stage: {path: stage}}"),
         "stage/astra.yaml": declaring("{parent: {path: ..}}", PLAIN),
@@ -575,7 +575,7 @@ decisions:
   d:
     options: {a: {}, b: {}}
 """ + (OUTPUT % "out").replace("    recipe:", "    decisions: [d]\n    recipe:")
-"""An analysis with a decision `d`, which its `out`, built per universe, uses."""
+"""An analysis with a decision `d`, which its `out`, with results per universe, lists."""
 
 
 def test_no_decision_of_an_analysis_declared_with_a_commit_is_missing(tmp_path: Path) -> None:

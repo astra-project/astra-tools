@@ -20,18 +20,17 @@ every field under its name, an optional one left out where it has no value, neve
 
 - A `ref` names an element among all the analyses of the stack: its analysis's `key`, the
   collection the file writes it in, and its id, joined by dots (`outputs.fit`,
-  `stage.decisions.method`). An analysis's `key` is its canonical address: the shortest chain
-  of declarations that reaches it from the driving analysis, among equals the first in
-  alphabetical order, and "" for the driving analysis itself.
+  `stage.decisions.method`). An analysis's `key` is its canonical address: the shortest
+  address that leads to it from the analysis at the top, among equals the first in
+  alphabetical order, and "" for the analysis at the top itself.
 - A result's `id` is its address from the analysis it belongs to (`fit#baseline`,
-  `stage.fit#baseline`), after the key of that analysis and a colon where it isn't the driving
-  analysis (`stage:fit`).
+  `stage.fit#baseline`), after the key of that analysis and a colon where it isn't the analysis
+  at the top (`stage:fit`).
 
-Every path is a path from the driving analysis's folder, with `/` between folders and `.` for
-that folder itself. A file of an analysis read at a commit is no file of the working tree: its
-path is in that commit's tree, from the top of the repository it is read in. A diagnostic's
-`location` isn't such a path: it names its file from the top of the repository, as a
-validator's does.
+Every path is a path from the top of the repository, the analysis's folder, with `/` between
+folders and `.` for the top itself. A file of an analysis read at a commit is no file of the
+working tree: its path is in that commit's tree, from the top of the repository it is read in.
+A diagnostic's `location` names its file the same way, as a validator's does.
 """
 
 from __future__ import annotations
@@ -49,8 +48,8 @@ class Commit:
     """The commit an analysis is read at."""
 
     id: str
-    repository: str | None = None  # the URL of another repository; None for the one that holds
-    # the driving analysis
+    repository: str | None = None  # the URL of another repository; None for the working
+    # tree's
 
 
 @dataclass(frozen=True)
@@ -156,7 +155,7 @@ class EvidenceBinding:
 
     `universe` is the evaluation context (or the authored pin); absent means independent
     of the selected universe. `target_universe` is the output's universe after following its
-    pin; absent for an output built once. A target need not have a result.
+    pin; absent for an output with one result. A target need not have a result.
     """
 
     universe: str | None = None
@@ -210,10 +209,9 @@ class Universe:
 class Analysis:
     """One analysis of the stack, with what it declares."""
 
-    key: str  # its canonical address; "" for the driving analysis
+    key: str  # its canonical address; "" for the analysis at the top
     folder: str
-    commit: Commit | None = None  # the commit it is read at; None where it is read as the
-    # driving analysis is
+    commit: Commit | None = None  # the commit it is read at; None for one in the working tree
     label: str | None = None
     description: str | None = None
     tags: tuple[str, ...] = ()
@@ -256,7 +254,7 @@ class Result:
     id: str
     output: str  # by ref
     places: tuple[Place, ...]  # one
-    universe: str | None = None  # by ref; None for an output built once
+    universe: str | None = None  # by ref; None for an output with one result
     inputs: tuple[Source, ...] = ()  # one for each entry of its output's `inputs`, in order
     command: str | None = None  # its recipe's command as it runs, in the folder of its output's
     # analysis, with each path relative to that folder. None for a result that isn't built from
@@ -275,8 +273,8 @@ class ResolvedAnalysis:
     spec_version: str
     head: str | None  # the commit its repository is on, as HEAD names it: None where it has no
     # commit yet. It names the commit and not the files, which are read in the working tree
-    analyses: tuple[Analysis, ...]  # the driving analysis, then each it declares, directly or
-    # not, by key
+    analyses: tuple[Analysis, ...]  # the analysis at the top, then each it declares, directly
+    # or not, by key
     results: tuple[Result, ...]  # each after every result it reads
     notes: tuple[Diagnostic, ...] = ()  # what an author may want to tidy, which breaks no rule
     schema_version: Literal["astra-tools.resolved-analysis.v1"] = field(

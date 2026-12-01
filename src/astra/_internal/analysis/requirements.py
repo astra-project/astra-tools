@@ -19,9 +19,9 @@ asks for. Then each result is:
 A case leads to its target, in its pin's universe where it has one, and to what that reads.
 On the branch is what a root reaches without passing through a case not taken: a root is a
 result, or a switch in a universe, that nothing reads or names, in a universe of U, or a result
-of an output built once that nothing reads or names. A result names what it reads; an output's
-entry names a switch, pinned in its pin's universe, and otherwise in each universe the output
-has a result in; and a case names its target, taken or not. Evidence names nothing.
+of an output with one result that nothing reads or names. A result names what it reads; an
+output's entry names a switch, pinned in its pin's universe, and otherwise in each universe the
+output has a result in; and a case names its target, taken or not. Evidence names nothing.
 """
 
 from __future__ import annotations
@@ -191,10 +191,10 @@ class _Graph:
             if source.result is not None
         }
         switches: set[tuple[str, str]] = set()
-        built: dict[str, list[str]] = {}  # each output's universes, where it has a result
+        has_results: dict[str, list[str]] = {}  # each output's universes, where it has a result
         for result in self.analysis.results:
             if result.universe is not None:
-                built.setdefault(result.output, []).append(result.universe)
+                has_results.setdefault(result.output, []).append(result.universe)
         for each in self.analysis.analyses:
             for output in each.outputs:
                 for entry in output.inputs or ():
@@ -202,7 +202,7 @@ class _Graph:
                         pinned = () if entry.universe is None else (entry.universe,)
                         switches.update(
                             (entry.target, universe)
-                            for universe in pinned or built.get(output.ref, ())
+                            for universe in pinned or has_results.get(output.ref, ())
                         )
         for ref, switch in self.switches.items():
             for universe in self.where[ref]:

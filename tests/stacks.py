@@ -29,7 +29,7 @@ outputs:
         python src/unread.py '{decisions.decision1}' '{decisions.inner.decision2}' '{output}'
 """
 """`subanalysis`, which declares `inner`, in its folder, and an output nothing reads, made with
-`inner`'s decision, which the universes that drive it then use (Results *uses*)."""
+`inner`'s decision, which the universes of the top of its repository then set."""
 
 INNER = """\
 spec_version: "0.1.0"
@@ -63,7 +63,7 @@ universes:
     "inner/data/input2.csv": "3\n",
 }
 """The files of `upstream`, a repository of its own: `subanalysis` at its top, whose own
-universes drive `inner`."""
+universes set `inner`'s decision too."""
 
 ROOT = """\
 spec_version: "0.1.0"
@@ -91,7 +91,7 @@ outputs:
     inputs:
       - subanalysis.output1#u1      # the root's u1
       - upstream.output1#v1         # upstream's v1
-      - upstream.inner.output2#v1   # inner's output2, as upstream's v1 builds it
+      - upstream.inner.output2#v1   # inner's output2, in upstream's v1
     recipe:
       command: python make.py '{output}'
 universes:

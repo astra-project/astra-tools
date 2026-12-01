@@ -87,6 +87,6 @@ def test_fill_raises_for_a_placeholder_it_is_given_nothing_for(command: str) -> 
 
 
 def test_fill_writes_nothing_for_an_entry_that_selects_nothing() -> None:
-    """A planned result's `decisions` are given as they are: an entry with no option, as only on
+    """A result's `decisions` are given as they are: an entry with no option, as only on
     a stack that breaks a `MUST`, fills in nothing rather than the word `None`."""
     assert fill("run '{decisions.d}'", inputs={}, decisions={"d": None}, output="o") == "run ''"

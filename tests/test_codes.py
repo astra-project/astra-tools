@@ -45,7 +45,7 @@ outputs:
     recipe:
       command: python make.py '{decisions.decision1}' '{output}'
 """
-"""A decision, `decision1`, and an output built per universe with it."""
+"""A decision, `decision1`, and an output with results per universe made with it."""
 
 SUBANALYSIS = """spec_version: "0.1.0"\n""" + DECISIONS
 """An analysis with a decision of its own, for the root to declare."""

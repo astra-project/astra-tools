@@ -174,7 +174,7 @@ so consumers can inspect branches with no results. Universe inheritance and
 recipe templates are not retained. What a file writes for people to read stays as written:
 labels, descriptions, rationales, claims, quotes.
 
-It holds **each fact once**. A result carries its places, what it reads and its command. It
+It holds **each fact once**. A result carries its place, what it reads and its command. It
 carries neither the options it is made with (its output's `decisions`, looked up in its
 universe's `selection`) nor the folder its recipe runs in (its output's analysis's `folder`).
 
@@ -182,18 +182,18 @@ universe's `selection`) nor the folder its recipe runs in (its output's analysis
 
 - A **ref** names an element among all the analyses of the stack: its analysis's key, the
   collection the file writes it in, and its id, joined by dots. `outputs.fit` is an output of
-  the driving analysis, and `stage.decisions.method` a decision of the analysis `stage`.
-- An analysis's **key** is its canonical address: the shortest chain of declarations that
-  reaches it from the driving analysis, the first in alphabetical order among equals, and `""`
-  for the driving analysis itself.
+  the analysis at the top, and `stage.decisions.method` a decision of the sub-analysis `stage`.
+- An analysis's **key** is its canonical address: the shortest address that leads to it from
+  the analysis at the top, the first in alphabetical order among equals, and `""` for the
+  analysis at the top itself.
 - A result's **id** is its address from the analysis it belongs to (`fit#baseline`,
-  `stage.fit#baseline`), after the key of that analysis and a colon where it isn't the driving
-  analysis (`stage:fit`, `upstream:fit#v1`). A result per universe belongs to the analysis
+  `stage.fit#baseline`), after the key of that analysis and a colon where it isn't the analysis
+  at the top (`stage:fit`, `upstream:fit#v1`). A result per universe belongs to the analysis
   whose universe it is in, and one result to its output's analysis.
-- Every **path** is a path from the driving analysis's folder, with `/` between folders and `.`
-  for that folder itself. A file of an analysis read at a commit is in that commit's tree, from
-  the top of the repository it is read in. A diagnostic's location isn't such a path: it names
-  its file from the top of the repository.
+- Every **path** is a path from the top of the repository, the analysis's folder, with `/`
+  between folders and `.` for the top itself. A file of an analysis read at a commit is in that
+  commit's tree, from the top of the repository it is read in. A diagnostic's location names
+  its file the same way.
 
 ### The analysis and its results
 
@@ -343,9 +343,9 @@ classDiagram
 
 | Field | Type | Meaning |
 |---|---|---|
-| `spec_version` | `str` | The driving analysis's `spec_version` |
+| `spec_version` | `str` | The `spec_version` of the analysis at the top |
 | `head` | `str`, optional | The commit the repository is on, as HEAD names it; none where it has no commit yet |
-| `analyses` | list of [`Analysis`](#analysis) | The driving analysis, then each it declares, directly or not, by key |
+| `analyses` | list of [`Analysis`](#analysis) | The analysis at the top, then each it declares, directly or not, by key |
 | `results` | list of [`Result`](#result) | The results, each after every result it reads |
 | `notes` | list of [`Diagnostic`](#diagnostic) | What an author may want to tidy, which breaks no rule |
 | `schema_version` | `str` | Always `astra-tools.resolved-analysis.v1`; the JSON report format |
@@ -365,9 +365,9 @@ One analysis of the stack, with what it declares.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `key` | `str` | Its canonical address; `""` for the driving analysis |
-| `folder` | `str` | Its folder; `.` for the driving analysis |
-| `commit` | [`Commit`](#commit), optional | The commit it is read at, where it isn't read as the driving analysis is |
+| `key` | `str` | Its canonical address; `""` for the analysis at the top |
+| `folder` | `str` | Its folder; `.` for the analysis at the top |
+| `commit` | [`Commit`](#commit), optional | The commit it is read at; none for one in the working tree |
 | `label` | `str`, optional | |
 | `description` | `str`, optional | |
 | `tags` | list of `str` | |
@@ -378,7 +378,7 @@ One analysis of the stack, with what it declares.
 | `prior_insights` | list of [`Insight`](#insight) | |
 | `findings` | list of [`Insight`](#insight) | |
 | `universes` | list of [`Universe`](#universe) | |
-| `switches` | list of [`Switch`](#switch), optional | Authored switches, including unplanned branches; absent in older reports |
+| `switches` | list of [`Switch`](#switch), optional | Authored switches, including cases no result reads; absent in older reports |
 
 ### `Commit`
 
@@ -387,7 +387,7 @@ The commit an analysis is read at.
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | `str` | The commit's full id |
-| `repository` | `str`, optional | The URL of another repository; none for the one that holds the driving analysis |
+| `repository` | `str`, optional | The URL of another repository; none for the working tree's |
 
 ### `Input`
 
@@ -438,7 +438,7 @@ An authored address resolved to a canonical target, without evaluating switches.
 
 ### `Switch`
 
-A separate authored graph node, never a planned result or a concrete output.
+A separate authored graph node, never a result or a concrete output.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -457,7 +457,7 @@ universe; consumers must retain that binding regardless of their current selecti
 | --- | --- | --- |
 | `universe` | `str`, optional | Evaluation universe, or the artifact's pin; absent for universe-independent evidence |
 | `output` | `str`, optional | Effective canonical output ref |
-| `target_universe` | `str`, optional | Effective output universe after following pins; absent for once-built outputs |
+| `target_universe` | `str`, optional | Effective output universe after following pins; absent for an output with one result |
 | `result` | `str`, optional | The id of the target's result, where it has one |
 
 ```mermaid
@@ -483,7 +483,7 @@ result that reads it names what it reads there, in its `inputs`.
 | `tags` | list of `str` | |
 | `resources` | [`Resources`](#resources), optional | What its recipe asks for |
 | `decisions` | list of `str` | The decisions it is made with, by ref |
-| `inputs` | list of [`AuthoredReference`](#authoredreference), optional | Authored dependencies in input order, including unplanned outputs; absent in older reports |
+| `inputs` | list of [`AuthoredReference`](#authoredreference), optional | Authored dependencies in input order, including outputs with no result; absent in older reports |
 
 ### `Resources`
 
@@ -566,16 +566,16 @@ A universe of an analysis, with the option it selects for each decision.
 A result: one output, in one universe or once.
 
 The results are the analysis's results as the specification gives them: each output of the
-working tree, in each universe of the driving analysis where it has a result, or once; and the
-results from a commit that those read, or that the working tree's evidence cites. An output of
-the working tree with no result in any universe is named in the notes.
+working tree, in each universe of the analysis at the top where it has a result, or once; and
+the results from a commit that those read, or that the working tree's evidence cites. An output
+of the working tree with no result in any universe is named in the notes.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | `str` | |
 | `output` | `str` | Its output, by ref |
 | `places` | list of [`Place`](#place) | Where it is kept: one place, in the folder of its output's analysis |
-| `universe` | `str`, optional | Its universe, by ref; none for an output built once |
+| `universe` | `str`, optional | Its universe, by ref; none for an output with one result |
 | `inputs` | list of [`Source`](#source) | One for each entry of its output's `inputs`, in order |
 | `command` | `str`, optional | Its recipe's command as it runs, in the folder of its output's analysis, with each path relative to that folder |
 | `commit` | [`Commit`](#commit), optional | The commit whose tree its places are in, where the analysis it belongs to is read at one; none for a result whose places are in the working tree |

@@ -189,7 +189,7 @@ class Stack:
 
     def analysis(self, identity: Identity) -> Analysis:
         """The content of `identity`'s file, which is a valid document: every analysis an
-        address resolves into, or a key drives, is one."""
+        address or a key resolves into is one."""
         analysis = self.analyses[identity].analysis
         assert analysis is not None
         return analysis

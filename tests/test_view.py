@@ -126,7 +126,7 @@ universes:
     decisions: {decision1: b}
 """
 """`result` reads the switch `chosen`, which takes the input `input1` for `a` and the output
-`made`, built once, for `b`."""
+`made`, with one result, for `b`."""
 
 FROM_COMMIT = """\
 spec_version: "0.1.0"
@@ -147,7 +147,7 @@ universes:
   u1:
     decisions: {method: a}
 """
-"""A root that reads `lib`, at a commit, only as `lib` builds it: its `once`, built once, through
+"""A root that reads `lib`, at a commit: its `once`, with one result, through
 `old`, the root's own top at that commit, which declares `lib`."""
 
 

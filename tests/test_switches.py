@@ -10,7 +10,7 @@ reported (its file, pointer and key), its level, and what its message says.
 
 The stacks are Elements' running example with its switch `switch1` and `output6`, reading
 `stage` and `upstream`; a switch that chooses between two declared analyses, `fast` and `slow`
-(Elements), with a `tools` none of whose decisions anything planned uses; nested switches; and
+(Elements), with a `tools` whose outputs nothing reads; nested switches; and
 small stacks, one for each rule.
 """
 
@@ -136,7 +136,7 @@ findings:
 """
 """Elements' `analysis`, with its switch: `switch1` takes `stage.output3` in `u1`, where
 `decision1` selects `b`, and nothing in `u2`, where it selects `a`, so `output6`, which reads it
-without a pin and lists `decision3`, is built in `u1` alone."""
+without a pin and lists `decision3`, has a result in `u1` alone."""
 
 RUNNING_STAGE = """\
 spec_version: "0.1.0"
@@ -164,7 +164,7 @@ outputs:
     recipe:
       command: python src/output4.py '{output}'
 """
-"""`upstream`, by path here: its `output4` is built once."""
+"""`upstream`, by path here: its `output4` has one result."""
 
 RUNNING_FILES = {
     "astra.yaml": RUNNING,
@@ -223,7 +223,7 @@ universes:
     decisions: {decision1: a, decision2: y}
 """
 """`outer` nests `inner`, whose decision matters only where `outer` takes it: `reader` reads
-`fit` in `ua` through both, `fit` as built in `w` in `ub`, through a pinned case, and `input1`
+`fit` in `ua` through both, `fit`'s result in `w` in `ub`, through a pinned case, and `input1`
 in `uc` and `w`."""
 
 NESTED_FILES = {"astra.yaml": NESTED, "data/input1.csv": "1\n"}
@@ -270,9 +270,9 @@ universes:
       {method: manual, prior: flat, fast.decision5: x, slow.decision5: y, tools.decision6: p}
 """
 """`model` takes `fast.fit` in `q`, `slow.fit` in `c` and nothing in `m`, where `method`
-selects `manual`, which has no case: `refined` is built in `q` and `c` only, and `m` uses
-`method` alone. `report`, built once, pins `refined` in `q`. Every universe sets every decision
-of the root, `fast`, `slow` and `tools`."""
+selects `manual`, which has no case: `refined` has a result in `q` and `c` only, and `m` uses
+`method` alone. `report`, with one result, pins `refined` in `q`. Every universe sets every
+decision of the root, `fast`, `slow` and `tools`."""
 
 FIT = """\
 spec_version: "0.1.0"
@@ -307,7 +307,7 @@ outputs:
     recipe:
       command: python unused.py {decisions.decision6} {output}
 """
-"""`tools`: `helper`, built once, and `unused`, the only user of `decision6`, which nothing
+"""`tools`: `helper`, with one result, and `unused`, the only user of `decision6`, which nothing
 reads."""
 
 CHOOSING_FILES = {
@@ -558,13 +558,13 @@ universes:
     decisions: {decision1: a, decision2: a, decision3: a}
 """
 """`u1` sets `decision2`, which nothing lists or switches on, and `decision3`, which `output4`
-lists, where `gate` takes nothing, so `output4` isn't built in `u1`."""
+lists, where `gate` takes nothing, so `output4` has no result in `u1`."""
 
 
 def test_a_universe_may_set_decisions_it_doesnt_use(tmp_path: Path) -> None:
     """No rule bars a key for a decision its universe doesn't use: `u1`'s keys for `decision2`,
-    which nothing uses, and `decision3`, which only `output4` lists, unbuilt in `u1`, break
-    none."""
+    which nothing uses, and `decision3`, which only `output4` lists, with no result in `u1`,
+    break none."""
     report = validated(tmp_path, {"astra.yaml": UNUSED})
     assert found(report) == []
     assert report.valid
@@ -610,9 +610,8 @@ universes:
 
 
 def test_the_decision_that_turns_an_output_off_is_used(tmp_path: Path) -> None:
-    """Results *uses*: a universe uses the decision each switch reached in it switches on,
-    whatever it takes, so `u2`, where `gate` is reached, must set `decision1`
-    (`MISSING_DECISION`), though nothing planned lists it."""
+    """A universe sets every decision, so `u2`, which sets nothing, must set `decision1`
+    (`MISSING_DECISION`), though only `gate` switches on it and no output lists it."""
     report = validated(tmp_path, {"astra.yaml": GATED})
     assert found(report) == [("MISSING_DECISION", "astra.yaml", "/universes/u2", None)]
     (diagnostic,) = report.diagnostics
@@ -792,8 +791,8 @@ def test_every_universe_sets_the_decisions_of_each_analysis_a_switch_chooses_bet
     tmp_path: Path,
 ) -> None:
     """Elements: a switch can choose between analyses. Every universe sets `fast.decision5` and
-    `slow.decision5`, whichever `model` takes there, and `tools.decision6`, which nothing planned
-    uses."""
+    `slow.decision5`, whichever `model` takes there, and `tools.decision6`, though nothing reads
+    `tools`' outputs."""
     assert found(validated(tmp_path, CHOOSING_FILES)) == []
 
 
@@ -862,7 +861,7 @@ outputs:
       command: python make.py '{inputs.lib.sw#v1}' '{output}'
 """
 """A root that reads the switch of `lib`, declared by `url` and `commit`, pinned to `lib`'s own
-`v1`: an analysis from a commit is only read, never driven."""
+`v1`: no universe of the root sets `lib`'s decision."""
 
 
 def test_a_switch_of_an_analysis_from_a_commit_takes_the_case_written_there(
@@ -870,7 +869,7 @@ def test_a_switch_of_an_analysis_from_a_commit_takes_the_case_written_there(
 ) -> None:
     """Results: a switch of an analysis declared with a `commit` is read with its files at its
     commit. There, `sw`'s case for `a` is `one`; at a later commit it has since become `two`.
-    `result`, built once, reads `lib.one` in `lib`'s own `v1`."""
+    `result`, with one result, reads `lib.one` in `lib`'s own `v1`."""
     remote = repository(tmp_path / "lib", {"astra.yaml": LIB})
     commit = git(remote, "rev-parse", "HEAD").strip()
     changed = LIB.replace("cases: {a: one}", "cases: {a: two}")

@@ -36,8 +36,7 @@ RESULT = api.Result(
     "universes.u1",
     (api.Source("root.data", input="inputs.data"),),
 )
-"""The planned result `RECORD` is the record of: one place, and one entry, which reads an
-input."""
+"""The result `RECORD` is the record of: one place, and one entry, which reads an input."""
 
 RUN = api.Generation(
     RECORD["generated_by"]["commit"],

@@ -9,8 +9,8 @@ The stacks are a worked example; astra-spec's `examples/iris_pipeline`; `output5
 `inner`'s decision, with an output of every placeholder; a sub-analysis, resolved from its own
 folder, whose paths climb out of it; an analysis whose sub-analyses' outputs nothing reads;
 `inner` reached through `inner` and `stage.inner`; analyses reached by chains of one length;
-an analysis from a commit, read pinned and built once; an analysis with every optional field
-and one with none; and one with each note a stack read as the root is can have.
+an analysis from a commit, read pinned and with one result; an analysis with every optional
+field and one with none; and one with each note a stack read as the root is can have.
 """
 
 from __future__ import annotations
@@ -77,7 +77,7 @@ def made_with(analysis: api.ResolvedAnalysis, result: api.Result) -> dict[str, s
     }
     decisions = outputs[result.output].decisions
     if result.universe is None:
-        assert decisions == ()  # an output built once lists no decisions
+        assert decisions == ()  # an output with one result lists no decisions
         return {}
     selection = universes[result.universe].selection
     return {decision: selection[decision] for decision in decisions}
@@ -167,8 +167,8 @@ def test_the_head_is_the_commit_the_repository_is_on(tmp_path: Path) -> None:
     assert api.resolve(folder).head == api.status(folder).head != first
 
 
-def test_a_planned_result_pickles_by_itself(worked: Path) -> None:
-    """A planned result is plain data, which a runner can hand to another process. It names
+def test_a_result_pickles_by_itself(worked: Path) -> None:
+    """A result is plain data, which a runner can hand to another process. It names
     what it reads by id, which the model's results are looked up by, so its pickle holds nothing
     of the results it reads. The whole model pickles too."""
     analysis = api.resolve(worked)
@@ -332,7 +332,7 @@ def test_output5s_three_pins_read_three_results_each_in_its_owners_folder(pinnin
     own id; `upstream.inner.output2#v1` reads `inner`'s `output2` in `upstream`'s `v1`, kept in
     `inner`'s folder, its address from `upstream` `inner.output2#v1`. Both of `upstream`'s are
     results from a commit, with no command. A result that belongs to another analysis than the
-    driving one has that analysis's key before its address, in its id. Every output of the
+    one at the top has that analysis's key before its address, in its id. Every output of the
     working tree has its results, `subanalysis`'s `unread` and `inner`'s `output2`, which nothing
     reads, too; of `upstream`'s, only those the working tree reads."""
     analysis = api.resolve(pinning)
@@ -428,7 +428,7 @@ def test_each_placeholder_is_filled_with_what_its_result_gives(pinning: Path) ->
     }
 
 
-def test_a_driven_analysiss_recipe_runs_in_its_own_folder(pinning: Path) -> None:
+def test_a_sub_analysiss_recipe_runs_in_its_own_folder(pinning: Path) -> None:
     """`subanalysis`'s recipe, in the root's `u1`, runs in `subanalysis`'s folder, reads its own
     input there, and writes its result beside it, into its own results: its command gives each
     path from that folder."""
@@ -498,7 +498,7 @@ def test_each_element_has_a_ref_under_its_analysiss_key(pinning: Path) -> None:
     }
 
 
-def test_a_universes_selection_is_by_ref_with_its_own_analysis_driving(pinning: Path) -> None:
+def test_a_universes_selection_is_by_ref(pinning: Path) -> None:
     """Each universe gives the option it selects for each decision, as the specification gives
     them, by the decision's ref: the root's set `subanalysis`'s and `inner`'s decisions, and
     `upstream`'s own set its `inner`'s. Every result is made with an option for each decision
@@ -700,7 +700,7 @@ outputs:
     recipe:
       command: python make.py '{decisions.d}' '{output}'
 """
-"""An analysis whose `out`, listing its decision `d`, is built per universe."""
+"""An analysis whose `out`, listing its decision `d`, has results per universe."""
 
 
 def test_outputs_nothing_reads_break_no_rule_and_have_their_results(tmp_path: Path) -> None:
@@ -924,7 +924,7 @@ def test_among_chains_of_one_length_a_key_is_the_first_in_alphabetical_order(
     """`shared` is reached by `b` and by `a`, and `z` by `y.z` and by `x.z`: each is known by the
     first in alphabetical order, whatever order its file declares them in, and by that key
     wherever it is named: in `declares`, in a ref, and before the address of a result that
-    belongs to it. The analyses come by key, the driving one first."""
+    belongs to it. The analyses come by key, the one at the top first."""
     files = {
         "astra.yaml": TIES,
         "shared/astra.yaml": MINIMAL,
@@ -1000,9 +1000,9 @@ outputs:
     recipe:
       command: python make.py '{output}'
 """
-"""A root that reads `lib`, its own folder at a commit where it held `LIB`, only as `lib` builds
-it: its `out` pinned to `lib`'s own `v1`, and its `once`, built once; and `alone`, which reads
-nothing. Nothing at a commit is driven, so no universe of the root sets `lib`'s decisions."""
+"""A root that reads `lib`, its own folder at a commit where it held `LIB`, only in `lib`'s own
+universes: its `out` pinned to `lib`'s own `v1`, and its `once`, with one result; and `alone`,
+which reads nothing. No universe of the root sets `lib`'s decisions."""
 
 
 TABLES = """\
@@ -1017,7 +1017,7 @@ outputs:
     recipe:
       command: python make.py '{inputs.table}' '{output}'
 """
-"""An analysis with an input, and an output built once that reads it."""
+"""An analysis with an input, and an output with one result that reads it."""
 
 READS_TABLES = """\
 spec_version: "0.1.0"
@@ -1198,7 +1198,7 @@ outputs:
     recipe:
       command: python src/never.py '{decisions.decision1}' '{output}'
 """
-"""A root with no universes, whose `never` is built per universe."""
+"""A root with no universes, whose `never` has results per universe."""
 
 
 def test_each_output_with_no_result_in_any_universe_is_noted(pinning: Path, tmp_path: Path) -> None:
@@ -1520,11 +1520,11 @@ def cited(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return repository(tmp_path_factory.mktemp("cited"), files)
 
 
-def test_evidence_that_cites_an_output_cites_its_planned_results(
+def test_evidence_that_cites_an_output_cites_its_results(
     cited: Path, worked: Path, pinning: Path
 ) -> None:
-    """Evidence that cites an output gives the id of each planned result it cites: the one
-    result of an output built once, and of an output built per universe, cited without a pin,
+    """Evidence that cites an output gives the id of each result it cites: the one result of an
+    output with one result, and of an output with results per universe, cited without a pin,
     its result in each of the root's universes. Evidence that cites a work cites no result. An
     option names the prior insights that support it by ref, and an insight says which kind it
     is."""
@@ -1750,9 +1750,9 @@ def test_the_model_writes_as_json_with_no_optional_field_left_null(cited: Path) 
 
 def test_a_note_and_a_commit_write_as_json_too(tmp_path: Path) -> None:
     """A note is a diagnostic, whose location holds only what it has: no key, commit or URL for
-    one in a file of the working tree, as for `never`, built per universe in a root with none.
-    An analysis read at a commit gives the commit, and no repository where that is the driving
-    analysis's; a result with no command has none in its JSON."""
+    one in a file of the working tree, as for `never`, with results per universe in a root with
+    none. An analysis read at a commit gives the commit, and no repository where that is the
+    working tree's; a result with no command has none in its JSON."""
     top = repository(tmp_path, {"astra.yaml": LIB})
     commit = git(top, "rev-parse", "HEAD").strip()
     never = """\
