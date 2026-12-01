@@ -57,8 +57,6 @@ def check(context: Context) -> Iterator[Diagnostic]:
     for member, analysis in context.stack.determined():
         building = built(context.driven[member.identity], member.identity)
         for id_, universe in analysis.universes.items():
-            if universe.is_import:
-                continue
             element = Element(member.identity, "universe", id_)
             own = context.written[element]
             selection = context.selections[element]
@@ -192,17 +190,12 @@ def _pins(context: Context) -> Iterator[Diagnostic]:
         pin, element = resolution.pin, resolution.element
         if pin is None or element is None:  # no pin, or its reference names nothing
             continue
-        if pin in stack.analysis(resolution.file).universes or context.pins[resolution] is not None:
+        if context.pins[resolution] is not None:
             continue
         detail = f"this file's `universes` has no entry `{pin}`"
         if element.analysis != resolution.file:
             through = ".".join(resolution.address.declarations)
-            imported = pin in stack.analysis(element.analysis).universes
-            detail += (
-                f", and `{pin}` is an import in `{through}`'s file, not one of its universes"
-                if imported
-                else f", nor has `{through}` a universe `{pin}`"
-            )
+            detail += f", nor has `{through}` a universe `{pin}`"
         message = f"the pin `#{pin}` of `{resolution.written}` names no universe: {detail}"
         location = context.at(resolution.file, resolution.pointer)
         yield context.diagnostic("UNKNOWN_PIN_UNIVERSE", message, location)

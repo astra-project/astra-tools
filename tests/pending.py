@@ -39,6 +39,11 @@ CASES: dict[str, str] = {
     "031-incompatible-options": _INCOMPATIBLE,
     "033-requirement-broken-through-inheritance": _REQUIRED,
     "058-declared-analysis-invalid-at-its-commit": _JUDGED,
+    "059-earlier-results-through-an-import": (
+        "it reads `previous`'s `u1` through a universe import, which astra-spec #131 removes: "
+        "`previous_u1` is now a universe that selects nothing and doesn't build `previous`, until "
+        "a pin names a universe of the top of the repository its element is read from"
+    ),
     "060-gitlink-commit-only-in-the-checkout": (
         "a path read at a commit no longer goes through a gitlink, so `lib` at C holds no "
         "astra.yaml (MISSING_DECLARED_ANALYSIS)"

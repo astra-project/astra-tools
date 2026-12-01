@@ -4,9 +4,8 @@ doesn't loop (`DERIVED_FROM_CYCLE`); its effective selection selects no excluded
 (`EXCLUDED_OPTION_SELECTED`).
 
 A sub-analysis is an analysis in a folder below the top of its repository: one whose identity's
-folder isn't "". Each entry of its `universes`, an import included, breaks the first rule,
-reported at that entry, whether the sub-analysis is validated as the root, driven or not, or read
-at a commit.
+folder isn't "". Each entry of its `universes` breaks the first rule, reported at that entry,
+whether the sub-analysis is validated as the root, driven or not, or read at a commit.
 
 Every universe of every analysis of the stack is checked, on its effective selection
 (`universes.selections`). The last rule isn't checked for a universe that has no effective
@@ -49,8 +48,8 @@ def check(context: Context) -> Iterator[Diagnostic]:
 
 
 def _in_sub_analysis(context: Context) -> Iterator[Diagnostic]:
-    """`UNIVERSES_IN_SUB_ANALYSIS` at each entry of a sub-analysis's `universes`, an import
-    included. The message names the top of its repository as a path from its folder."""
+    """`UNIVERSES_IN_SUB_ANALYSIS` at each entry of a sub-analysis's `universes`. The message
+    names the top of its repository as a path from its folder."""
     for member, analysis in context.stack.determined():
         identity = member.identity
         if not identity.folder:
@@ -70,15 +69,8 @@ def _in_sub_analysis(context: Context) -> Iterator[Diagnostic]:
 def _derived_from(
     context: Context, analysis: document.Analysis, id_: str, named: str, at: Location
 ) -> Iterator[Diagnostic]:
-    entry = analysis.universes.get(named)
-    if entry is None:
+    if named not in analysis.universes:
         message = f"`{id_}` derives from `{named}`, which isn't a universe of this analysis"
-        yield context.diagnostic("UNKNOWN_DERIVED_FROM", message, at)
-    elif entry.is_import:
-        message = (
-            f"`{id_}` derives from `{named}`, an import: a universe derives only from another "
-            "of its own analysis's universes, and an import selects nothing"
-        )
         yield context.diagnostic("UNKNOWN_DERIVED_FROM", message, at)
     else:
         loop = _loop(analysis, id_)
@@ -97,8 +89,7 @@ def _loop(analysis: document.Analysis, id_: str) -> tuple[str, ...] | None:
     chain = [id_]
     while True:
         named = analysis.universes[chain[-1]].derived_from
-        entry = None if named is None else analysis.universes.get(named)
-        if named is None or entry is None or entry.is_import:
+        if named is None or named not in analysis.universes:
             return None
         if named == id_:
             return (*chain, named)

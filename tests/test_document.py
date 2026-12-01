@@ -70,16 +70,6 @@ def test_an_analysis_is_read_whole() -> None:
     assert analysis.universes == {} and analysis.analyses == {}
 
 
-def test_an_import_selects_nothing() -> None:
-    """Elements *imported*: astra-spec's fixture of universes, whose `stage_alone` imports."""
-    text = (DOCUMENTS / "valid" / "Analysis-004-universes.yaml").read_bytes()
-    universes = document.Analysis.from_json(load_yaml(text).value).universes
-    assert universes["stage_alone"].is_import
-    assert universes["stage_alone"].decisions == {}
-    assert not universes["svm_standard"].is_import
-    assert universes["svm_standard"].derived_from == "rf_standard"
-
-
 def test_a_switch_has_a_switch_and_cases_and_none_of_an_outputs_fields() -> None:
     """Elements *switch*: an entry of `outputs` with a `switch`, a decision's address, and `cases`,
     from options to references, pinned or not; it has no `type`, `format`, `inputs`, `decisions`

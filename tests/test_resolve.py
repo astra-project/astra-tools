@@ -5,12 +5,12 @@ results that aren't built from the working tree alone, which have no command; wh
 notes; and the model as JSON.
 
 The stacks are a worked example; astra-spec's `examples/iris_pipeline`; `output5` reading
-`subanalysis` and `upstream`, a remote, in three universes, where `upstream`'s own `v1` drives
-its `inner`, with an output of every placeholder; a sub-analysis, driving, whose paths climb out
-of its folder; an analysis with a declaration no key drives, whose outputs nothing reads; `inner`
-reached through `inner` and `stage.inner`; analyses reached by chains of one length; an analysis
-from a commit, read pinned and built once; an analysis with every optional field and one with
-none; and one with each note a stack read as the root is can have.
+`subanalysis` and `upstream`, a remote, in two universes, with an output of every placeholder;
+a sub-analysis, driving, whose paths climb out of its folder; an analysis with a declaration no
+key drives, whose outputs nothing reads; `inner` reached through `inner` and `stage.inner`;
+analyses reached by chains of one length; an analysis from a commit, read pinned and built once;
+an analysis with every optional field and one with none; and one with each note a stack read as
+the root is can have.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ import pytest
 from astra import api
 from tests.conftest import MINIMAL, analysis, by_url, git, git_init, owner, repository
 from tests.spec import SPEC
-from tests.test_planned import PINNING, ROOT, UPSTREAM
+from tests.stacks import PINNING, ROOT, UPSTREAM
 from tests.test_validate import WORKED_EXAMPLE
 
 
@@ -324,14 +324,11 @@ def pinning(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return repository(tmp_path_factory.mktemp("pinning"), files)
 
 
-def test_output5s_three_pins_read_three_results_each_in_its_owners_folder(pinning: Path) -> None:
+def test_output5s_two_pins_read_two_results_each_in_its_owners_folder(pinning: Path) -> None:
     """`subanalysis.output1#u1` reads the root's result, named `subanalysis.output1`;
-    `upstream.output1#upstream_u1` and `#v1` read `upstream`'s own, in its tree at its commit,
-    under its universes' own ids; `upstream.inner.output2#upstream_v1` reads `inner`'s `output2`
-    as `upstream`'s `v1` builds it, through `inner: {path: inner}`, named `inner.output2` there,
-    in `inner`'s folder. Each is a result from a commit, with no command. A result that belongs
-    to another analysis than the driving one has that analysis's key before its address, in its
-    id."""
+    `upstream.output1#v1` reads `upstream`'s own, in its tree at its commit, under its universe's
+    own id: a result from a commit, with no command. A result that belongs to another analysis
+    than the driving one has that analysis's key before its address, in its id."""
     analysis = api.resolve(pinning)
     assert set(results(analysis)) == {
         ("", "output1#u1"),
@@ -341,9 +338,7 @@ def test_output5s_three_pins_read_three_results_each_in_its_owners_folder(pinnin
         ("", "output5"),
         ("", "subanalysis.output1#u1"),
         ("", "subanalysis.output1#u2"),
-        ("upstream", "output1#u1"),
         ("upstream", "output1#v1"),
-        ("upstream", "inner.output2#v1"),
     }
     assert each_after_what_it_reads(analysis)
     found = by_id(analysis)
@@ -355,46 +350,24 @@ def test_output5s_three_pins_read_three_results_each_in_its_owners_folder(pinnin
         "output5",
         "subanalysis.output1#u1",
         "subanalysis.output1#u2",
-        "upstream:output1#u1",
         "upstream:output1#v1",
-        "upstream:inner.output2#v1",
     }
     output5 = found["output5"]
     assert output5.inputs == (
         api.Source("subanalysis.output1#u1", result="subanalysis.output1#u1"),
-        api.Source("upstream.output1#upstream_u1", result="upstream:output1#u1"),
         api.Source("upstream.output1#v1", result="upstream:output1#v1"),
-        api.Source("upstream.inner.output2#upstream_v1", result="upstream:inner.output2#v1"),
     )
     reads = [found[read.result] for read in output5.inputs if read.result is not None]
-    assert [owner(analysis, result).key for result in reads] == [
-        "",
-        "upstream",
-        "upstream",
-        "upstream",
-    ]
+    assert [owner(analysis, result).key for result in reads] == ["", "upstream"]
     assert [result.places[0].file_path for result in reads] == [
         "results/u1/subanalysis.output1.json",
-        "results/u1/output1.json",
         "results/v1/output1.json",
-        "results/v1/inner.output2.json",
     ]
     assert [result.places[0].record_path for result in reads] == [
         ".astra/records/u1/subanalysis.output1.json",
-        ".astra/records/u1/output1.json",
         ".astra/records/v1/output1.json",
-        ".astra/records/v1/inner.output2.json",
     ]
-    inner = reads[3]
-    assert (inner.output, inner.universe) == (
-        "upstream.inner.outputs.output2",
-        "upstream.universes.v1",
-    )
-    assert (runs_in(analysis, inner), made_with(analysis, inner)) == (
-        "inner",
-        {"upstream.inner.decisions.decision2": "a"},
-    )
-    assert inner.command is None
+    assert reads[1].command is None
 
 
 def test_each_placeholder_is_filled_with_what_its_result_gives(pinning: Path) -> None:
@@ -443,8 +416,7 @@ def test_a_driven_analysiss_recipe_runs_in_its_own_folder(pinning: Path) -> None
 def test_each_element_has_a_ref_under_its_analysiss_key(pinning: Path) -> None:
     """A ref is the key of the element's analysis, the collection its file writes it in, and
     its id, and names the element whichever address a file spells it by: `unread`'s
-    `inner.decision2` is `subanalysis.inner.decisions.decision2`. An analysis's universes are
-    its own: an import, which selects nothing, isn't one."""
+    `inner.decision2` is `subanalysis.inner.decisions.decision2`."""
     analysis = api.resolve(pinning)
     root, sub, inner, up, _ = analysis.analyses
     assert (root.key, sub.key, inner.key, up.key) == (
@@ -523,9 +495,7 @@ def test_a_universes_selection_is_by_ref_with_its_own_analysis_driving(pinning: 
         "output5": {},
         "subanalysis.output1#u1": {"subanalysis.decisions.decision1": "a"},
         "subanalysis.output1#u2": {"subanalysis.decisions.decision1": "b"},
-        "upstream:output1#u1": {"upstream.decisions.decision1": "a"},
         "upstream:output1#v1": {"upstream.decisions.decision1": "b"},
-        "upstream:inner.output2#v1": {"upstream.inner.decisions.decision2": "a"},
     }
 
 
@@ -1122,7 +1092,7 @@ def test_a_pin_that_names_another_analysiss_universe_by_the_fallback_is_noted(
 ) -> None:
     """The root's `upstream.output1#v1` names `upstream`'s `v1` only because the root's file has
     no universe `v1`, so adding one would change what it names. That is noted, though it breaks
-    no rule; the pins naming the root's own `u1` and its imports aren't."""
+    no rule; the pin naming the root's own `u1` isn't."""
     analysis = api.resolve(pinning)
     up = by_key(analysis)["upstream"].commit
     assert up is not None
@@ -1130,11 +1100,11 @@ def test_a_pin_that_names_another_analysiss_universe_by_the_fallback_is_noted(
     assert (note.level, note.location.file, note.location.pointer) == (
         "note",
         "astra.yaml",
-        "/outputs/output5/inputs/2",
+        "/outputs/output5/inputs/1",
     )
     assert note.message == (
         f"`upstream.output1#v1` names `v1` of `. at {up.id}` only because this file has no "
-        "universe `v1`: adding one, or an import of that id, would change what it names"
+        "universe `v1`: adding one would change what it names"
     )
 
 

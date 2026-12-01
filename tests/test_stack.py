@@ -239,7 +239,7 @@ def test_an_address_that_names_nothing_resolves_to_nothing(tmp_path: Path) -> No
 def test_every_address_field_is_resolved(tmp_path: Path) -> None:
     """Each field `UNRESOLVED_ADDRESS` judges: Output.inputs, Output.decisions, a switch's
     `switch` and its cases, each keyed by an option and maybe pinned (Elements *switch*), the
-    keys of Universe.decisions, Evidence.artifact, and an import's analysis and universe."""
+    keys of Universe.decisions, and Evidence.artifact."""
     text = """\
 spec_version: "0.1.0"
 analyses:
@@ -263,7 +263,6 @@ outputs:
 universes:
   u1:
     decisions: {decision1: a, sub.decision1: b}
-  sub_v1: {analysis: sub, universe: v1}
 findings:
   insight1:
     claim: x
@@ -285,7 +284,6 @@ findings:
         ("case", "sub.output1#v1", None, "b", "output"),
         ("selection", "decision1", "decision1", "a", "decision"),
         ("selection", "sub.decision1", "sub.decision1", "b", "decision"),
-        ("import", "sub.v1", None, None, "universe"),
         ("artifact", "output1", None, None, "output"),
         ("artifact", "switch1", None, None, "switch"),
     ]

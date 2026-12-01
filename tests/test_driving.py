@@ -1,13 +1,12 @@
 """Driving and consuming, the rules on selections: which declarations are driven, and
 `DUPLICATE_ELEMENT`, `LOOPING_KEY`, `KEY_THROUGH_COMMIT`, `MISSING_DECISION` and
 `UNKNOWN_PIN_UNIVERSE`, with what isn't checked through an undetermined analysis, a name that
-names nothing or a key that loops; and the universe each pin and import names.
+names nothing or a key that loops; and the universe each pin names.
 
 The first stacks hold `stage`, which declares `inner`, `again: {path: .}` and `parent: {path: ..}`,
 with the root declaring `inner` a second time: a keeping one, whose keys spell `stage.inner.d` and
 `inner.d`, and a breaking one. Then come keys through a declaration with a `commit`, whose
-analysis is only read. The last has `output5`, reading the remote `subanalysis`, with the import
-`subanalysis_v1`.
+analysis is only read. The last has `output5`, reading the remote `subanalysis`.
 """
 
 from __future__ import annotations
@@ -21,7 +20,7 @@ from astra import api
 from astra._internal.analysis import rules
 from astra._internal.analysis.rules.context import Context
 from astra._internal.analysis.stack import Element, Identity, Stack, bind
-from astra._internal.analysis.universes import Chain, built, imports, pins
+from astra._internal.analysis.universes import Chain, built, pins
 from astra._internal.documents.catalogue import Catalogue
 from astra._internal.sources.git import Repository
 from astra._internal.sources.reader import WorktreeReader
@@ -563,12 +562,10 @@ def test_a_switch_over_a_remotes_pinned_results_keeps_key_through_commit(
     assert (report.diagnostics, report.valid) == ((), True)
 
 
-# --- Pins and imported universes ---
+# --- Pins ---
 
 SUBANALYSIS = """\
 spec_version: "0.1.0"
-analyses:
-  inner: <inner>
 inputs:
   input1: {path: data/input1.csv}
 decisions:
@@ -587,34 +584,13 @@ universes:
     decisions: {decision1: a}
   v1:
     decisions: {decision1: b}
-  inner_w1: {analysis: inner, universe: w1}
 """
-"""`subanalysis`, the top of a repository of its own, with universes `u1` and `v1` of its own and
-an import of its `inner`'s `w1`."""
-
-SUBANALYSIS_INNER = """\
-spec_version: "0.1.0"
-decisions:
-  e:
-    options: {a: {}, b: {}}
-outputs:
-  output2:
-    type: metric
-    format: json
-    decisions: [e]
-    recipe:
-      command: python make.py '{decisions.e}' '{output}'
-universes:
-  w1:
-    decisions: {e: a}
-"""
-"""`subanalysis`'s `inner`, the top of another, with a universe `w1` of its own."""
+"""`subanalysis`, the top of a repository of its own, with universes `u1` and `v1` of its own."""
 
 PINNING = """\
 spec_version: "0.1.0"
 analyses:
   subanalysis: <subanalysis>
-  again: <subanalysis>
 inputs:
   input1: {path: data/input1.csv}
 decisions:
@@ -632,10 +608,8 @@ outputs:
     type: table
     format: csv
     inputs:
-      - subanalysis.output1#u1               # the root's u1, where subanalysis isn't built
-      - subanalysis.output1#subanalysis_u1   # subanalysis's own u1, imported
-      - subanalysis.output1#v1               # subanalysis's own v1
-      - subanalysis.output1#subanalysis_v1   # the import of subanalysis's v1
+      - subanalysis.output1#u1   # the root's u1, where subanalysis isn't built
+      - subanalysis.output1#v1   # subanalysis's own v1
       - output1#u2
       - input1#u1
     recipe:
@@ -647,9 +621,7 @@ outputs:
       - subanalysis.output1#v9
       - output1#v1
       - input1#v1
-      - subanalysis.output1#inner_w1
       - nothere.output1#v9
-      - output1#nothing_v9
     recipe:
       command: python make.py '{output}'
 universes:
@@ -657,14 +629,6 @@ universes:
     decisions: {decision1: a}
   u2:
     decisions: {decision1: b}
-  subanalysis_u1:                            # an import of subanalysis's u1
-    analysis: subanalysis
-    universe: u1
-  subanalysis_v1:                  # an import of subanalysis's own universe v1
-    analysis: subanalysis
-    universe: v1
-  again_u1: {analysis: again, universe: u1}
-  nothing_v9: {analysis: subanalysis, universe: v9}
 findings:
   insight1:
     claim: The two universes differ.
@@ -675,55 +639,36 @@ findings:
 
 @pytest.fixture(scope="module")
 def pinning(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The root, in a folder beside `subanalysis` and `inner`, each a remote."""
+    """The root, in a folder beside `subanalysis`, a remote."""
     top = tmp_path_factory.mktemp("pinning")
-    inner = by_url(top / "inner", {"astra.yaml": SUBANALYSIS_INNER})
-    files = {"astra.yaml": SUBANALYSIS.replace("<inner>", inner), "data/input1.csv": "2\n"}
+    files = {"astra.yaml": SUBANALYSIS, "data/input1.csv": "2\n"}
     subanalysis = by_url(top / "subanalysis", files)
     files = {"astra.yaml": PINNING.replace("<subanalysis>", subanalysis), "data/input1.csv": "1\n"}
     return repository(top / "root", files)
 
 
 def test_a_pin_names_the_files_entry_or_the_elements_analysiss_universe(pinning: Path) -> None:
-    """`#u1` names the root's own `u1`, `#subanalysis_u1` the universe the import names, and
-    `#v1`, since the root has no `v1`, `subanalysis`'s, as the import `subanalysis_v1` does; a
+    """`#u1` names the root's own `u1`, and `#v1`, since the root has no `v1`, `subanalysis`'s; a
     pin on an input names a universe too."""
     stack = bound(pinning)
     named = {
         r.pointer: pinned
-        for r, pinned in pins(stack, imports(stack)).items()
+        for r, pinned in pins(stack).items()
         if r.file == ROOT_ID and r.pointer[:2] == ("outputs", "output5")
     }
     subanalysis = Identity("", head(pinning.parent / "subanalysis"))
     assert named == {
         ("outputs", "output5", "inputs", 0): Element(ROOT_ID, "universe", "u1"),
-        ("outputs", "output5", "inputs", 1): Element(subanalysis, "universe", "u1"),
-        ("outputs", "output5", "inputs", 2): Element(subanalysis, "universe", "v1"),
-        ("outputs", "output5", "inputs", 3): Element(subanalysis, "universe", "v1"),
-        ("outputs", "output5", "inputs", 4): Element(ROOT_ID, "universe", "u2"),
-        ("outputs", "output5", "inputs", 5): Element(ROOT_ID, "universe", "u1"),
+        ("outputs", "output5", "inputs", 1): Element(subanalysis, "universe", "v1"),
+        ("outputs", "output5", "inputs", 2): Element(ROOT_ID, "universe", "u2"),
+        ("outputs", "output5", "inputs", 3): Element(ROOT_ID, "universe", "u1"),
     }
-
-
-def test_imports_of_one_universe_name_that_one_universe(pinning: Path) -> None:
-    """An import resolves in its file by identity, under any id and through any
-    declaration; one in a declared analysis's file can name the universe of an analysis it
-    declares."""
-    found = imports(bound(pinning))
-    subanalysis = Identity("", head(pinning.parent / "subanalysis"))
-    subanalysis_u1 = Element(subanalysis, "universe", "u1")
-    assert found[ROOT_ID, "subanalysis_u1"] == found[ROOT_ID, "again_u1"] == subanalysis_u1
-    assert found[ROOT_ID, "subanalysis_v1"] == Element(subanalysis, "universe", "v1")
-    assert found[ROOT_ID, "nothing_v9"] is None
-    inner_w1 = Element(Identity("", head(pinning.parent / "inner")), "universe", "w1")
-    assert found[subanalysis, "inner_w1"] == inner_w1
 
 
 def test_a_pin_that_names_no_universe_breaks_unknown_pin_universe(pinning: Path) -> None:
     """Neither the file nor the element's analysis has the universe, as for an element of
-    the file's own analysis; an import in the other analysis's file isn't one of its universes;
-    and evidence pins as `Output.inputs` does. A reference that names nothing isn't checked,
-    nor a pin naming the file's entry, an import that names nothing."""
+    the file's own analysis; and evidence pins as `Output.inputs` does. A reference that names
+    nothing isn't checked."""
     report = api.validate(pinning)
     pinned = [
         (d.location.pointer, d.level)
@@ -734,12 +679,10 @@ def test_a_pin_that_names_no_universe_breaks_unknown_pin_universe(pinning: Path)
         ("/outputs/output6/inputs/0", "error"),
         ("/outputs/output6/inputs/1", "error"),
         ("/outputs/output6/inputs/2", "error"),
-        ("/outputs/output6/inputs/3", "error"),
         ("/findings/insight1/evidence/0/artifact", "error"),
     ]
     messages = [d.message for d in report.diagnostics if d.code == "UNKNOWN_PIN_UNIVERSE"]
     assert "nor has `subanalysis` a universe `v9`" in messages[0]
-    assert "is an import in `subanalysis`'s file" in messages[3]
 
 
 def test_examples_iris_pipeline_drives_as_written(tmp_path: Path) -> None:

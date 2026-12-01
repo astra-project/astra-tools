@@ -35,10 +35,9 @@ outputs:
 universes:
   v1:
     decisions: {decision1: a}
-  sub_v1: {analysis: parent, universe: u1}
 """
-"""The declared analysis `sub`, with a universe `v1` of its own, an import, and an output
-reading one of its parent's through `..`."""
+"""The declared analysis `sub`, with a universe `v1` of its own, and an output reading one of its
+parent's through `..`."""
 
 BROKEN = """\
 spec_version: "0.1.0"
@@ -75,10 +74,6 @@ universes:
   u2:
     derived_from: u1
     decisions: {decision1: b}
-  imp1: {analysis: nothere, universe: v1}
-  imp2: {analysis: sub, universe: v9}
-  imp3: {analysis: sub, universe: sub_v1}
-  imp4: {analysis: self, universe: u1}
 findings:
   insight1:
     claim: The input isn't an output.
@@ -114,8 +109,6 @@ outputs:
 universes:
   u1:
     decisions: {decision1: a, sub.decision1: a}
-  sub_v1: {analysis: sub, universe: v1}
-  again_v1: {analysis: again.parent.sub, universe: v1}
 findings:
   insight1:
     claim: Both spellings name one output.
@@ -152,10 +145,6 @@ def test_every_address_field_breaks_it(broken: api.ValidationReport) -> None:
         ("astra.yaml", "/outputs/switch9/cases/a", None),
         ("astra.yaml", "/universes/u1/decisions", "decision9"),
         ("astra.yaml", "/universes/u1/decisions", "sub.decision9"),
-        ("astra.yaml", "/universes/imp1/analysis", None),
-        ("astra.yaml", "/universes/imp2/universe", None),
-        ("astra.yaml", "/universes/imp3/universe", None),
-        ("astra.yaml", "/universes/imp4/analysis", None),
         ("astra.yaml", "/findings/insight1/evidence/0/artifact", None),
         ("astra.yaml", "/findings/insight1/evidence/1/artifact", None),
         ("sub/astra.yaml", "/outputs/output1/inputs/1", None),
@@ -196,13 +185,6 @@ def test_a_switch_names_a_decision_and_its_cases_an_input_or_output(
     assert [r.pointer for r in artifact.related] == ["/outputs/on_input/cases/b"]
 
 
-def test_an_import_names_another_analysiss_universe(broken: api.ValidationReport) -> None:
-    """Never an import in its file, nor a universe of the importing analysis itself."""
-    found = {d.location.pointer: d.message for d in broken.diagnostics}
-    assert "`sub` has no universe `sub_v1`" in found["/universes/imp3/universe"]
-    assert "leads back to this one" in found["/universes/imp4/analysis"]
-
-
 SWITCHES = """\
   switch1:
     switch: sub.decision1
@@ -219,10 +201,9 @@ every case of either names an output; `on_inputs`'s cases name inputs."""
 
 
 def test_every_field_keeps_it_where_its_address_resolves(tmp_path: Path) -> None:
-    """Through two spellings of `sub`, `self: {path: .}`, and `sub`'s `..` back to the root;
-    and an import whose `analysis` leads through the parent to a sibling. A switch's
-    `switch` and cases too, and an `artifact` that names a switch each of whose cases names an
-    output or a switch like it (Elements *switch*, Rules `UNRESOLVED_ADDRESS`)."""
+    """Through two spellings of `sub`, `self: {path: .}`, and `sub`'s `..` back to the root. A
+    switch's `switch` and cases too, and an `artifact` that names a switch each of whose cases
+    names an output or a switch like it (Elements *switch*, Rules `UNRESOLVED_ADDRESS`)."""
     text = KEPT.replace("universes:\n", SWITCHES + "universes:\n", 1).replace(
         "{artifact: self.output2}]", "{artifact: self.output2}, {artifact: switch2}]"
     )

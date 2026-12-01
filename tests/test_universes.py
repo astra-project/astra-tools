@@ -100,9 +100,6 @@ BROKEN = (
   unknown:
     derived_from: u9
     decisions: {decision1: a, decision9: a}
-  from_import:
-    derived_from: subanalysis_v1
-  subanalysis_v1: {analysis: subanalysis, universe: v1}   # names nothing: UNRESOLVED_ADDRESS
   loop1: {derived_from: loop2}
   loop2: {derived_from: loop1}
   itself: {derived_from: itself}
@@ -197,13 +194,12 @@ def test_the_kept_universes_break_no_rule_on_selections(kept: Path) -> None:
 
 
 def test_each_rule_on_selections_is_broken(broken_report: api.ValidationReport) -> None:
-    """An excluded option, set or inherited; a `derived_from` naming no universe or an import;
-    and each universe on a loop."""
+    """An excluded option, set or inherited; a `derived_from` naming no universe; and each
+    universe on a loop."""
     assert [f for f in found(broken_report) if f[0] != "MISSING_DECISION"] == [
         ("EXCLUDED_OPTION_SELECTED", "/universes/excluded/decisions", "decision2"),
         ("EXCLUDED_OPTION_SELECTED", "/universes/inherits/derived_from", None),
         ("UNKNOWN_DERIVED_FROM", "/universes/unknown/derived_from", None),
-        ("UNKNOWN_DERIVED_FROM", "/universes/from_import/derived_from", None),
         ("DERIVED_FROM_CYCLE", "/universes/loop1/derived_from", None),
         ("DERIVED_FROM_CYCLE", "/universes/loop2/derived_from", None),
         ("DERIVED_FROM_CYCLE", "/universes/itself/derived_from", None),
@@ -229,11 +225,11 @@ def test_an_inherited_selection_is_reported_at_derived_from(
 def test_a_universe_with_no_effective_selection_has_its_own_decisions_checked(
     broken: Path, broken_report: api.ValidationReport
 ) -> None:
-    """`unknown`, `from_import`, the loop and `reaches`, which only reaches it,
+    """`unknown`, the loop and `reaches`, which only reaches it,
     have none, so `unknown`'s `decision2` isn't MISSING_DECISION; UNRESOLVED_ADDRESS is still
     checked on its own `decisions`."""
     found = effective(broken)
-    for id_ in ("unknown", "from_import", "loop1", "loop2", "itself", "reaches"):
+    for id_ in ("unknown", "loop1", "loop2", "itself", "reaches"):
         assert found[universe(id_)] is None
     reported = {
         (d.code, d.location.key)
@@ -343,38 +339,18 @@ def in_sub_analysis(report: api.ValidationReport) -> list[tuple[str, str, str | 
     ]
 
 
-@pytest.mark.parametrize(
-    ("files", "key"),
-    [
-        (
-            {
-                "astra.yaml": declaring("{stage: {path: stage}}", PLAIN),
-                "stage/astra.yaml": DECIDING,
-            },
-            "v1",
-        ),
-        (  # an import is an entry of `universes` too
-            {
-                "astra.yaml": declaring("{stage: {path: stage}}"),
-                "stage/astra.yaml": declaring("{parent: {path: ..}}", PLAIN)
-                + "universes:\n  parent_v1: {analysis: parent, universe: v1}\n",
-            },
-            "parent_v1",
-        ),
-    ],
-    ids=["universe", "import"],
-)
 def test_an_entry_of_a_sub_analysiss_universes_breaks_universes_in_sub_analysis(
-    tmp_path: Path, files: dict[str, str], key: str
+    tmp_path: Path,
 ) -> None:
     """`stage`, in a folder below the top of its repository, is a sub-analysis: each entry of its
     `universes` is an error, reported at its key in `stage`'s file, whether `stage` is validated
     from the top, which declares it, or as the root."""
+    files = {"astra.yaml": declaring("{stage: {path: stage}}", PLAIN), "stage/astra.yaml": DECIDING}
     top = repository(tmp_path, files)
     for root in (top, top / "stage"):
         report = api.validate(root)
         assert [d.code for d in report.diagnostics] == ["UNIVERSES_IN_SUB_ANALYSIS"]
-        assert in_sub_analysis(report) == [("stage/astra.yaml", "/universes", key, None)]
+        assert in_sub_analysis(report) == [("stage/astra.yaml", "/universes", "v1", None)]
         assert report.diagnostics[0].level == "error"
 
 

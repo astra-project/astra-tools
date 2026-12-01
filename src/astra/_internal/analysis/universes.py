@@ -5,7 +5,7 @@ Pure functions of a Stack, each of which `rules.Context` computes once:
 
 - `selections`: every universe's effective selection;
 - `written`: the addresses each decision, output, switch and universe writes;
-- `imports` and `pins`: the universe each import and each pin names;
+- `pins`: the universe each pin names;
 - `per_universe`: the outputs built per universe, every other output but a switch being built
   once (Elements *built per universe*);
 - `depends` and `cycles`: what each output and switch reads directly, through `inputs` and
@@ -25,8 +25,7 @@ Pure functions of a Stack, each of which `rules.Context` computes once:
   built in their universe, each with its names (Results *name*); `places`, where each name of
   a planned result puts its record and its bytes (Results *place*, *default place*).
 
-A universe is named by its analysis and its id: an `Element` of kind `universe`, so imports of
-one universe, under any ids, name one Element.
+A universe is named by its analysis and its id: an `Element` of kind `universe`.
 """
 
 from __future__ import annotations
@@ -78,12 +77,8 @@ def names_option(stack: Stack, resolution: Resolution) -> bool:
 
 
 def own_universes(stack: Stack, analysis: Identity) -> tuple[Element, ...]:
-    """`analysis`'s universes, in its file's order, without its imports, which select nothing."""
-    return tuple(
-        Element(analysis, "universe", id_)
-        for id_, universe in stack.analysis(analysis).universes.items()
-        if not universe.is_import
-    )
+    """`analysis`'s universes, in its file's order."""
+    return tuple(Element(analysis, "universe", id_) for id_ in stack.analysis(analysis).universes)
 
 
 # --- effective selections ---
@@ -97,10 +92,9 @@ def selections(
     that has none."""
     found: dict[Element, Selection | None] = {}
     for member, analysis in stack.determined():
-        for id_, universe in analysis.universes.items():
-            if not universe.is_import:
-                element = Element(member.identity, "universe", id_)
-                effective_selection(stack, element, written, found)
+        for id_ in analysis.universes:
+            element = Element(member.identity, "universe", id_)
+            effective_selection(stack, element, written, found)
     return MappingProxyType(found)
 
 
@@ -127,7 +121,7 @@ def effective_selection(
     else:
         parent = Element(universe.analysis, "universe", named)
         entry = analysis.universes.get(named)
-        if entry is not None and not entry.is_import and parent not in (*deriving, universe):
+        if entry is not None and parent not in (*deriving, universe):
             inherited = effective_selection(stack, parent, written, found, (*deriving, universe))
             if inherited is not None:
                 result = _derive(universe, own, inherited.entries)
@@ -325,41 +319,24 @@ def built(chains: tuple[Chain, ...], driver: Identity) -> Mapping[Identity, tupl
     return MappingProxyType({identity: tuple(reaching) for identity, reaching in found.items()})
 
 
-# --- pins and imported universes ---
+# --- pins ---
 
 
-def imports(stack: Stack) -> Mapping[tuple[Identity, str], Element | None]:
-    """The universe each import names, by the analysis whose file holds it and its id: one of
-    another analysis's universes, found by identity; None where it names nothing."""
-    found: dict[tuple[Identity, str], Element | None] = {}
-    for resolution in stack.resolutions:
-        if resolution.field == "import":
-            assert resolution.owner is not None  # the entry of `universes` that holds it
-            found[resolution.file, resolution.owner.id] = resolution.element
-    return MappingProxyType(found)
-
-
-def pins(
-    stack: Stack, imported: Mapping[tuple[Identity, str], Element | None]
-) -> Mapping[Resolution, Element | None]:
-    """The universe each pin names, resolved in the file it is written in: the entry of the
-    file's `universes` with its id, a universe or the one an import names, or else the universe
-    with its id of the analysis whose element the reference names. None where it names none
-    (`UNKNOWN_PIN_UNIVERSE`), or names an import that names nothing, or its reference names
-    nothing."""
+def pins(stack: Stack) -> Mapping[Resolution, Element | None]:
+    """The universe each pin names, resolved in the file it is written in: the file's universe with
+    its id, or else the universe with its id of the analysis whose element the reference names.
+    None where it names none (`UNKNOWN_PIN_UNIVERSE`), or its reference names nothing."""
     found: dict[Resolution, Element | None] = {}
     for resolution in stack.resolutions:
         if resolution.pin is None:
             continue
         entry = stack.analysis(resolution.file).universes.get(resolution.pin)
         named: Element | None = None
-        if entry is not None and entry.is_import:
-            named = imported[resolution.file, resolution.pin]
-        elif entry is not None:
+        if entry is not None:
             named = Element(resolution.file, "universe", resolution.pin)
         elif resolution.element is not None:
             target = stack.analysis(resolution.element.analysis).universes.get(resolution.pin)
-            if target is not None and not target.is_import:
+            if target is not None:
                 named = Element(resolution.element.analysis, "universe", resolution.pin)
         found[resolution] = named
     return MappingProxyType(found)
@@ -470,8 +447,7 @@ class Place:
 
 
 def places(stack: Stack, result: Planned) -> tuple[Place, ...]:
-    """`result`'s places, one for each of its names, in their order. The universe in a place is
-    always the universe's own id, never an import's."""
+    """`result`'s places, one for each of its names, in their order."""
     format_ = stack.analysis(result.output.analysis).outputs[result.output.id].format
     assert format_ is not None  # a result's output isn't a switch
     universe = () if result.universe is None else (result.universe.id,)

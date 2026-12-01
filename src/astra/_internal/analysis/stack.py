@@ -100,8 +100,8 @@ class Member:
 
 Kind = Literal["input", "output", "switch", "decision", "universe"]
 """An element's kind. A switch is an entry of `outputs` (Elements *switch*), but never of kind
-`output`, as an import is never of kind `universe`: what wants a result, a record or a place
-meets no switch, and each field that takes an output takes a switch too (`TAKES`)."""
+`output`: what wants a result, a record or a place meets no switch, and each field that takes an
+output takes a switch too (`TAKES`)."""
 
 
 @dataclass(frozen=True)
@@ -121,11 +121,10 @@ Field = Literal[
     "case",
     "selection",
     "artifact",
-    "import",
 ]
 """Where an address is written: `Output.inputs`; `Output.decisions`; `switch`,
 a switch's `switch`; `case`, a value of a switch's `cases`; a key of `Universe.decisions`
-(`selection`); `Evidence.artifact`; and an import's `analysis` then `.` and its `universe`."""
+(`selection`); and `Evidence.artifact`."""
 
 TAKES: Mapping[Field, tuple[Kind, ...]] = MappingProxyType(
     {
@@ -135,7 +134,6 @@ TAKES: Mapping[Field, tuple[Kind, ...]] = MappingProxyType(
         "case": ("input", "output", "switch"),
         "selection": ("decision",),
         "artifact": ("output", "switch"),
-        "import": ("universe",),
     }
 )
 """The kinds of element each field's address resolves to (Rules `UNRESOLVED_ADDRESS`). An
@@ -153,7 +151,7 @@ class Resolution:
     field: Field
     pointer: Pointer  # where it is written; for a key of Universe.decisions, the map
     key: str | None  # the key of Universe.decisions; otherwise None
-    written: str  # the value as written; for an import, `analysis.universe`
+    written: str  # the value as written
     address: Address  # without a pin or an option
     pin: str | None  # a reference's pin
     option: str | None  # the option a selection names or, for a case, the option it is keyed by
@@ -355,8 +353,6 @@ def _resolutions(
         option: str | None = None,
     ) -> Resolution:
         chain, element, undetermined = _resolve(members, file, address, TAKES[field])
-        if field == "import" and element is not None and element.analysis == file:
-            element = None  # an import names another analysis's universe
         return Resolution(
             file, owner, field, pointer, key, written, address, pin, option, chain, element,
             undetermined,
@@ -386,9 +382,6 @@ def _resolutions(
             yield resolve(owner, "decisions", pointer, text, parse_address(text))
     for id_, universe in analysis.universes.items():
         owner = Element(file, "universe", id_)
-        if universe.analysis is not None and universe.universe is not None:
-            written = f"{universe.analysis}.{universe.universe}"
-            yield resolve(owner, "import", ("universes", id_), written, parse_address(written))
         for text, option_id in universe.decisions.items():
             pointer = ("universes", id_, "decisions")
             address = parse_address(text)
@@ -456,4 +449,4 @@ def _elements(analysis: Analysis, kind: Kind) -> Mapping[str, object]:
         return {id_: o for id_, o in analysis.outputs.items() if o.is_switch}
     if kind == "decision":
         return analysis.decisions
-    return {id_: u for id_, u in analysis.universes.items() if not u.is_import}
+    return analysis.universes

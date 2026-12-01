@@ -55,20 +55,10 @@ def _unresolved(context: Context, resolution: Resolution) -> Diagnostic:
         missing = address.declarations[len(chain)]
         where = f"`{through}` declares" if through else "this file declares"
         detail = f"{where} no analysis `{missing}`"
-        if resolution.field == "import":
-            pointer = (*pointer, "analysis")
-    elif resolution.field == "import" and _leads_to_its_file(resolution):
-        detail = (
-            f"an import names a universe of another analysis, and `{through}` leads back to "
-            "this one: a pin names this analysis's own universes without one"
-        )
-        pointer = (*pointer, "analysis")
     else:
         kind = " or ".join(taken for taken in TAKES[resolution.field] if taken != "switch")
         where = f"`{through}`" if through else "this analysis"
         detail = f"{where} has no {kind} `{address.id}`"
-        if resolution.field == "import":
-            pointer = (*pointer, "universe")
     message = f"`{resolution.written}` names nothing: {detail}"
     location = context.at(resolution.file, pointer, resolution.key)
     return context.diagnostic("UNRESOLVED_ADDRESS", message, location)
@@ -113,9 +103,3 @@ def _cites_an_input(context: Context, resolution: Resolution, case: Resolution) 
     location = context.at(resolution.file, resolution.pointer)
     related = [context.at(case.file, case.pointer)]
     return context.diagnostic("UNRESOLVED_ADDRESS", message, location, related)
-
-
-def _leads_to_its_file(resolution: Resolution) -> bool:
-    """Whether an import's `analysis` leads back to the analysis whose file writes it."""
-    reached = resolution.chain[-1].reached if resolution.chain else resolution.file
-    return reached == resolution.file

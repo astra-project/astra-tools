@@ -1,9 +1,9 @@
 """The universes built, what is built in each, and the root's planned results, over which
 `NOT_BUILT_IN_UNIVERSE` and `UNDRIVEN_DECLARATION` hold, each with its names.
 
-The stacks are `test_validate`'s worked example; an `output5` reading `subanalysis` in the
-root's `u1`, and `upstream`, a remote, in its own `u1` and `v1`, where `v1` drives `inner`, an
-analysis in `upstream`'s folder; and `stage.lib.output1#v1`, read through two declarations.
+The stacks are `test_validate`'s worked example; `tests.stacks`' `output5`, reading
+`subanalysis` in the root's `u1`, and `upstream`, a remote, in its own `v1`; and
+`stage.lib.output1#v1`, read through two declarations.
 """
 
 from __future__ import annotations
@@ -20,125 +20,10 @@ from astra._internal.documents.catalogue import Catalogue
 from astra._internal.sources.git import Repository
 from astra._internal.sources.reader import WorktreeReader
 from tests.conftest import by_url, repository
+from tests.stacks import PINNING, ROOT, UPSTREAM
 from tests.test_validate import WORKED_EXAMPLE
 
-SUBANALYSIS = """\
-spec_version: "0.1.0"
-analyses:
-  inner: {path: inner}
-inputs:
-  input1: {path: data/input1.csv}
-decisions:
-  decision1:
-    options: {a: {}, b: {}}
-outputs:
-  output1:
-    type: metric
-    format: json
-    inputs: [input1]
-    decisions: [decision1]
-    recipe:
-      command: python src/output1.py '{inputs.input1}' '{decisions.decision1}' '{output}'
-  unread:
-    type: metric
-    format: json
-    decisions: [decision1, inner.decision2]
-    recipe:
-      command: >-
-        python src/unread.py '{decisions.decision1}' '{decisions.inner.decision2}' '{output}'
-"""
-"""`subanalysis`, which declares `inner`, in its folder, and an output nothing reads, made with
-`inner`'s decision, which the universes that drive it then use (Results *uses*)."""
-
-INNER = """\
-spec_version: "0.1.0"
-inputs:
-  input2: {path: data/input2.csv}
-decisions:
-  decision2:
-    options: {a: {}, b: {}}
-outputs:
-  output2:
-    type: metric
-    format: json
-    inputs: [input2]
-    decisions: [decision2]
-    recipe:
-      command: python src/output2.py '{inputs.input2}' '{decisions.decision2}' '{output}'
-"""
-"""`subanalysis`'s `inner`, with no universes of its own."""
-
-UPSTREAM = {
-    "astra.yaml": SUBANALYSIS
-    + """\
-universes:
-  u1:
-    decisions: {decision1: a, inner.decision2: b}
-  v1:
-    decisions: {decision1: b, inner.decision2: a}
-""",
-    "data/input1.csv": "2\n",
-    "inner/astra.yaml": INNER,
-    "inner/data/input2.csv": "3\n",
-}
-"""The files of `upstream`, a repository of its own: `subanalysis` at its top, whose own
-universes drive `inner`."""
-
-ROOT = """\
-spec_version: "0.1.0"
-analyses:
-  subanalysis: {path: subanalysis}
-  upstream: %s
-inputs:
-  input1: {path: data/input1.csv}
-decisions:
-  decision1:
-    options: {a: {}, b: {}}
-outputs:
-  output1:
-    type: metric
-    format: json
-    inputs: [input1, subanalysis.output1]
-    decisions: [decision1]
-    recipe:
-      command: >-
-        python src/output1.py '{inputs.input1}' '{inputs.subanalysis.output1}'
-        '{decisions.decision1}' '{output}'
-  output5:
-    type: table
-    format: csv
-    inputs:
-      - subanalysis.output1#u1               # the root's u1
-      - upstream.output1#upstream_u1         # upstream's own u1, imported
-      - upstream.output1#v1                  # upstream's own v1
-      - upstream.inner.output2#upstream_v1   # inner's output2, as upstream's v1 builds it
-    recipe:
-      command: python make.py '{output}'
-universes:
-  u1:
-    decisions: {decision1: a, subanalysis.decision1: a}
-  u2:
-    decisions: {decision1: b, subanalysis.decision1: b}
-  upstream_u1: {analysis: upstream, universe: u1}
-  upstream_v1: {analysis: upstream, universe: v1}
-findings:
-  insight1:
-    claim: The decision of subanalysis changes its output.
-    evidence: [{artifact: subanalysis.output1}]
-"""
-"""The root, with `output5`, and a finding citing `subanalysis.output1` without a pin; `%s` is
-`upstream`'s declaration (`by_url`)."""
-
 ROOT_ID, SUB_ID, INNER_ID = Identity(""), Identity("subanalysis"), Identity("subanalysis/inner")
-
-PINNING = {
-    "data/input1.csv": "1\n",
-    "subanalysis/astra.yaml": SUBANALYSIS,
-    "subanalysis/data/input1.csv": "2\n",
-    "subanalysis/inner/astra.yaml": INNER,
-    "subanalysis/inner/data/input2.csv": "3\n",
-}
-"""The files of the stack whose root is `ROOT`, but the root's own."""
 
 
 def building(top: Path) -> Building:
@@ -200,17 +85,16 @@ def test_the_worked_example_plans_its_three_results(worked: Path) -> None:
 
 def test_the_universes_built_are_the_roots_and_those_pins_name(pinning: Path) -> None:
     """The root's universes, and those a pin on an output built per universe names in a planned
-    result's `inputs`: `upstream`'s own `u1`, through the import, and `v1`, with no entry `v1`
-    in the root's file. In each, its own analysis is the driver, and is built with what its
-    universes drive: the root's drive `subanalysis`, and `inner` through it, whose decision they
-    don't use; `upstream`'s drive its own `inner`, at its commit."""
+    result's `inputs`: `upstream`'s own `v1`, with no entry `v1` in the root's file. In each,
+    its own analysis is the driver, and is built with what its universes drive: the root's drive
+    `subanalysis`, and `inner` through it, whose decision they don't use; `upstream`'s drive its
+    own `inner`, at its commit."""
     universes = building(pinning).universes
     up = from_commit(pinning)
     up_inner = Identity("inner", up.commit)
     assert {(str(u.analysis), u.id): list(built) for u, built in universes.items()} == {
         (".", "u1"): [ROOT_ID, SUB_ID, INNER_ID],
         (".", "u2"): [ROOT_ID, SUB_ID, INNER_ID],
-        (str(up), "u1"): [up, up_inner],
         (str(up), "v1"): [up, up_inner],
     }
 
@@ -219,11 +103,9 @@ def test_each_planned_result_is_named_from_the_analysis_whose_universe_it_is_bui
     pinning: Path,
 ) -> None:
     """The root's outputs, `output5` once; what the root builds of `subanalysis` in its
-    universes is named `subanalysis.output1`; `output1` in `upstream`'s own `u1` and `v1` is
-    named from `upstream`; its `inner`'s `output2`, built in `v1` through the driven
-    `inner: {path: inner}`, is named `inner.output2` there, though the root's own file reads it
-    as `upstream.inner.output2#upstream_v1`. The finding cites `subanalysis.output1` in each of
-    the root's universes; `unread`, which nothing reads or cites, isn't planned."""
+    universes is named `subanalysis.output1`; `output1` in `upstream`'s own `v1` is named from
+    `upstream`. The finding cites `subanalysis.output1` in each of the root's universes;
+    `unread`, which nothing reads or cites, isn't planned."""
     at = str(from_commit(pinning))
     assert planned(pinning) == {
         (".", "output1#u1"),
@@ -231,9 +113,7 @@ def test_each_planned_result_is_named_from_the_analysis_whose_universe_it_is_bui
         (".", "output5"),
         (".", "subanalysis.output1#u1"),
         (".", "subanalysis.output1#u2"),
-        (at, "output1#u1"),
         (at, "output1#v1"),
-        (at, "inner.output2#v1"),
     }
 
 
@@ -271,14 +151,10 @@ outputs:
     format: csv
     inputs:
       - stage.lib.output1#v1          # lib's own v1
-      - stage.stage_out#lib_v1        # NOT_BUILT_IN_UNIVERSE
     recipe:
       command: python make.py '{output}'
-universes:
-  lib_v1: {analysis: stage.lib, universe: v1}
 """
-"""A root with no universes of its own, reading `stage.lib.output1` and `stage.stage_out` in
-`lib`'s `v1`."""
+"""A root with no universes of its own, reading `stage.lib.output1` in `lib`'s `v1`."""
 
 
 @pytest.fixture(scope="module")
@@ -298,17 +174,4 @@ def test_a_pin_names_a_universe_of_the_analysis_whose_element_it_reads(
     assert [(key, result.names) for key, result in building(reading_lib).planned.items()] == [
         ((Element(ROOT_ID, "output", "compared"), None), ("compared",)),
         ((output1, Element(lib, "universe", "v1")), ("output1",)),
-    ]
-
-
-def test_a_pin_to_another_analysiss_universe_is_held_by_not_built_in_universe_alone(
-    reading_lib: Path,
-) -> None:
-    """A pin that names another analysis's universe is not in the driver's file, so only
-    NOT_BUILT_IN_UNIVERSE holds it. The root's universes drive nothing, yet its pin through
-    `stage.lib` breaks no rule; `stage.stage_out#lib_v1` breaks NOT_BUILT_IN_UNIVERSE alone,
-    since `lib`'s `v1` doesn't build `stage`."""
-    report = api.validate(reading_lib)
-    assert [(d.code, d.location.file, d.location.pointer) for d in report.diagnostics] == [
-        ("NOT_BUILT_IN_UNIVERSE", "astra.yaml", "/outputs/compared/inputs/1"),
     ]

@@ -26,7 +26,7 @@ from astra._internal.analysis.rules.context import Context
 from astra._internal.analysis.stack import Element, Identity, bind
 from astra._internal.documents.catalogue import Catalogue
 from astra._internal.sources.reader import worktree
-from tests.conftest import MINIMAL, by_url, git, repository
+from tests.conftest import MINIMAL, git, repository
 
 ROOT = Identity("")
 
@@ -821,58 +821,6 @@ universes:
     assert found(validated(tmp_path, {"astra.yaml": text})) == [
         ("MISSING_DECISION", "astra.yaml", "/universes/u3", None)
     ]
-
-
-def test_a_pin_needing_a_key_its_universe_doesnt_set_isnt_built(tmp_path: Path) -> None:
-    """Elements: a pin into an analysis's own universe reads only what is built there. Through
-    the import `stage_v1`, the root pins `stage.inner.output8` to `stage`'s `v1`; nothing of
-    `stage` reads `inner`. Without a key for `inner.decision4`, `PIN_NOT_BUILT`, at the pin, as
-    `v1` neither sets nor uses it; with one, nothing, though `v1` doesn't use it."""
-    root = """\
-spec_version: "0.1.0"
-analyses:
-  stage: %s
-outputs:
-  result:
-    type: metric
-    format: json
-    inputs: [stage.inner.output8#stage_v1]
-    recipe:
-      command: python make.py '{inputs.stage.inner.output8#stage_v1}' '{output}'
-universes:
-  stage_v1: {analysis: stage, universe: v1}
-"""
-    stage = """\
-spec_version: "0.1.0"
-analyses:
-  inner: {path: inner}
-decisions:
-  decision2:
-    options: {a: {}, b: {}}
-outputs:
-  output3:
-    type: data
-    format: csv
-    decisions: [decision2]
-    recipe:
-      command: python make.py '{decisions.decision2}' '{output}'
-universes:
-  v1:
-    decisions: {decision2: a}
-"""
-    inner = (
-        'spec_version: "0.1.0"\n'
-        "decisions:\n  decision4:\n    options: {a: {}, b: {}}\n"
-        "outputs:\n" + output("output8", decisions="[decision4]")
-    )
-    files = {"astra.yaml": stage, "inner/astra.yaml": inner}
-    declared = by_url(tmp_path / "stage", files)
-    report = validated(tmp_path / "unset", {"astra.yaml": root % declared})
-    assert found(report) == [("PIN_NOT_BUILT", "astra.yaml", "/outputs/result/inputs/0", None)]
-    assert "neither sets nor uses" in report.diagnostics[0].message
-    files["astra.yaml"] = stage.replace("{decision2: a}", "{decision2: a, inner.decision4: a}")
-    declared = by_url(tmp_path / "stage", files)
-    assert found(validated(tmp_path / "set", {"astra.yaml": root % declared})) == []
 
 
 # --- driving, through switches ---

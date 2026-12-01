@@ -41,7 +41,7 @@ from tests.conftest import (
     repository,
 )
 from tests.spec import DOCUMENTS
-from tests.test_planned import PINNING, ROOT, SUBANALYSIS, UPSTREAM
+from tests.stacks import PINNING, ROOT, SUBANALYSIS, UPSTREAM
 from tests.test_resolve import INNER, LIB, LONE, PAIR, STAGE
 from tests.test_validate import WORKED_EXAMPLE
 

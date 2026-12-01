@@ -54,14 +54,9 @@ class Context:
         return universes.selections(self.stack, self.written)
 
     @cached_property
-    def imports(self) -> Mapping[tuple[Identity, str], Element | None]:
-        """The universe each import names, by its file's analysis and its id."""
-        return universes.imports(self.stack)
-
-    @cached_property
     def pins(self) -> Mapping[Resolution, Element | None]:
         """The universe each pin names."""
-        return universes.pins(self.stack, self.imports)
+        return universes.pins(self.stack)
 
     @cached_property
     def per_universe(self) -> frozenset[Element]:

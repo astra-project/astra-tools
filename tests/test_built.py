@@ -328,23 +328,18 @@ COMPARED = """\
     inputs:
       - output1#u1
       - previous.output1#u1           # UNDRIVEN_DECLARATION, NOT_BUILT_IN_UNIVERSE
-      - previous.output1#previous_u1
     recipe:
       command: python make.py '{output}'
 universes:
   u1:
     decisions: {decision1: a}
-  previous_u1:                 # previous's own u1, imported
-    analysis: previous
-    universe: u1
 """
 
 
-def test_an_earlier_commits_result_is_read_through_an_import(tmp_path: Path) -> None:
+def test_a_pin_through_an_earlier_commit_names_the_files_own_universe(tmp_path: Path) -> None:
     """Where `previous` names the analysis's own folder at a commit and both have a `u1`,
     `previous.output1#u1` names the analysis's own `u1`, which doesn't build `previous`, so it
-    breaks `UNDRIVEN_DECLARATION` and `NOT_BUILT_IN_UNIVERSE`, and plans nothing more; with the
-    import, `previous.output1#previous_u1` reads `output1` in `previous`'s own `u1`."""
+    breaks `UNDRIVEN_DECLARATION` and `NOT_BUILT_IN_UNIVERSE`, and plans nothing more."""
     top = repository(tmp_path, {"astra.yaml": PREVIOUS, "data/input1.csv": "1\n"})
     commit = git(top, "rev-parse", "HEAD").strip()
     declared = f"analyses:\n  previous:\n    path: .\n    commit: {commit}\ninputs:\n"
@@ -362,8 +357,4 @@ def test_an_earlier_commits_result_is_read_through_an_import(tmp_path: Path) -> 
     assert list(planned) == [
         (Element(Identity(""), "output", "output1"), Element(Identity(""), "universe", "u1")),
         (Element(Identity(""), "output", "compared"), None),
-        (
-            Element(Identity("", commit), "output", "output1"),
-            Element(Identity("", commit), "universe", "u1"),
-        ),
     ]

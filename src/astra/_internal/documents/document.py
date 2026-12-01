@@ -123,8 +123,7 @@ class Output:
 
 @dataclass(frozen=True)
 class Universe:
-    """An entry of `universes`: a universe, or an import, which has `analysis` and `universe`
-    and selects nothing."""
+    """An entry of `universes`: a universe."""
 
     label: str | None = None
     description: str | None = None
@@ -133,10 +132,6 @@ class Universe:
     derived_from: str | None = None
     analysis: str | None = None
     universe: str | None = None
-
-    @property
-    def is_import(self) -> bool:
-        return self.analysis is not None
 
     @classmethod
     def from_json(cls, value: Mapping[str, Any]) -> Universe:

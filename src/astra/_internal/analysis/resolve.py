@@ -523,8 +523,7 @@ def _fallback_pins(context: Context, read: set[Resolution]) -> Iterator[Diagnost
             continue
         message = (
             f"`{entry.written}` names `{entry.pin}` of `{universe.analysis}` only because this "
-            f"file has no universe `{entry.pin}`: adding one, or an import of that id, would "
-            "change what it names"
+            f"file has no universe `{entry.pin}`: adding one would change what it names"
         )
         yield _note(context, "FALLBACK_PIN", message, file, *entry.pointer)
 
