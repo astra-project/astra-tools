@@ -98,7 +98,8 @@
         "outputs",
         "prior_insights",
         "findings",
-        "universes"
+        "universes",
+        "switches"
       ]
     },
     "AuthoredReference": {
@@ -250,6 +251,9 @@
         "artifact": {
           "type": "string"
         },
+        "output": {
+          "type": "string"
+        },
         "bindings": {
           "type": "array",
           "items": {
@@ -263,12 +267,6 @@
       "type": "object",
       "properties": {
         "universe": {
-          "type": "string"
-        },
-        "output": {
-          "type": "string"
-        },
-        "target_universe": {
           "type": "string"
         },
         "result": {
@@ -535,7 +533,8 @@
         "type",
         "format",
         "tags",
-        "decisions"
+        "decisions",
+        "inputs"
       ]
     },
     "Place": {
@@ -631,7 +630,7 @@
           }
         },
         "schema_version": {
-          "const": "astra-tools.resolved-analysis.v1"
+          "const": "astra-tools.resolved-analysis.v2"
         }
       },
       "required": [
@@ -672,11 +671,8 @@
         "output": {
           "type": "string"
         },
-        "places": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Place"
-          }
+        "place": {
+          "$ref": "#/$defs/Place"
         },
         "universe": {
           "type": "string"
@@ -697,7 +693,7 @@
       "required": [
         "id",
         "output",
-        "places",
+        "place",
         "inputs"
       ]
     },

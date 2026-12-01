@@ -1,11 +1,11 @@
 {
   "spec_version": "0.1.0",
-  "head": "95f003f228633d2f4cffc76b502a7ac72a8777fa",
+  "head": "87950e95f80247e58bb445c373750f4071746911",
   "analyses": [
     {
       "key": "",
       "folder": ".",
-      "label": "Driven analysis",
+      "label": "Analysis with a sub-analysis",
       "tags": [],
       "declares": {
         "stage": "stage"
@@ -36,26 +36,23 @@
         {
           "ref": "findings.fit",
           "kind": "finding",
-          "claim": "The driver compares two methods.",
+          "claim": "The analysis compares two methods.",
           "evidence": [
             {
               "cites": [
-                "stage.fit#baseline",
-                "stage.fit#alternate"
+                "stage:fit#baseline",
+                "stage:fit#alternate"
               ],
               "artifact": "stage.fit",
+              "output": "stage.outputs.fit",
               "bindings": [
                 {
                   "universe": "universes.baseline",
-                  "output": "stage.outputs.fit",
-                  "target_universe": "universes.baseline",
-                  "result": "stage.fit#baseline"
+                  "result": "stage:fit#baseline"
                 },
                 {
                   "universe": "universes.alternate",
-                  "output": "stage.outputs.fit",
-                  "target_universe": "universes.alternate",
-                  "result": "stage.fit#alternate"
+                  "result": "stage:fit#alternate"
                 }
               ]
             }
@@ -151,13 +148,11 @@
     {
       "id": "stage:shared",
       "output": "stage.outputs.shared",
-      "places": [
-        {
-          "address": "shared",
-          "record_path": "stage/.astra/records/shared.json",
-          "file_path": "stage/results/shared.txt"
-        }
-      ],
+      "place": {
+        "address": "shared",
+        "record_path": "stage/.astra/records/shared.txt.json",
+        "file_path": "stage/results/shared.txt"
+      },
       "inputs": [
         {
           "entry": "seed",
@@ -167,15 +162,13 @@
       "command": "cat data/seed.txt > results/shared.txt"
     },
     {
-      "id": "stage.fit#baseline",
+      "id": "stage:fit#baseline",
       "output": "stage.outputs.fit",
-      "places": [
-        {
-          "address": "stage.fit#baseline",
-          "record_path": ".astra/records/baseline/stage.fit.json",
-          "file_path": "results/baseline/stage.fit.json"
-        }
-      ],
+      "place": {
+        "address": "fit#baseline",
+        "record_path": "stage/.astra/records/baseline/fit.json.json",
+        "file_path": "stage/results/baseline/fit.json"
+      },
       "universe": "universes.baseline",
       "inputs": [
         {
@@ -183,18 +176,16 @@
           "result": "stage:shared"
         }
       ],
-      "command": "fit results/shared.txt a > ../results/baseline/stage.fit.json"
+      "command": "fit results/shared.txt a > results/baseline/fit.json"
     },
     {
       "id": "comparison#baseline",
       "output": "outputs.comparison",
-      "places": [
-        {
-          "address": "comparison#baseline",
-          "record_path": ".astra/records/baseline/comparison.json",
-          "file_path": "results/baseline/comparison.txt"
-        }
-      ],
+      "place": {
+        "address": "comparison#baseline",
+        "record_path": ".astra/records/baseline/comparison.txt.json",
+        "file_path": "results/baseline/comparison.txt"
+      },
       "universe": "universes.baseline",
       "inputs": [
         {
@@ -203,21 +194,19 @@
         },
         {
           "entry": "stage.fit",
-          "result": "stage.fit#baseline"
+          "result": "stage:fit#baseline"
         }
       ],
-      "command": "cat stage/results/shared.txt results/baseline/stage.fit.json > results/baseline/comparison.txt"
+      "command": "cat stage/results/shared.txt stage/results/baseline/fit.json > results/baseline/comparison.txt"
     },
     {
-      "id": "stage.fit#alternate",
+      "id": "stage:fit#alternate",
       "output": "stage.outputs.fit",
-      "places": [
-        {
-          "address": "stage.fit#alternate",
-          "record_path": ".astra/records/alternate/stage.fit.json",
-          "file_path": "results/alternate/stage.fit.json"
-        }
-      ],
+      "place": {
+        "address": "fit#alternate",
+        "record_path": "stage/.astra/records/alternate/fit.json.json",
+        "file_path": "stage/results/alternate/fit.json"
+      },
       "universe": "universes.alternate",
       "inputs": [
         {
@@ -225,18 +214,16 @@
           "result": "stage:shared"
         }
       ],
-      "command": "fit results/shared.txt b > ../results/alternate/stage.fit.json"
+      "command": "fit results/shared.txt b > results/alternate/fit.json"
     },
     {
       "id": "comparison#alternate",
       "output": "outputs.comparison",
-      "places": [
-        {
-          "address": "comparison#alternate",
-          "record_path": ".astra/records/alternate/comparison.json",
-          "file_path": "results/alternate/comparison.txt"
-        }
-      ],
+      "place": {
+        "address": "comparison#alternate",
+        "record_path": ".astra/records/alternate/comparison.txt.json",
+        "file_path": "results/alternate/comparison.txt"
+      },
       "universe": "universes.alternate",
       "inputs": [
         {
@@ -245,12 +232,12 @@
         },
         {
           "entry": "stage.fit",
-          "result": "stage.fit#alternate"
+          "result": "stage:fit#alternate"
         }
       ],
-      "command": "cat stage/results/shared.txt results/alternate/stage.fit.json > results/alternate/comparison.txt"
+      "command": "cat stage/results/shared.txt stage/results/alternate/fit.json > results/alternate/comparison.txt"
     }
   ],
   "notes": [],
-  "schema_version": "astra-tools.resolved-analysis.v1"
+  "schema_version": "astra-tools.resolved-analysis.v2"
 }

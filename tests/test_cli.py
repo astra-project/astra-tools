@@ -99,38 +99,42 @@ def test_validate_takes_an_astra_yaml_or_its_folder(tmp_path: Path) -> None:
     assert result.exit_code == 2 and "universes are in astra.yaml" in result.stderr
 
 
-def test_validate_with_no_file_validates_every_root_analysis_here(
+def test_validate_with_no_file_validates_every_analysis_here(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Each astra.yaml under the current folder that no other declares, the top's first, hidden,
-    vendored and results folders skipped; one declared is validated with the analysis that
-    declares it."""
-    top = analysis(git_init(tmp_path), 'spec_version: "0.1.0"\n')
-    declaring = MINIMAL + "analyses:\n  part: {path: part}\n"
-    analysis(top / "one", declaring)
-    analysis(top / "one" / "part")
-    analysis(top / "two", MINIMAL + "name: x\n")
+    """The analysis of each repository that holds an astra.yaml under the current folder, at
+    its top, once however many it holds, and each astra.yaml in no repository; hidden, vendored
+    and results folders skipped. A sub-analysis is validated with the analysis that declares
+    it, and a folder below a repository's top validates that repository's analysis."""
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    one = analysis(git_init(tmp_path / "one"), MINIMAL + "analyses:\n  part: {path: part}\n")
+    analysis(one / "part")
+    analysis(one / "loose", MINIMAL + "name: x\n")  # no sub-analysis: no one reads it
+    analysis(git_init(tmp_path / "two"), MINIMAL + "name: x\n")
+    analysis(tmp_path / "three")  # in no repository
     for skipped in (".hidden", "node_modules", "results"):
-        analysis(top / skipped, MINIMAL + "name: x\n")
-    monkeypatch.chdir(top)
+        analysis(tmp_path / skipped, MINIMAL + "name: x\n")
+    monkeypatch.chdir(tmp_path)
     result = astra("validate")
     assert result.exit_code == 1
-    assert "one/astra.yaml: valid" in result.stdout
-    assert "two/astra.yaml: invalid" in result.stdout
-    assert "part/astra.yaml:" not in result.stdout
-    assert result.stdout.splitlines()[-1] == "1/3 file(s) failed validation: two/astra.yaml"
-    monkeypatch.chdir(top / "one")
+    assert result.stdout.count("astra.yaml: valid") == 1
+    assert result.stdout.count("astra.yaml: invalid") == 2
+    assert "UNKNOWN_FIELD" in result.stdout and "NOT_IN_REPOSITORY" in result.stdout
+    assert result.stdout.splitlines()[-1] == (
+        "2/3 file(s) failed validation: three/astra.yaml, two/astra.yaml"
+    )
+    monkeypatch.chdir(one / "part")
     result = astra("validate", "--json")
     assert result.exit_code == 0
-    # With no FILE, a list: the report of each root analysis.
-    assert json.loads(result.stdout) == [api.validate(top / "one").to_json()]
-    monkeypatch.chdir(top)
+    # With no FILE, a list: the report of each analysis.
+    assert json.loads(result.stdout) == [api.validate(one).to_json()]
+    monkeypatch.chdir(tmp_path)
     result = astra("validate", "--json")
     assert result.exit_code == 1
     assert [(r["root"], r["valid"]) for r in json.loads(result.stdout)] == [
         ("astra.yaml", True),
-        ("one/astra.yaml", True),
-        ("two/astra.yaml", False),
+        ("astra.yaml", False),
+        ("astra.yaml", False),
     ]
 
 
@@ -149,14 +153,27 @@ def test_validate_reads_the_current_folder(tmp_path: Path, monkeypatch: pytest.M
     assert result.stdout.splitlines()[-1] == "All 1 file(s) passed validation."
 
 
-def test_validate_exits_2_where_there_is_no_analysis(tmp_path: Path) -> None:
-    result = astra("validate", str(git_init(tmp_path)))
+def test_validate_exits_2_where_there_is_no_analysis(tmp_path: Path, outside: Path) -> None:
+    """A folder in no repository that holds no astra.yaml, a folder that isn't there and a file
+    other than an astra.yaml name no analysis."""
+    result = astra("validate", str(outside))
     assert result.exit_code == 2
     assert result.stderr.startswith("astra: ")
     assert "has no astra.yaml" in result.stderr
     assert astra("validate", str(tmp_path / "missing")).exit_code == 2
     (tmp_path / "file").write_text("x")
     assert astra("validate", str(tmp_path / "file")).exit_code == 2
+
+
+def test_validate_of_a_repository_with_no_astra_yaml_at_its_top_exits_1(tmp_path: Path) -> None:
+    """In a repository, the analysis is the astra.yaml at its top: where there is none, that is
+    `MISSING_TOP_ANALYSIS`, from the top or from a folder below it."""
+    top = git_init(tmp_path / "repo")
+    analysis(top / "stage")
+    for folder in (top, top / "stage"):
+        result = astra("validate", str(folder))
+        assert result.exit_code == 1
+        assert "MISSING_TOP_ANALYSIS" in result.stdout
 
 
 def test_an_internal_error_exits_2(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

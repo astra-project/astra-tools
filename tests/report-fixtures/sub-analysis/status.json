@@ -1,5 +1,5 @@
 {
-  "head": "95f003f228633d2f4cffc76b502a7ac72a8777fa",
+  "head": "87950e95f80247e58bb445c373750f4071746911",
   "statuses": {
     "stage:shared": {
       "state": "missing",
@@ -10,9 +10,9 @@
         {
           "code": "MISSING_RECORD",
           "level": "error",
-          "message": "no record is at stage/.astra/records/shared.json: build `shared`, and record it there",
+          "message": "no record is at stage/.astra/records/shared.txt.json: build `shared`, and record it there",
           "location": {
-            "file": "stage/.astra/records/shared.json",
+            "file": "stage/.astra/records/shared.txt.json",
             "pointer": ""
           },
           "related": []
@@ -20,7 +20,7 @@
       ],
       "stale_inputs": []
     },
-    "stage.fit#baseline": {
+    "stage:fit#baseline": {
       "state": "missing",
       "bytes": {
         "state": "absent"
@@ -29,9 +29,9 @@
         {
           "code": "MISSING_RECORD",
           "level": "error",
-          "message": "no record is at .astra/records/baseline/stage.fit.json: build `stage.fit#baseline`, and record it there",
+          "message": "no record is at stage/.astra/records/baseline/fit.json.json: build `fit#baseline`, and record it there",
           "location": {
-            "file": ".astra/records/baseline/stage.fit.json",
+            "file": "stage/.astra/records/baseline/fit.json.json",
             "pointer": ""
           },
           "related": []
@@ -48,9 +48,9 @@
         {
           "code": "MISSING_RECORD",
           "level": "error",
-          "message": "no record is at .astra/records/baseline/comparison.json: build `comparison#baseline`, and record it there",
+          "message": "no record is at .astra/records/baseline/comparison.txt.json: build `comparison#baseline`, and record it there",
           "location": {
-            "file": ".astra/records/baseline/comparison.json",
+            "file": ".astra/records/baseline/comparison.txt.json",
             "pointer": ""
           },
           "related": []
@@ -58,7 +58,7 @@
       ],
       "stale_inputs": []
     },
-    "stage.fit#alternate": {
+    "stage:fit#alternate": {
       "state": "missing",
       "bytes": {
         "state": "absent"
@@ -67,9 +67,9 @@
         {
           "code": "MISSING_RECORD",
           "level": "error",
-          "message": "no record is at .astra/records/alternate/stage.fit.json: build `stage.fit#alternate`, and record it there",
+          "message": "no record is at stage/.astra/records/alternate/fit.json.json: build `fit#alternate`, and record it there",
           "location": {
-            "file": ".astra/records/alternate/stage.fit.json",
+            "file": "stage/.astra/records/alternate/fit.json.json",
             "pointer": ""
           },
           "related": []
@@ -86,9 +86,9 @@
         {
           "code": "MISSING_RECORD",
           "level": "error",
-          "message": "no record is at .astra/records/alternate/comparison.json: build `comparison#alternate`, and record it there",
+          "message": "no record is at .astra/records/alternate/comparison.txt.json: build `comparison#alternate`, and record it there",
           "location": {
-            "file": ".astra/records/alternate/comparison.json",
+            "file": ".astra/records/alternate/comparison.txt.json",
             "pointer": ""
           },
           "related": []
@@ -106,7 +106,7 @@
         {
           "code": "STALE_EVIDENCE",
           "level": "error",
-          "message": "the evidence cites `stage.fit#baseline`, `stage.fit#alternate`: one of them is missing",
+          "message": "the evidence cites `stage:fit#baseline`, `stage:fit#alternate`: one of them is missing",
           "location": {
             "file": "astra.yaml",
             "pointer": "/findings/fit/evidence/0/artifact",

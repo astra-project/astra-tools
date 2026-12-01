@@ -14,7 +14,7 @@ from astra.cli import FAILED, environment, find_analysis, write_json, write_repo
     "--file",
     "-f",
     type=click.Path(exists=True, path_type=Path),
-    help="Analysis file (default: astra.yaml in current/parent dir)",
+    help="A file or folder of the analysis's repository (default: the current folder)",
 )
 @click.option("--decisions", "-d", is_flag=True, help="Show decision details")
 @click.option("--inputs", "-i", is_flag=True, help="Show input details")
@@ -24,9 +24,9 @@ def command(file: Path | None, decisions: bool, inputs: bool, outputs: bool, as_
     """Show information about an analysis.
 
     Its label and description, then its inputs, outputs, decisions and universes, each
-    universe with the option it selects for each decision it uses; with -d, -i or -o, only
-    the parts asked for. Each other analysis of its stack follows, the same way: the ones it
-    declares, directly or not, in its working tree or at a commit. With --json, the analysis is
+    universe with the option it selects for each decision; with -d, -i or -o, only the parts
+    asked for. Each other astra.yaml of its stack follows, the same way: the ones it declares,
+    directly or not, in its working tree or at a commit. With --json, the analysis is
     printed as it resolves, as `astra.api.resolve` gives it.
 
     Only a valid analysis resolves: one that breaks a MUST is shown as `astra validate` shows

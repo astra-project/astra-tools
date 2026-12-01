@@ -3,11 +3,10 @@
 ```abnf
 id               = lower *( lower / DIGIT / "_" )
 address          = id *( "." id )               ; [declaration "."]... element
-reference        = address [ "#" id ]           ; "#" pins a universe
-option-reference = address "." id              ; a decision's address, then an option id
+pinned-address   = address [ "#" id ]           ; "#" pins a universe
 ```
 
-Binding parses only what the schema accepted, which takes its form (`INVALID_REFERENCE`), so a
+Binding parses only what the schema accepted, which takes its form (`INVALID_ADDRESS`), so a
 value is parsed by splitting it. An address formats as it is written, through `str()`.
 
 A command is a template (Elements *placeholders*): read from the left, `{{` is a literal `{`,
@@ -49,14 +48,6 @@ class Reference:
     pin: str | None = None
 
 
-@dataclass(frozen=True)
-class OptionReference:
-    """A decision's address, `.`, then an option's id: the last segment is always the option."""
-
-    decision: Address
-    option: str
-
-
 def parse_address(text: str) -> Address:
     return Address(tuple(text.split(".")))
 
@@ -64,11 +55,6 @@ def parse_address(text: str) -> Address:
 def parse_reference(text: str) -> Reference:
     address, hash_, pin = text.partition("#")
     return Reference(parse_address(address), pin if hash_ else None)
-
-
-def parse_option_reference(text: str) -> OptionReference:
-    address = parse_address(text)
-    return OptionReference(Address(address.declarations), address.id)
 
 
 TEMPLATE = re.compile(r"\{\{|\}\}|\{([^}]*)\}")

@@ -1,5 +1,5 @@
 """Records, read as UTF-8 JSON text and checked by the record schema their minor version picks;
-and `records`: reading one at a place, and writing the record of a run at each place of the
+and `records`: reading one at a place, and writing the record of a run at the place of the
 result it made."""
 
 from __future__ import annotations
@@ -27,17 +27,16 @@ VALID = sorted((DOCUMENTS / "valid").glob("ProvenanceRecord-*.json"))
 RECORD = json.loads((DOCUMENTS / "valid" / "ProvenanceRecord-001-full.json").read_text("utf-8"))
 """A valid record of 0.1, astra-spec's fixture."""
 
-PLACE = ".astra/records/u1/subanalysis1.output1.json"
+PLACE = ".astra/records/u1/subanalysis1.output1.json.json"
 
 RESULT = api.Result(
     "subanalysis1.output1#u1",
     "subanalysis1.outputs.output1",
-    (api.Place("subanalysis1.output1#u1", PLACE, "results/u1/subanalysis1.output1.json"),),
+    api.Place("subanalysis1.output1#u1", PLACE, "results/u1/subanalysis1.output1.json"),
     "universes.u1",
     (api.Source("root.data", input="inputs.data"),),
 )
-"""The planned result `RECORD` is the record of: one place, and one entry, which reads an
-input."""
+"""The result `RECORD` is the record of, with its address: one entry, which reads an input."""
 
 RUN = api.Generation(
     RECORD["generated_by"]["commit"],
@@ -48,19 +47,6 @@ RUN = api.Generation(
     "2026-10-26T14:00:02.000Z",
 )
 """The run `RECORD` gives."""
-
-TWICE = replace(
-    RESULT,
-    places=(
-        *RESULT.places,
-        api.Place(
-            "stage.subanalysis1.output1#u1",
-            ".astra/records/u1/stage.subanalysis1.output1.json",
-            "results/u1/stage.subanalysis1.output1.json",
-        ),
-    ),
-)
-"""`RESULT`, under two names: a place for each."""
 
 
 @pytest.fixture(scope="module")
@@ -216,7 +202,7 @@ def test_a_record_of_a_run_holds_what_the_runner_gives_it(
     commit = "a" * 40
     made = digest_bytes(b"{}\n")
     once = api.Result(
-        "output1", "outputs.output1", (api.Place("output1", "records/output1.json", "o.json"),)
+        "output1", "outputs.output1", api.Place("output1", "records/output1.json", "o.json")
     )
     api.write_records(
         tmp_path, once, made.content_hash, made.size, api.Generation(commit, ENVIRONMENT, RUNNER)
@@ -270,25 +256,6 @@ def test_a_time_is_kept_as_the_record_writes_it(tmp_path: Path, contract: Contra
     assert not (tmp_path / "other").exists()
 
 
-def test_a_result_with_two_places_gets_a_record_at_each(tmp_path: Path, contract: Contract) -> None:
-    """`UNRECORDED_RESULT`: one run, recorded at each place of the result it made, each record
-    with its own place's address and nothing else of its own."""
-    api.write_records(tmp_path, TWICE, RECORD["content_hash"], RECORD["size"], RUN)
-    reader = WorktreeReader(tmp_path, None)
-    for place in TWICE.places:
-        assert read_record(reader, place.record_path, contract) == api.ProvenanceRecord(
-            place.address, RECORD["content_hash"], RECORD["size"], RUN
-        )
-    first, second = (
-        json.loads((tmp_path / place.record_path).read_text("utf-8")) for place in TWICE.places
-    )
-    assert second == {**first, "address": "stage.subanalysis1.output1#u1"}
-    assert sorted(p.name for p in (tmp_path / ".astra" / "records" / "u1").iterdir()) == [
-        "stage.subanalysis1.output1.json",
-        "subanalysis1.output1.json",
-    ]
-
-
 @pytest.mark.parametrize(
     "inputs",
     [
@@ -306,10 +273,10 @@ def test_a_run_that_didnt_read_exactly_what_its_result_lists_isnt_recorded(
 ) -> None:
     """`MISSING_RECORD_INPUTS`: a record gives one item of `inputs` for each entry its result's
     output lists, by the entry as written, and no other. One that wouldn't is refused, and
-    nothing is written, at either place."""
+    nothing is written."""
     with pytest.raises(ValueError, match="one item of `inputs` for each"):
         api.write_records(
-            tmp_path, TWICE, RECORD["content_hash"], RECORD["size"], replace(RUN, inputs=inputs)
+            tmp_path, RESULT, RECORD["content_hash"], RECORD["size"], replace(RUN, inputs=inputs)
         )
     assert list(tmp_path.iterdir()) == []
 
@@ -355,15 +322,14 @@ def test_a_record_the_schema_would_refuse_isnt_written(
 ) -> None:
     """A field that hasn't the form the record schema asks for would leave the result `missing`
     as soon as it is checked (`INVALID_RECORD`): the record is refused, naming the field, and
-    nothing is written, at either place."""
+    nothing is written."""
     with pytest.raises(ValueError, match=f"^`{field}` "):
-        api.write_records(tmp_path, TWICE, content_hash, size, run)
+        api.write_records(tmp_path, RESULT, content_hash, size, run)
     assert list(tmp_path.iterdir()) == []
     # The same run, with the forms the schema asks for, is written.
-    api.write_records(tmp_path, TWICE, RECORD["content_hash"], RECORD["size"], RUN)
-    for place in TWICE.places:
-        found = read_record(WorktreeReader(tmp_path, None), place.record_path, contract)
-        assert isinstance(found, api.ProvenanceRecord)
+    api.write_records(tmp_path, RESULT, RECORD["content_hash"], RECORD["size"], RUN)
+    found = read_record(WorktreeReader(tmp_path, None), PLACE, contract)
+    assert isinstance(found, api.ProvenanceRecord)
 
 
 def test_writing_a_record_again_replaces_it(tmp_path: Path, contract: Contract) -> None:
@@ -373,12 +339,14 @@ def test_writing_a_record_again_replaces_it(tmp_path: Path, contract: Contract) 
     api.write_records(tmp_path, RESULT, made.content_hash, made.size, RUN)
     found = read_record(WorktreeReader(tmp_path, None), PLACE, contract)
     assert found == api.ProvenanceRecord(RESULT.id, made.content_hash, made.size, RUN)
-    assert [p.name for p in (tmp_path / PLACE).parent.iterdir()] == ["subanalysis1.output1.json"]
+    assert [p.name for p in (tmp_path / PLACE).parent.iterdir()] == [
+        "subanalysis1.output1.json.json"
+    ]
 
 
 def test_a_result_from_a_commit_isnt_recorded(tmp_path: Path) -> None:
-    """It is never built, and its places are in its commit's tree: written in the working tree
-    they would name no place of its, and could be a tracked record's of another analysis."""
+    """It is never built, and its place is in its commit's tree: written in the working tree it
+    would name no place of its, and could be a tracked record's of another analysis."""
     from_commit = replace(RESULT, commit=api.Commit("c" * 40))
     with pytest.raises(ValueError, match="is a result from the commit c{40}: it is never built"):
         api.write_records(tmp_path, from_commit, RECORD["content_hash"], RECORD["size"], RUN)

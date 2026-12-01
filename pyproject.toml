@@ -41,7 +41,7 @@ classifiers = [
 ]
 
 dependencies = [
-    "astra-spec >= 0.1.0rc2, < 0.2",
+    "astra-spec >= 0.1.0rc2.post3, < 0.2",
     "click >= 8.2.1",
     "httpx >= 0.27",
     "jsonschema >= 4.23",
@@ -75,6 +75,10 @@ dev = [
 docs = [
     "zensical >= 0.0.33",
 ]
+
+# Until astra-spec 0.1.0rc3 is on PyPI, its main branch at RFC 0010's merge.
+[tool.uv.sources]
+astra-spec = { git = "https://github.com/astra-project/astra-spec", rev = "7caf872912ad00bc1726eb3b15cae554c947cce3" }
 
 [build-system]
 requires = ["hatchling", "hatch-vcs"]

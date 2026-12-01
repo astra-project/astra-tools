@@ -1,14 +1,14 @@
-"""Names: every address resolves, through the declarations, to an element of the kind its
-field takes (`UNRESOLVED_ADDRESS`); and an `artifact` that names a switch names one each of whose
-cases names an output other than a switch, or a switch like it (Rules `UNRESOLVED_ADDRESS`).
+"""Names (Rules `UNRESOLVED_ADDRESS`): every address resolves, through the declarations, to an
+element of the kind its field takes; a decision is named only through declarations with no
+`commit`, as one of the analysis or of one of its sub-analyses; and through a declaration with a
+`commit`, an address without a pin names only an input or an output with one result.
 
 Binding has resolved every address of every valid file (`stack`); an address through a
 declaration whose analysis is undetermined isn't checked, and one that names nothing names nothing
-for every other rule. An entry of `inputs`, or a switch's case, whose id is both an input and an
-output names nothing too, but breaks `AMBIGUOUS_ID`, not this rule. A switch is an output (Elements
-*switch*), so a message names the kinds a field takes without it. An `artifact` naming a switch with
-a case, through nested switches, that names nothing, or a switch on a cycle, isn't judged: that
-case's own cause is reported.
+for every other rule, but a decision named through a declaration with a `commit`, which is never
+one of the analysis's, whether that analysis can be read or not. An entry of `inputs`, or a
+switch's case, whose id is that of two of an input, an output and a switch names nothing too,
+but breaks `AMBIGUOUS_ID`, not this rule.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 from astra._internal.analysis.rules.context import Context
-from astra._internal.analysis.stack import TAKES, Element, Resolution
+from astra._internal.analysis.stack import TAKES, Declaration, Resolution
 from astra.model.diagnostic import Diagnostic
 
 CODES = frozenset({"UNRESOLVED_ADDRESS"})
@@ -24,19 +24,48 @@ CODES = frozenset({"UNRESOLVED_ADDRESS"})
 
 def check(context: Context) -> Iterator[Diagnostic]:
     for resolution in context.stack.resolutions:
-        element = resolution.element
-        if element is None and not resolution.undetermined:
-            if not _ambiguous(context, resolution):
+        element, through = resolution.element, from_commit(resolution.chain)
+        if through is not None and resolution.field in ("decisions", "decision", "selection"):
+            # whatever lies beyond, as no decision of this analysis does
+            detail = "a decision is named only as one of this analysis or of its sub-analyses"
+        elif element is None:
+            if not resolution.undetermined and not _ambiguous(context, resolution):
                 yield _unresolved(context, resolution)
-        elif resolution.field == "artifact" and element is not None and element.kind == "switch":
-            case = _case_on_an_input(context, element)
-            if case is not None:
-                yield _cites_an_input(context, resolution, case)
+            continue
+        elif (
+            through is not None
+            and resolution.pin is None
+            and (element.kind == "switch" or element in context.per_universe)
+        ):
+            kind = "a switch" if element.kind == "switch" else "an output with results per universe"
+            detail = (
+                f"it names {kind}, and without a pin an address through it names only an input "
+                "or an output with one result: pin one of that analysis's universes"
+            )
+        else:
+            continue
+        message = f"`{resolution.written}` goes through {read_only(through)}: {detail}"
+        location = context.at(resolution.file, resolution.pointer, resolution.key)
+        yield context.diagnostic("UNRESOLVED_ADDRESS", message, location)
+
+
+def from_commit(chain: tuple[Declaration, ...]) -> tuple[Declaration, ...] | None:
+    """`chain` up to its first declaration with a `commit`; None where it has none."""
+    end = next((i for i, d in enumerate(chain, 1) if d.declared.commit is not None), None)
+    return None if end is None else chain[:end]
+
+
+def read_only(through: tuple[Declaration, ...]) -> str:
+    """`through`, whose last declaration has a `commit`, and that it leads to an analysis only
+    read, as a message says it."""
+    spelled = ".".join(declaration.id for declaration in through)
+    how = "by `url` and `commit`" if through[-1].declared.url is not None else "with a `commit`"
+    return f"`{spelled}`, declared {how}, whose analysis is only read"
 
 
 def _ambiguous(context: Context, resolution: Resolution) -> bool:
-    """Whether an entry of `inputs`, or a case, reaches, through all its declarations, an analysis
-    where its id is both an input and an output (`AMBIGUOUS_ID`)."""
+    """Whether an entry of `inputs`, or a case, reaches, through all its declarations, a file
+    where its id is that of two of an input, an output and a switch (`AMBIGUOUS_ID`)."""
     if resolution.field not in ("inputs", "case"):
         return False
     if len(resolution.chain) < len(resolution.address.declarations):
@@ -44,78 +73,31 @@ def _ambiguous(context: Context, resolution: Resolution) -> bool:
     reached = resolution.chain[-1].reached if resolution.chain else resolution.file
     assert reached is not None  # every declaration of a full chain reached its analysis
     analysis, id_ = context.stack.analysis(reached), resolution.address.id
-    return id_ in analysis.inputs and id_ in analysis.outputs
+    return sum(id_ in each for each in (analysis.inputs, analysis.outputs, analysis.switches)) > 1
 
 
 def _unresolved(context: Context, resolution: Resolution) -> Diagnostic:
     address, chain = resolution.address, resolution.chain
     through = ".".join(address.segments[: len(chain)])
-    pointer = resolution.pointer
     if len(chain) < len(address.declarations):
         missing = address.declarations[len(chain)]
         where = f"`{through}` declares" if through else "this file declares"
         detail = f"{where} no analysis `{missing}`"
-        if resolution.field == "import":
-            pointer = (*pointer, "analysis")
-    elif resolution.field == "import" and _leads_to_its_file(resolution):
-        detail = (
-            f"an import names a universe of another analysis, and `{through}` leads back to "
-            "this one: a pin names this analysis's own universes without one"
-        )
-        pointer = (*pointer, "analysis")
     else:
-        kind = " or ".join(taken for taken in TAKES[resolution.field] if taken != "switch")
+        reached = chain[-1].reached if chain else resolution.file
+        assert reached is not None  # every declaration of a full chain reached its analysis
         where = f"`{through}`" if through else "this analysis"
-        detail = f"{where} has no {kind} `{address.id}`"
-        if resolution.field == "import":
-            pointer = (*pointer, "universe")
+        if (
+            resolution.field == "artifact"
+            and address.id in context.stack.analysis(reached).switches
+        ):
+            detail = (
+                f"`{address.id}` is a switch of {where}, and evidence cites an output: cite the "
+                "output that reads it"
+            )
+        else:
+            kind = " or ".join(TAKES[resolution.field])
+            detail = f"{where} has no {kind} `{address.id}`"
     message = f"`{resolution.written}` names nothing: {detail}"
-    location = context.at(resolution.file, pointer, resolution.key)
+    location = context.at(resolution.file, resolution.pointer, resolution.key)
     return context.diagnostic("UNRESOLVED_ADDRESS", message, location)
-
-
-def _case_on_an_input(context: Context, switch: Element) -> Resolution | None:
-    """The first case, of `switch` or of a switch one of its cases names, directly or not, that
-    names an input; None where none does, and where one names nothing or a switch on the way is
-    on a cycle, as then the switch isn't judged as an `artifact`."""
-    found: list[Resolution] = []
-    path: list[Element] = []
-    seen: set[Element] = set()
-
-    def walk(at: Element) -> bool:  # False: a case names nothing, or a switch is on a cycle
-        if at in path or context.on_cycle(at):
-            return False
-        if at in seen:
-            return True
-        path.append(at)
-        for case in context.stack.switches[at].cases.values():
-            target = case.element
-            if target is None:
-                return False
-            if target.kind == "input":
-                found.append(case)
-            elif target.kind == "switch" and not walk(target):
-                return False
-        path.pop()
-        seen.add(at)
-        return True
-
-    return found[0] if walk(switch) and found else None
-
-
-def _cites_an_input(context: Context, resolution: Resolution, case: Resolution) -> Diagnostic:
-    assert case.owner is not None and case.element is not None  # a switch's case on an input
-    message = (
-        f"`{resolution.written}` names a switch, and `{case.owner.id}`'s case for `{case.option}`, "
-        f"`{case.written}`, names an input: evidence cites an output, or a switch each of whose "
-        "cases names an output or a switch like it"
-    )
-    location = context.at(resolution.file, resolution.pointer)
-    related = [context.at(case.file, case.pointer)]
-    return context.diagnostic("UNRESOLVED_ADDRESS", message, location, related)
-
-
-def _leads_to_its_file(resolution: Resolution) -> bool:
-    """Whether an import's `analysis` leads back to the analysis whose file writes it."""
-    reached = resolution.chain[-1].reached if resolution.chain else resolution.file
-    return reached == resolution.file

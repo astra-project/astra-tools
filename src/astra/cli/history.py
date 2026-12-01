@@ -1,5 +1,5 @@
 """`astra history timeline ADDR | lineage ADDR [--used-by] | find (--hash H | --environment IRI)
-| get ADDR@REV`, each with `[PATH]`: what git holds of the records of the planned results. Text
+| get ADDR@REV`, each with `[PATH]`: what git holds of the records of the results. Text
 alone, as `info` and `universe` are; `get` writes the bytes.
 """
 
@@ -20,15 +20,15 @@ if TYPE_CHECKING:
 
 @click.group("history")
 def command() -> None:
-    """Show what git holds of the records of an analysis's planned results.
+    """Show what git holds of the records of an analysis's results.
 
-    ADDR is a result's address, as its record gives it (`output1#u1`, `output2`): `astra status`
-    lists them. PATH is the analysis's folder, the current one by default. A record's versions
-    are its file at each commit along HEAD's history that changed it, in the repository that
-    holds the analysis the result belongs to. Each command exits 0 when it answers; 1 when the
-    analysis breaks a MUST, which is shown as `astra validate` shows it, or what is asked for
-    isn't in git; and 2 where ADDR names no planned result, REV names no commit, or the
-    analysis can't be read.
+    ADDR is a result's id, as `astra status` lists it: its address, as its record gives it
+    (`output1#u1`, `output2`), after `<key>:` for a result of a sub-analysis
+    (`stage:output3#u1`). PATH is a folder of the analysis's repository, the current one by
+    default. A record's versions are its file at each commit along HEAD's history that changed
+    it. Each command exits 0 when it answers; 1 when the analysis breaks a MUST, which is shown
+    as `astra validate` shows it, or what is asked for isn't in git; and 2 where ADDR names no
+    result, REV names no commit, or the analysis can't be read.
     """
 
 
@@ -88,9 +88,9 @@ def timeline(address: str, path: Path | None) -> None:
 @click.option("--used-by", is_flag=True, help="Show what uses it instead, by their records.")
 def lineage(address: str, path: Path | None, used_by: bool) -> None:
     """Show what the result at ADDR was made from, as its record at HEAD gives it: each entry
-    with the hash and size recorded and, for a planned result, the version of its record that
-    gives them, and what that was made from, down to the input files. With --used-by, the
-    planned results whose records at HEAD list it instead."""
+    with the hash and size recorded and, for a result, the version of its record that gives
+    them, and what that was made from, down to the input files. With --used-by, the results
+    whose records at HEAD list it instead."""
     from astra.cli.text.history import show_lineage
     from astra.model.provenance_record import ProvenanceRecord
 
@@ -108,7 +108,7 @@ def lineage(address: str, path: Path | None, used_by: bool) -> None:
 @click.option("--hash", "content_hash", metavar="H", help="A content hash, as `sha256:<hex>`.")
 @click.option("--environment", "iri", metavar="IRI", help="An environment's IRI.")
 def find(path: Path | None, content_hash: str | None, iri: str | None) -> None:
-    """Show the versions of the planned results' records whose bytes have the hash H, or whose
+    """Show the versions of the results' records whose bytes have the hash H, or whose
     environment is IRI."""
     from astra.cli.text.history import show_versions
 
@@ -117,7 +117,7 @@ def find(path: Path | None, content_hash: str | None, iri: str | None) -> None:
     with _answering("--hash"):
         versions = _history(path).find(content_hash=content_hash, environment=iri)
     if not versions:
-        _missing(f"no version of a planned result's record has {content_hash or iri}")
+        _missing(f"no version of a result's record has {content_hash or iri}")
     show_versions(versions)  # text alone
 
 
@@ -126,11 +126,11 @@ def find(path: Path | None, content_hash: str | None, iri: str | None) -> None:
 @click.argument("path", required=False, type=click.Path(file_okay=False, path_type=Path))
 def get(asked: str, path: Path | None) -> None:
     """Write to stdout the bytes the result at ADDR had at the commit REV names (a commit, a
-    branch, a tag) in the repository that holds its analysis: those at its default place there,
-    checked against its record there."""
+    branch, a tag) in the repository that holds its output's astra.yaml: those at its default
+    place there, checked against its record there."""
     address, at, revision = asked.partition("@")  # an address holds no `@`
     if not (address and at and revision):
-        raise click.BadParameter("give a result's address and a revision", param_hint="ADDR@REV")
+        raise click.BadParameter("give a result's id and a revision", param_hint="ADDR@REV")
     with _answering("ADDR@REV"):
         data = _history(path).get(address, revision)
     click.echo(data, nl=False)  # bytes, written as they are

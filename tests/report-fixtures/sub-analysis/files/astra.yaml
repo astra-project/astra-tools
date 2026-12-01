@@ -1,5 +1,5 @@
 spec_version: "0.1.0"
-label: Driven analysis
+label: Analysis with a sub-analysis
 analyses:
   stage: {path: stage}
 outputs:
@@ -16,6 +16,6 @@ universes:
     decisions: {stage.method: b}
 findings:
   fit:
-    claim: The driver compares two methods.
+    claim: The analysis compares two methods.
     evidence:
       - artifact: stage.fit

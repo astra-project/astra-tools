@@ -25,12 +25,10 @@ def _environment(*, lazy: bool = False) -> dict[str, str]:
     }
 
 
-def _git(*args: str, input: bytes | None = None) -> subprocess.CompletedProcess[bytes]:
+def _git(*args: str) -> subprocess.CompletedProcess[bytes]:
     """Run git in `_environment()`."""
     try:
-        return subprocess.run(
-            ["git", *args], capture_output=True, env=_environment(), input=input, check=False
-        )
+        return subprocess.run(["git", *args], capture_output=True, env=_environment(), check=False)
     except FileNotFoundError:
         raise GitError(_NOT_FOUND) from None
 
@@ -66,8 +64,8 @@ class Repository:
 
     @classmethod
     def discover(cls, folder: Path) -> Repository | None:
-        """The repository whose working tree holds `folder`: the innermost, so a submodule's own.
-        None if there is none."""
+        """The repository whose working tree holds `folder`: the innermost. None if there is
+        none."""
         result = _git("-C", str(folder), "rev-parse", "--show-toplevel")
         if result.returncode != 0:
             return None
@@ -75,8 +73,8 @@ class Repository:
 
     def tracked(self, paths: Collection[str]) -> frozenset[str]:
         """Those of `paths`, each from the top of the working tree, that name a file or a symlink in
-        the index. A path inside a submodule names none, since the index holds the submodule as one
-        gitlink, and a gitlink is no file."""
+        the index. A path inside another repository names none, since the index holds a
+        submodule as one gitlink, and a gitlink is no file."""
         wanted = sorted(set(paths))
         found: set[str] = set()
         for start in range(0, len(wanted), _PATHSPECS):
@@ -209,24 +207,6 @@ def _end(process: subprocess.Popen[bytes]) -> None:
         if stream is not None:
             stream.close()
     process.wait()
-
-
-def read_gitmodules(data: bytes) -> dict[str, str]:
-    """Each submodule's URL, by its `path` as written, from the bytes of a `.gitmodules`, read
-    by git's own reader of its config files."""
-    result = _git("config", "--file", "-", "--null", "--list", input=data)
-    if result.returncode != 0:
-        return {}
-    found: dict[str, dict[str, str]] = {}
-    for record in result.stdout.split(b"\0"):  # "submodule.<name>.<key>\n<value>"
-        key, _, value = os.fsdecode(record).partition("\n")
-        section, _, rest = key.partition(".")
-        name, _, variable = rest.rpartition(".")
-        if section == "submodule" and variable in ("path", "url"):
-            found.setdefault(name, {})[variable] = value
-    return {
-        entry["path"]: entry["url"] for entry in found.values() if entry.keys() == {"path", "url"}
-    }
 
 
 _PATHSPECS = 200

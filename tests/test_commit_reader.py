@@ -1,7 +1,7 @@
 """A commit read through `CommitReader`: each entry as the commit's tree holds it and each file
-the blob git stores, a symlink never followed, and what its tree tracks; and a submodule's URL
-resolved as git resolves it. A path through a gitlink at a commit, and a commit fetched once and
-kept, are tested through the rules on analyses from a commit (`test_commits`)."""
+the blob git stores, a symlink never followed, a gitlink the top of another repository that
+nothing is read through, and what its tree tracks. A commit fetched once and kept is tested
+through the rules on analyses from a commit (`test_commits`)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import pytest
 
 from astra._internal.sources.git import Repository
 from astra._internal.sources.reader import CommitReader, Entry
-from astra._internal.sources.remote import Remotes, resolve
+from astra._internal.sources.remote import Remotes
 from tests.conftest import git, repository
 
 
@@ -52,6 +52,18 @@ def test_a_symlink_is_an_entry_and_is_never_followed(tree: tuple[CommitReader, P
         reader.read("link.csv")
 
 
+def test_a_gitlink_is_an_entry_and_nothing_is_read_through_it(
+    tree: tuple[CommitReader, Path],
+) -> None:
+    """A submodule is the top of another repository: its entry is a gitlink, and a path through
+    it names nothing, whatever that repository holds."""
+    reader, _ = tree
+    assert reader.stat("library") == Entry("gitlink")
+    assert reader.stat("library/astra.yaml") is None
+    with pytest.raises(FileNotFoundError):
+        reader.read("library/astra.yaml")
+
+
 def test_tracked_is_in_the_commits_tree_through_no_gitlink(
     tree: tuple[CommitReader, Path],
 ) -> None:
@@ -59,41 +71,4 @@ def test_tracked_is_in_the_commits_tree_through_no_gitlink(
     that isn't there."""
     reader, _ = tree
     paths = ["data/a.csv", "link.csv", "library/astra.yaml", "data/new.csv", "data"]
-    assert reader.tracked("", paths) == {"data/a.csv", "link.csv"}
-
-
-@pytest.mark.parametrize(
-    ("base", "url", "resolved"),
-    [
-        (
-            "https://example.org/group/project.git",
-            "../library.git",
-            "https://example.org/group/library.git",
-        ),
-        (
-            "https://example.org/group/project.git/",
-            "./library",
-            "https://example.org/group/project.git/library",
-        ),
-        (
-            "https://example.org/group/project",
-            "../../other/library/",
-            "https://example.org/other/library",
-        ),
-        (
-            "git@example.org:group/project.git",
-            "../library.git",
-            "git@example.org:group/library.git",
-        ),
-        ("git@example.org:project.git", "../library.git", "git@example.org:library.git"),
-        ("/srv/git/project", "../library", "/srv/git/library"),
-        ("/srv/git/project", "https://example.org/library.git", "https://example.org/library.git"),
-        ("/srv/git/project", "/srv/elsewhere/library", "/srv/elsewhere/library"),
-    ],
-)
-def test_a_relative_submodule_url_resolves_as_git_resolves_it(
-    base: str, url: str, resolved: str
-) -> None:
-    """`./` and `../` resolve against the superproject's remote, each `../` removing its last
-    segment, or an scp-like remote's path after its `:`."""
-    assert resolve(base, url) == resolved
+    assert reader.tracked(paths) == {"data/a.csv", "link.csv"}

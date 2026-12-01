@@ -5,13 +5,16 @@ recipe, and each answered in plain data that writes as JSON (`astra.model`):
 
 - `validate`: is it valid (`ValidationReport`);
 - `resolve`: what does it mean, with every rule of the specification already applied
-  (`ResolvedAnalysis`): its analyses and what they declare, each universe's selection, and its
-  planned results, each with its places, what it reads and its command as it runs;
+  (`ResolvedAnalysis`): its `astra.yaml`s and what they declare, each universe's selection, and
+  its results, each with its place, what it reads and its command as it runs;
 - `status`: how do its results stand (`StatusReport`): for each result of the resolved
   analysis, whether its record still holds. It is what the specification's checker answers.
 
 What a tool writes: `init_analysis`, an empty analysis where a folder has none, and
-`write_records`, a result's record at each of its places.
+`write_records`, a result's record at its place.
+
+An analysis is the `astra.yaml` at the top of a git repository, with its sub-analyses: each
+function is given a folder of the repository, and reads the analysis from its top.
 
 And, apart from any analysis, the papers that evidence cites: `paper` looks one up in the paper
 cache, `add_paper` puts one there and `verify_quote` seeks a quote in one. These aren't
@@ -129,16 +132,17 @@ __all__ = [
 def validate(
     path: str | os.PathLike[str] | None = None, *, offline: bool = False
 ) -> ValidationReport:
-    """The validator's report on the analysis whose folder is `path`, the current folder by
-    default. Nothing is searched for: the folder holds the analysis's `astra.yaml`.
+    """The validator's report on the analysis in the folder `path`, the current folder by
+    default: the `astra.yaml` at the top of the git repository that holds the folder, read in
+    its working tree; or, where the folder is in no repository, the `astra.yaml` in the folder
+    itself, which breaks `NOT_IN_REPOSITORY`.
 
-    It is read in the working tree of the git repository that holds it. A commit is got from a
-    remote into the cache, once; `offline`, nothing is fetched, and only the commits kept
-    from earlier fetches can be got. Raises NoAnalysisError where there is no analysis,
-    GitError where git can't be run, CacheError where the cache can't be used, and OSError
-    where a file can't be read.
+    A commit is got from a remote into the cache, once; `offline`, nothing is fetched, and only
+    the commits kept from earlier fetches can be got. Raises NoAnalysisError where the folder
+    is in no repository and holds no `astra.yaml`, GitError where git can't be run, CacheError
+    where the cache can't be used, and OSError where a file can't be read.
     """
-    return _validate(*_worktree(path), _Remotes(offline=offline))
+    return _validate(_worktree(path), _Remotes(offline=offline))
 
 
 def resolve(
@@ -147,7 +151,7 @@ def resolve(
     offline: bool = False,
     commits: str | None = None,
 ) -> ResolvedAnalysis:
-    """The analysis whose folder is `path`, read as `validate` reads it, resolved
+    """The analysis in the folder `path`, read as `validate` reads it, resolved
     (`astra.model.resolved_analysis`), with `head`, the commit its repository is on.
 
     `commits` is for a runner that gives a recipe files from another commit: a folder, from the
@@ -166,7 +170,7 @@ def resolve(
 
 
 def status(path: str | os.PathLike[str] | None = None, *, offline: bool = False) -> StatusReport:
-    """How the results of the analysis whose folder is `path` stand, read as `validate` reads
+    """How the results of the analysis in the folder `path` stand, read as `validate` reads
     it, with the records and bytes that are in the working tree: the status of each result
     `resolve` gives, by the result's id and by the specification's check rules, and its
     evidence's (`astra.model.status_report`).

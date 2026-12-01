@@ -77,11 +77,8 @@ def examples() -> dict[str, dict[str, Any]]:
             api.Evidence(
                 cites=("fit#baseline",),
                 artifact="fit#baseline",
-                bindings=(
-                    api.EvidenceBinding(
-                        "universes.baseline", "outputs.fit", "universes.baseline", "fit#baseline"
-                    ),
-                ),
+                output="outputs.fit",
+                bindings=(api.EvidenceBinding("universes.baseline", "fit#baseline"),),
             ),
         ),
         "Conclusion",
@@ -115,7 +112,7 @@ def examples() -> dict[str, dict[str, Any]]:
     result = api.Result(
         "fit#baseline",
         "outputs.fit",
-        (api.Place("fit#baseline", "fit.json", "fit.csv"),),
+        api.Place("fit#baseline", "fit.json", "fit.csv"),
         "universes.baseline",
         (api.Source("catalog", input="inputs.catalog"),),
         "python fit.py",

@@ -4,11 +4,12 @@ Plain data, the same for every reader: a runner reads the results, a page reads 
 rules decide what is in it.
 
 It holds what the rules give, not what they start from. Where an `astra.yaml` writes something
-only for a rule to act on, the model holds the outcome and drops the instruction: an effective
-selection and no `derived_from`, the file each entry of an output's `inputs` reads and no
-switch, a rendered command and no template, and no constraint between options, as only a valid
-analysis resolves. What a file writes to be read by people stays as written: labels,
-descriptions, rationales, claims, quotes.
+only for a rule to act on, the model holds the outcome and drops the instruction: each
+universe's selections and no `derived_from`, the file each entry of an output's `inputs` reads
+for each result, through the case each switch takes, and a rendered command and no template. It
+also keeps what the files write, as addresses resolved to refs: each output's `inputs` and each
+switch's cases, so a reader can follow a branch no result takes. What a file writes to be read
+by people stays as written: labels, descriptions, rationales, claims, quotes.
 
 It holds each fact once. A derived fact is here only if working it out takes a rule of the
 specification: where a result's record and bytes go, what each entry reads, the command as it
@@ -19,19 +20,18 @@ folder its recipe runs in (its output's analysis's `folder`).
 A reference is an id, never an object, so the model writes as JSON (`to_json`): the JSON holds
 every field under its name, an optional one left out where it has no value, never null.
 
-- A `ref` names an element among all the analyses of the stack: its analysis's `key`, the
+- A `ref` names an element among all the `astra.yaml`s of the stack: its analysis's `key`, the
   collection the file writes it in, and its id, joined by dots (`outputs.fit`,
   `stage.decisions.method`). An analysis's `key` is its canonical address: the shortest chain
-  of declarations that reaches it from the driving analysis, among equals the first in
-  alphabetical order, and "" for the driving analysis itself.
-- A result's `id` is its address, as its record gives it (`fit#baseline`), after the key of the
-  analysis it belongs to and a colon where that isn't the driving analysis (`stage:fit#v1`).
+  of declarations that reaches it from the analysis, among equals the first in alphabetical
+  order, and "" for the analysis itself.
+- A result's `id` is its address, as its record gives it (`fit#baseline`), after the key of its
+  output's analysis and a colon where that isn't the analysis itself (`stage:fit#baseline`).
 
-Every path is a path from the driving analysis's folder, with `/` between folders and `.` for
-that folder itself. A file of an analysis read at a commit is no file of the working tree: its
-path is in that commit's tree, from the top of the repository it is read in. A diagnostic's
-`location` isn't such a path: it names its file from the top of the repository, as a
-validator's does.
+Every path is a path from the analysis's folder, the top of its repository, with `/` between
+folders and `.` for that folder itself. A file of an analysis read at a commit is no file of the
+working tree: its path is in that commit's tree, from the top of the repository it is read in. A
+diagnostic's `location` names its file from the top of the repository too.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ class Commit:
 
     id: str
     repository: str | None = None  # the URL of another repository; None for the one that holds
-    # the driving analysis
+    # the analysis
 
 
 @dataclass(frozen=True)
@@ -100,26 +100,26 @@ class Resources:
 
 @dataclass(frozen=True)
 class AuthoredReference:
-    """An authored dependency, before switches are evaluated; pins name canonical universes."""
+    """An address as a file writes it, resolved to what it names, before any switch is read."""
 
-    entry: str
-    target: str
-    universe: str | None = None
+    entry: str  # as written, with any pin
+    target: str  # the input, output or switch it names, by ref
+    universe: str | None = None  # the universe its pin names, by ref
 
 
 @dataclass(frozen=True)
 class Switch:
-    """An authored switch, including cases that no planned result reaches."""
+    """An alias an analysis declares: in each universe, it is read as the case its decision
+    selects there. Every case is here, those no result reads too."""
 
     ref: str
-    decision: str
-    cases: Mapping[str, AuthoredReference]
+    decision: str  # by ref
+    cases: Mapping[str, AuthoredReference]  # by option id
 
 
 @dataclass(frozen=True)
 class Output:
-    """What an analysis declares it makes. A switch isn't one: where a file writes a switch, each
-    result that reads it names what it reads there (`Result.inputs`)."""
+    """What an analysis declares it makes."""
 
     ref: str
     type: str
@@ -129,7 +129,7 @@ class Output:
     tags: tuple[str, ...] = ()
     resources: Resources | None = None  # what its recipe asks for
     decisions: tuple[str, ...] = ()  # the decisions it is made with, by ref
-    inputs: tuple[AuthoredReference, ...] | None = None  # absent in older reports
+    inputs: tuple[AuthoredReference, ...] = ()  # each entry of its `inputs`, in order
 
 
 @dataclass(frozen=True)
@@ -151,32 +151,28 @@ class FragmentSelector:
 
 @dataclass(frozen=True)
 class EvidenceBinding:
-    """One evaluation of artifact evidence. No output means a switch took no case.
+    """What evidence that cites an output cites in one universe, or once."""
 
-    `universe` is the evaluation context (or the authored pin); absent means independent
-    of the selected universe. `target_universe` is the effective output's universe after
-    following switches and pins; absent for an output built once. A target need not be planned.
-    """
-
-    universe: str | None = None
-    output: str | None = None
-    target_universe: str | None = None
-    result: str | None = None
+    universe: str | None = None  # the universe, by ref: the pin's, or one of the analysis's
+    # where it cites an output with results per universe without a pin; None for an output with
+    # one result
+    result: str | None = None  # the result it cites there, by id; None where it has none
 
 
 @dataclass(frozen=True)
 class Evidence:
-    """What a claim rests on: a work by DOI, or an artifact address and its cited results."""
+    """What a claim rests on: a work by DOI, or an output and the results of it cited."""
 
     doi: str | None = None
     version: int | None = None
     cites: tuple[str, ...] | None = None  # for evidence that cites an output, the id of each
-    # result it cites (Results *Evidence*): empty where no result is planned; None for a DOI
+    # result it cites (Results *Evidence*): empty where it has none; None for a DOI
     quote: TextQuoteSelector | None = None
     location: FragmentSelector | None = None
-    artifact: str | None = None  # the authored address, scoped to the insight's analysis;
-    # retained even where no result is planned, including a switch or a universe pin
-    bindings: tuple[EvidenceBinding, ...] | None = None  # artifact evaluations; absent for DOI
+    artifact: str | None = None  # the address as written in the insight's file, with any pin
+    output: str | None = None  # the output it cites, by ref; None for a DOI
+    bindings: tuple[EvidenceBinding, ...] | None = None  # what it cites in each universe, or
+    # once; None for a DOI
 
 
 @dataclass(frozen=True)
@@ -195,11 +191,11 @@ class Insight:
 
 @dataclass(frozen=True)
 class Universe:
-    """A universe of an analysis, with the option it selects for each decision it uses."""
+    """A universe of an analysis, with the option it selects for each decision of the analysis
+    and of its sub-analyses."""
 
     ref: str
-    selection: Mapping[str, str]  # a decision's ref, and the option selected: exactly the
-    # decisions the universe uses, with its own analysis driving (Results *uses*)
+    selection: Mapping[str, str]  # a decision's ref, and the option selected
     label: str | None = None
     description: str | None = None
     tags: tuple[str, ...] = ()
@@ -207,12 +203,12 @@ class Universe:
 
 @dataclass(frozen=True)
 class Analysis:
-    """One analysis of the stack, with what it declares."""
+    """One `astra.yaml` of the stack, the analysis's, a sub-analysis's or one read at a commit,
+    with what it declares."""
 
-    key: str  # its canonical address; "" for the driving analysis
+    key: str  # its canonical address; "" for the analysis itself
     folder: str
-    commit: Commit | None = None  # the commit it is read at; None where it is read as the
-    # driving analysis is
+    commit: Commit | None = None  # the commit it is read at; None in the working tree
     label: str | None = None
     description: str | None = None
     tags: tuple[str, ...] = ()
@@ -224,7 +220,7 @@ class Analysis:
     prior_insights: tuple[Insight, ...] = ()
     findings: tuple[Insight, ...] = ()
     universes: tuple[Universe, ...] = ()
-    switches: tuple[Switch, ...] | None = None  # authored graph; absent in older reports
+    switches: tuple[Switch, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -239,9 +235,10 @@ class Source:
 
 @dataclass(frozen=True)
 class Place:
-    """Where one name of a result is kept (Results *place*)."""
+    """Where a result is kept (Results *place*, *default place*): in the folder of its output's
+    `astra.yaml`."""
 
-    address: str  # the name, then `#` and the universe's id for a result built in one
+    address: str  # its output's id, then `#` and its universe's id for results per universe
     record_path: str
     file_path: str  # the result's file, where the specification puts its bytes by default: a
     # stand-in may be there in their place, as `Status.bytes` says
@@ -249,22 +246,23 @@ class Place:
 
 @dataclass(frozen=True)
 class Result:
-    """A result: one output, in one universe or once. The results are those the driving analysis
-    builds and those they read, which the specification says it plans (Results *plans*)."""
+    """A result: one output's, in one universe or its one result. The results are those of the
+    outputs of the analysis and its sub-analyses, in each universe where they have one, and the
+    results from a commit those read (Elements *identity*)."""
 
     id: str
     output: str  # by ref
-    places: tuple[Place, ...]  # one, unless its analysis is driven through two chains
-    universe: str | None = None  # by ref; None for an output built once
+    place: Place
+    universe: str | None = None  # by ref; None for an output with one result
     inputs: tuple[Source, ...] = ()  # one for each entry of its output's `inputs`, in order
     command: str | None = None  # its recipe's command as it runs, in the folder of its output's
-    # analysis, with each path relative to that folder. None for a result that isn't built from
-    # the working tree alone: a result from a commit, or one that reads a file at a commit,
-    # which has no place in the working tree, unless `resolve` was given the folder a runner
-    # puts such files in (`commits`)
-    commit: Commit | None = None  # the commit whose tree its places are in, where the analysis
-    # it belongs to is read at one: a result from a commit, which is never built, and whose
-    # record is the one at that commit. None for a result whose places are in the working tree
+    # `astra.yaml`, with each path relative to that folder. None for a result that isn't built
+    # from the working tree alone: a result from a commit, or one that reads a file at a
+    # commit, which has no place in the working tree, unless `resolve` was given the folder a
+    # runner puts such files in (`commits`)
+    commit: Commit | None = None  # the commit whose tree its place is in, where its output's
+    # analysis is read at one: a result from a commit, which is never built, and whose record is
+    # the one at that commit. None for a result whose place is in the working tree
 
 
 @dataclass(frozen=True)
@@ -274,12 +272,12 @@ class ResolvedAnalysis:
     spec_version: str
     head: str | None  # the commit its repository is on, as HEAD names it: None where it has no
     # commit yet. It names the commit and not the files, which are read in the working tree
-    analyses: tuple[Analysis, ...]  # the driving analysis, then each it declares, directly or
-    # not, by key
+    analyses: tuple[Analysis, ...]  # the analysis, then each `astra.yaml` it declares, directly
+    # or not, by key
     results: tuple[Result, ...]  # each after every result it reads
     notes: tuple[Diagnostic, ...] = ()  # what an author may want to tidy, which breaks no rule
-    schema_version: Literal["astra-tools.resolved-analysis.v1"] = field(
-        default="astra-tools.resolved-analysis.v1", init=False
+    schema_version: Literal["astra-tools.resolved-analysis.v2"] = field(
+        default="astra-tools.resolved-analysis.v2", init=False
     )
 
     def to_json(self) -> dict[str, Any]:

@@ -36,7 +36,7 @@ def show_lineage(lineage: Lineage, used_by: bool) -> None:
         for link in lineage.inputs:
             _link(out, link, "  ")
         return
-    out.print("used by" if lineage.users else "used by no planned result's record at HEAD")
+    out.print("used by" if lineage.users else "used by no result's record at HEAD")
     for use in lineage.users:
         line = Text(f"  {use.version.place.address}", style="bold")
         line.append(f", its record of {use.version.commit}, through `{use.entry}`: ")

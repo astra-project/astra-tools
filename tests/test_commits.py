@@ -1,8 +1,9 @@
-"""Analyses from another commit or repository: `COMMIT_NOT_FOUND`, `COMMIT_NOT_ANCESTOR`,
-`REMOTE_UNREACHABLE` and `DECLARED_ANALYSIS_INVALID`; `MISSING_DECLARED_ANALYSIS`,
-`DECLARATION_OUTSIDE_REPOSITORY`, `RESERVED_PATH` and `INPUT_NOT_TRACKED` where they meet a
-commit; identity, gitlinks crossed at a commit, and what a declaration that can't be read leaves
-unchecked. Another local repository, reached by a `file://` URL, stands for a remote."""
+"""Analyses from another commit or repository: `COMMIT_NOT_FOUND`, `COMMIT_NOT_ANCESTOR` and
+`REMOTE_UNREACHABLE`; an analysis from a commit validated with the stack that declares it, each
+rule it breaks reported once, at its place in that commit's files; `MISSING_DECLARED_ANALYSIS`,
+`DECLARATION_OUTSIDE_REPOSITORY`, `MISPLACED_INPUT` and `MISSING_INPUT_FILE` where they meet a
+commit; and what a declaration that can't be read leaves unchecked. Another local repository,
+reached by a `file://` URL, stands for a remote."""
 
 from __future__ import annotations
 
@@ -72,7 +73,7 @@ def shared_cache(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
         yield
 
 
-# --- from a remote: REMOTE_UNREACHABLE, DECLARED_ANALYSIS_INVALID, MISSING_DECLARED_ANALYSIS ---
+# --- from a remote: REMOTE_UNREACHABLE, the rules at a commit, MISSING_DECLARED_ANALYSIS ---
 
 
 @pytest.fixture(scope="module")
@@ -103,8 +104,8 @@ def upstream(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
 def broken(
     shared_cache: None, upstream: dict[str, str], tmp_path_factory: pytest.TempPathFactory
 ) -> api.ValidationReport:
-    """A root declaring a commit of `upstream` for each way of breaking a rule, and commits that
-    can't be got, with addresses through them."""
+    """An analysis declaring a commit of `upstream` for each way of breaking a rule, and commits
+    that can't be got, with addresses through them."""
     url = upstream["url"]
     names = ("unresolved", "unsupported", "schema", "staged", "wrong", "empty")
     analyses = [f"{name}: {{url: '{url}', commit: '{upstream[name]}'}}" for name in names]
@@ -122,8 +123,8 @@ def test_a_commit_that_cant_be_got_breaks_remote_unreachable(
 ) -> None:
     """A URL nothing answers at, a commit the remote hasn't, and two declarations of one commit,
     each reported once; and a `path` with a `commit` in a file read from a remote, got from that
-    remote (`wrong`'s, further in). None is checked by MISSING_DECLARED_ANALYSIS or
-    DECLARED_ANALYSIS_INVALID, and no address through them by UNRESOLVED_ADDRESS."""
+    remote (`wrong`'s, further in). None is checked by MISSING_DECLARED_ANALYSIS, and no address
+    through them by UNRESOLVED_ADDRESS."""
     unreachable = {item for item in found(broken) if item[0] == "REMOTE_UNREACHABLE"}
     assert unreachable == {
         ("REMOTE_UNREACHABLE", "astra.yaml", f"/analyses/{name}", None)
@@ -134,25 +135,22 @@ def test_a_commit_that_cant_be_got_breaks_remote_unreachable(
     )
 
 
-def test_a_must_broken_at_a_commit_is_reported_twice(
+def test_a_must_broken_at_a_commit_is_reported_once_at_its_place(
     broken: api.ValidationReport, upstream: dict[str, str]
 ) -> None:
-    """DECLARED_ANALYSIS_INVALID on the declaration, and the rule's own code at its place in the
-    commit's file, with the commit and the URL; a schema rule too, and one broken in an analysis
-    it declares."""
-    for name in ("unresolved", "schema", "staged"):
-        assert ("DECLARED_ANALYSIS_INVALID", "astra.yaml", f"/analyses/{name}", None) in found(
-            broken
-        )
+    """An analysis from a commit is validated with the stack: each rule it breaks is reported at
+    its place in the commit's file, with the commit and the URL, a schema rule too, and one
+    broken in a sub-analysis it declares; nothing is reported on the declaration."""
     inside = {item for item in found(broken) if item[3] is not None}
     assert inside >= {
         ("UNRESOLVED_ADDRESS", "astra.yaml", "/outputs/result/inputs/0", upstream["unresolved"]),
         ("UNKNOWN_FIELD", "astra.yaml", "", upstream["schema"]),
         ("UNRESOLVED_ADDRESS", "stage/astra.yaml", "/outputs/result/inputs/0", upstream["staged"]),
     }
-    (invalid,) = [d for d in broken.diagnostics if d.location.pointer == "/analyses/unresolved"]
+    for name in ("unresolved", "schema", "staged"):
+        assert not any(item[2] == f"/analyses/{name}" for item in found(broken))
     (there,) = [d for d in broken.diagnostics if d.location.commit == upstream["unresolved"]]
-    assert invalid.level == "error" and invalid.related == (there.location,)
+    assert there.level == "error" and there.related == ()
     assert there.location.url == upstream["url"]
     assert (there.location.line, there.location.column) == (6, 14)
 
@@ -170,7 +168,7 @@ outputs:
     recipe:
       command: python make.py '{decisions.d}' '{output}'
 """
-"""An analysis whose `out` is built per universe."""
+"""A sub-analysis whose `out` has results per universe."""
 
 OWN_UNIVERSE = """\
 spec_version: "0.1.0"
@@ -201,64 +199,31 @@ universes:
   u1:
     decisions: {e: a}
 """
-"""An analysis whose own `u1` reads `lib.out` through a `lib` it doesn't drive, and uses its key
-`e` through `uses_e`, which nothing reads (Results *uses*)."""
+"""An analysis whose `u1` sets its own `e` but not `lib.d`, a decision of its sub-analysis
+`lib`, whose `out` its `result` reads."""
 
 
-def test_a_must_found_only_as_its_own_root_is_reported_at_its_place(tmp_path: Path) -> None:
-    """Validated as its own root, `remote` builds its `u1`, where `result` reads `lib.out`
-    though `lib` isn't built there; this root builds no universe of `remote`'s, so only that
-    pass finds the two rules broken. Each is reported at its place in the commit's file, beside
-    DECLARED_ANALYSIS_INVALID, which names them as related places."""
+def test_a_universe_of_an_analysis_from_a_commit_sets_its_decisions_there(
+    tmp_path: Path,
+) -> None:
+    """`remote`'s universes set every decision of `remote` and its sub-analyses at its commit:
+    its `u1` leaves `lib.d` unset, reported at its place in the commit's file, though this
+    analysis reads only `remote`'s `other`, which has one result. Once `u1` sets it, nothing is
+    reported."""
     files = {"astra.yaml": OWN_UNIVERSE, "lib/astra.yaml": LIBRARY}
     remote = repository(tmp_path / "remote", files)
-    head = git(remote, "rev-parse", "HEAD").strip()
-    text = declaring(
-        f"{{remote: {{url: '{remote.as_uri()}', commit: '{head}'}}}}", "[remote.other]"
-    )
-    report = api.validate(repository(tmp_path / "root", {"astra.yaml": text}))
-    place = ("astra.yaml", "/outputs/result/inputs/0", head)
-    assert found(report) == {
-        ("DECLARED_ANALYSIS_INVALID", "astra.yaml", "/analyses/remote", None),
-        ("NOT_BUILT_IN_UNIVERSE", *place),
-        ("UNDRIVEN_DECLARATION", *place),
-    }
-    (invalid,) = [d for d in report.diagnostics if d.code == "DECLARED_ANALYSIS_INVALID"]
-    inside = [d.location for d in report.diagnostics if d.location.commit == head]
-    assert sorted(invalid.related, key=str) == sorted(inside, key=str)
+    root = tmp_path / "root"
+    for setting, missing in (("{e: a}", True), ("{e: a, lib.d: b}", False)):
+        head = commit(remote, {"astra.yaml": OWN_UNIVERSE.replace("{e: a}", setting)})
+        text = declaring(
+            f"{{remote: {{url: '{remote.as_uri()}', commit: '{head}'}}}}", "[remote.other]"
+        )
+        report = api.validate(repository(root, {"astra.yaml": text}))
+        place = ("MISSING_DECISION", "astra.yaml", "/universes/u1/decisions", head)
+        assert found(report) == ({place} if missing else set())
 
 
-HIDING = """\
-spec_version: "0.1.0"
-analyses:
-  lib: {{path: lib, commit: '{first}'}}
-decisions:
-  d:
-    options: {{a: {{}}, b: {{}}}}
-outputs:
-  other:
-    type: metric
-    format: json
-    decisions: [d]
-    recipe:
-      command: python make.py '{{decisions.d}}' '{{output}}'
-  hidden:
-    type: metric
-    format: json
-    inputs: [lib.out]
-    recipe:
-      command: python make.py '{{inputs.lib.out}}' '{{output}}'
-  sw:
-    switch: d
-    cases: {{a: other, b: hidden}}
-universes:
-  v1:
-    decisions: {{d: a}}
-"""
-"""An analysis whose `hidden`, which only `sw`'s case for `b` names, reads `lib.out`, of a `lib`
-declared at a commit: its own `v1` takes `a`, so its own pass never reaches `hidden`."""
-
-PINNING_HIDDEN = """\
+PINNING = """\
 spec_version: "0.1.0"
 analyses:
   remote: {{url: '{url}', commit: '{commit}'}}
@@ -266,40 +231,39 @@ outputs:
   result:
     type: metric
     format: json
-    inputs: [remote.hidden#v1]
+    inputs: [remote.result#{pin}]
     recipe:
-      command: python make.py '{{inputs.remote.hidden#v1}}' '{{output}}'
+      command: python make.py '{{inputs.remote.result#{pin}}}' '{{output}}'
+universes:
+  u1: {{}}
 """
-"""A root that reads `remote`'s `hidden` pinned to `remote`'s own `v1`."""
+"""An analysis with a universe `u1` that reads `remote`'s `result` pinned to `{pin}`."""
 
 
-def test_a_must_found_only_under_this_root_has_the_declaration_as_a_related_place(
+def test_a_pin_through_a_commit_names_a_universe_of_the_analysis_read_there(
     tmp_path: Path,
 ) -> None:
-    """`remote` is valid as its own root, so it isn't DECLARED_ANALYSIS_INVALID: its own pass
-    never reaches `hidden`. Under this root, which reads `hidden` in `remote`'s `v1`, `hidden`
-    reads `lib.out` where `lib`, an analysis from a commit, isn't built. Those `MUST`s, which only
-    this root's pass finds in the commit's file, are reported there under their own codes, with
-    the declaration that leads to them as a related place."""
-    remote = tmp_path / "remote"
-    first = commit(remote, {"astra.yaml": MINIMAL, "lib/astra.yaml": LIBRARY})
-    head = commit(remote, {"astra.yaml": HIDING.format(first=first)})
-    assert api.validate(remote).diagnostics == ()
-    text = PINNING_HIDDEN.format(url=remote.as_uri(), commit=head)
-    report = api.validate(repository(tmp_path / "root", {"astra.yaml": text}))
-    place = ("astra.yaml", "/outputs/hidden/inputs/0", head)
-    assert found(report) == {("NOT_BUILT_IN_UNIVERSE", *place), ("UNDRIVEN_DECLARATION", *place)}
-    for diagnostic in report.diagnostics:
-        assert [(at.file, at.pointer, at.commit) for at in diagnostic.related] == [
-            ("astra.yaml", "/analyses/remote", None)
-        ]
+    """`#v1` names `remote`'s own `v1`, at its commit, though this analysis has none; `#u1`
+    names nothing, though this analysis has a `u1`: a pin resolves at the analysis at the top of
+    the repository its element is read from."""
+    remote = repository(
+        tmp_path / "remote", {"astra.yaml": OWN_UNIVERSE.replace("{e: a}", "{e: a, lib.d: b}")}
+    )
+    remote = repository(remote, {"lib/astra.yaml": LIBRARY})
+    remote_text = (remote / "astra.yaml").read_text().replace("  u1:", "  v1:")
+    head = commit(remote, {"astra.yaml": remote_text})
+    root = tmp_path / "root"
+    for pin, expected in (("v1", set()), ("u1", {"UNKNOWN_PIN_UNIVERSE"})):
+        text = PINNING.format(url=remote.as_uri(), commit=head, pin=pin)
+        report = api.validate(repository(root, {"astra.yaml": text}))
+        assert {d.code for d in report.diagnostics} == expected
 
 
-def test_a_file_whose_version_has_no_schema_isnt_judged_invalid(
+def test_a_file_whose_version_has_no_schema_is_reported_in_that_file(
     broken: api.ValidationReport, upstream: dict[str, str]
 ) -> None:
-    """DECLARED_ANALYSIS_INVALID isn't checked on an analysis from a commit whose file breaks
-    UNSUPPORTED_SPEC_VERSION, which is reported in that file."""
+    """UNSUPPORTED_SPEC_VERSION is reported in the commit's file, and nothing on the
+    declaration."""
     commit = upstream["unsupported"]
     assert ("UNSUPPORTED_SPEC_VERSION", "astra.yaml", "/spec_version", commit) in found(broken)
     assert not any(item[2] == "/analyses/unsupported" for item in found(broken))
@@ -309,7 +273,7 @@ def test_a_url_whose_top_holds_no_analysis_breaks_missing_declared_analysis(
     broken: api.ValidationReport,
 ) -> None:
     """The folder a `url` names is the top of its repository, which holds an astra.yaml file.
-    Its analysis is undetermined, so it isn't judged invalid."""
+    Its analysis is undetermined, so nothing through it is checked."""
     assert ("MISSING_DECLARED_ANALYSIS", "astra.yaml", "/analyses/empty/url", None) in found(broken)
     assert not any(
         item[2] in ("/analyses/empty", "/outputs/result/inputs/2") for item in found(broken)
@@ -317,7 +281,7 @@ def test_a_url_whose_top_holds_no_analysis_breaks_missing_declared_analysis(
 
 
 def test_nothing_else_is_reported(broken: api.ValidationReport) -> None:
-    assert len(broken.diagnostics) == len(found(broken)) == 12
+    assert len(broken.diagnostics) == len(found(broken)) == 9
     assert not broken.valid
 
 
@@ -369,29 +333,29 @@ def test_offline_no_question_of_an_analysis_fetches_from_a_remote(tmp_path: Path
         api.status(root, offline=True)
     errors = [d.code for d in raised.value.report.diagnostics if d.level == "error"]
     assert errors == ["REMOTE_UNREACHABLE"]
-    unreached = bind(*worktree(root), remotes=Remotes(offline=True))[0]
+    unreached = bind(worktree(root), remotes=Remotes(offline=True))[0]
     assert unreached is not None and len(list(unreached.determined())) == 1
     assert len(api.resolve(root).results) == 2  # fetched
     remote.rename(tmp_path / "gone")
     resolved = api.resolve(root, offline=True)
     # `up`'s result is a result from a commit, and the root's reads it there.
-    assert [(r.id, r.places[0].address, r.command) for r in resolved.results] == [
+    assert [(r.id, r.place.address, r.command) for r in resolved.results] == [
         ("up:result", "result", None),
         ("result", "result", None),
     ]
     assert resolved.analyses[1].commit == api.Commit(head, remote.as_uri())
     assert list(api.status(root, offline=True).statuses) == ["up:result", "result"]
-    reached = bind(*worktree(root), remotes=Remotes(offline=True))[0]
+    reached = bind(worktree(root), remotes=Remotes(offline=True))[0]
     assert reached is not None and len(list(reached.determined())) == 2
     offline = Remotes(offline=True)
     assert History(read(root, offline), offline).timeline("result") == ()
 
 
 def test_a_commit_further_in_is_reported_on_the_outermost_declaration(tmp_path: Path) -> None:
-    """The root declares `stage` by path, `stage` declares `upstream` by url, and `upstream`
+    """The analysis declares `stage` by path, `stage` declares `upstream` by url, and `upstream`
     declares `nested` by url, whose commit can't be got: the error is on `stage`'s declaration
-    of `upstream`. DECLARED_ANALYSIS_INVALID isn't checked on it, and only `nested` is
-    undetermined: `upstream`'s MISSING_DECLARED_ANALYSIS and addresses into it are checked."""
+    of `upstream`. Only `nested` is undetermined: `upstream`'s MISSING_DECLARED_ANALYSIS and
+    addresses into it are checked."""
     nested = f"nested: {{url: '{NOWHERE}', commit: '{ZERO}'}}, gone: {{path: nothere}}"
     remote = repository(
         tmp_path / "remote", {"astra.yaml": declaring(f"{{{nested}}}", "[nested.result]")}
@@ -414,7 +378,7 @@ def test_the_cli_shows_a_commits_file_with_its_commit(
     upstream: dict[str, str], tmp_path: Path
 ) -> None:
     """Text grouped by file, a file read at a commit named with it; `--json`
-    gives each location's commit and URL."""
+    gives each location's commit and URL, and nothing is reported in the working tree."""
     url, commit = upstream["url"], upstream["unresolved"]
     text = declaring(f"{{up: {{url: '{url}', commit: '{commit}'}}}}")
     root = repository(tmp_path, {"astra.yaml": text})
@@ -423,7 +387,7 @@ def test_the_cli_shows_a_commits_file_with_its_commit(
     assert f"astra.yaml at {commit} from {url}\n" in result.stdout
     result = CliRunner().invoke(main, ["validate", str(root), "--json"], prog_name="astra")
     locations = [d["location"] for d in json.loads(result.stdout)["diagnostics"]]
-    assert {(at.get("commit"), at.get("url")) for at in locations} == {(None, None), (commit, url)}
+    assert {(at.get("commit"), at.get("url")) for at in locations} == {(commit, url)}
 
 
 # --- in the declaring repository: COMMIT_NOT_FOUND, COMMIT_NOT_ANCESTOR, and the rest at a commit
@@ -433,8 +397,8 @@ def test_the_cli_shows_a_commits_file_with_its_commit(
 def history(
     shared_cache: None, tmp_path_factory: pytest.TempPathFactory
 ) -> tuple[api.ValidationReport, dict[str, str]]:
-    """A root declaring its own folder, and others, at commits of its own repository, each for
-    a way of breaking a rule there."""
+    """An analysis declaring itself, and others, at commits of its own repository, each for a
+    way of breaking a rule there."""
     top = tmp_path_factory.mktemp("history")
     data = repository(tmp_path_factory.mktemp("data"), {"x.csv": "1\n"})
     commits = {"base": commit(top, {"astra.yaml": MINIMAL})}
@@ -470,15 +434,14 @@ def test_a_commit_the_repository_hasnt_breaks_commit_not_found(
 ) -> None:
     """A `path` with a `commit`, in a file not read from a remote, names a commit of the
     repository that holds the declaring file: in the working tree, and in a file read at a
-    local commit. Neither MISSING_DECLARED_ANALYSIS, DECLARED_ANALYSIS_INVALID nor
-    COMMIT_NOT_ANCESTOR is checked on it, nor any address through it."""
+    local commit. Neither MISSING_DECLARED_ANALYSIS nor COMMIT_NOT_ANCESTOR is checked on it,
+    nor any address through it."""
     report, commits = history
     assert {item for item in found(report) if item[0] == "COMMIT_NOT_FOUND"} == {
         ("COMMIT_NOT_FOUND", "astra.yaml", "/analyses/zero/commit", None),
         ("COMMIT_NOT_FOUND", "astra.yaml", "/analyses/sha256/commit", None),
         ("COMMIT_NOT_FOUND", "astra.yaml", "/analyses/gone/commit", commits["inner"]),
     }
-    assert ("DECLARED_ANALYSIS_INVALID", "astra.yaml", "/analyses/inner", None) in found(report)
     assert not any(
         item[2] in ("/analyses/zero", "/outputs/result/inputs/0") for item in found(report)
     )
@@ -491,7 +454,7 @@ def test_a_commit_off_the_history_breaks_commit_not_ancestor(
 ) -> None:
     """COMMIT_NOT_ANCESTOR: the commit should be an ancestor of HEAD, for a
     declaration in the working tree, or of the commit the declaration is in. A SHOULD: a
-    warning, and the analysis at `late` stays valid, so isn't judged invalid."""
+    warning, so nothing else is reported on `late`."""
     report, commits = history
     assert {d for d in report.diagnostics if d.code == "COMMIT_NOT_ANCESTOR"} == {
         d for d in report.diagnostics if d.level == "warning"
@@ -504,9 +467,9 @@ def test_a_commit_off_the_history_breaks_commit_not_ancestor(
 
 
 def test_a_folder_read_at_its_commit(history: tuple[api.ValidationReport, dict[str, str]]) -> None:
-    """The folder a declaration with a `commit` names is read at that commit, where
-    `later` holds no astra.yaml (MISSING_DECLARED_ANALYSIS), and measured from the top of the
-    repository that holds it (DECLARATION_OUTSIDE_REPOSITORY)."""
+    """A declaration with a `commit` names the top of its repository at that commit: `later`,
+    below it, names nothing (MISSING_DECLARED_ANALYSIS), whatever the working tree holds there;
+    and `..` goes above the top (DECLARATION_OUTSIDE_REPOSITORY)."""
     report, _ = history
     assert found(report) >= {
         ("MISSING_DECLARED_ANALYSIS", "astra.yaml", "/analyses/later/path", None),
@@ -515,42 +478,40 @@ def test_a_folder_read_at_its_commit(history: tuple[api.ValidationReport, dict[s
     assert not any(item[2] in ("/analyses/later", "/analyses/up") for item in found(report))
 
 
-def test_reserved_path_and_input_not_tracked_at_a_commit(
+def test_an_input_is_judged_at_its_commit(
     history: tuple[api.ValidationReport, dict[str, str]],
 ) -> None:
-    """Read at a commit: an input in `results/` (RESERVED_PATH), and one in a plain data
-    submodule, which is no file of that commit's tree, reached through no gitlink
-    (INPUT_NOT_TRACKED), though a path that looks for a file goes on through the gitlink, so it
-    is no MISSING_INPUT_FILE; each reported twice, once as DECLARED_ANALYSIS_INVALID."""
+    """Read at a commit: an input in `results/` (MISPLACED_INPUT), and one in a plain data
+    submodule, which is no file of that commit's tree, as nothing is read through a gitlink
+    (MISSING_INPUT_FILE); each reported once, at its commit."""
     report, commits = history
     assert found(report) >= {
-        ("RESERVED_PATH", "astra.yaml", "/inputs/x/path", commits["reserved"]),
-        ("DECLARED_ANALYSIS_INVALID", "astra.yaml", "/analyses/reserved", None),
-        ("INPUT_NOT_TRACKED", "astra.yaml", "/inputs/x/path", commits["submodule"]),
-        ("DECLARED_ANALYSIS_INVALID", "astra.yaml", "/analyses/submodule", None),
+        ("MISPLACED_INPUT", "astra.yaml", "/inputs/x/path", commits["reserved"]),
+        ("MISSING_INPUT_FILE", "astra.yaml", "/inputs/x/path", commits["submodule"]),
     }
+    assert not any(
+        item[2] in ("/analyses/reserved", "/analyses/submodule") for item in found(report)
+    )
 
 
 def test_nothing_else_is_reported_at_the_commits(
     history: tuple[api.ValidationReport, dict[str, str]],
 ) -> None:
     report, _ = history
-    assert len(report.diagnostics) == len(found(report)) == 12
+    assert len(report.diagnostics) == len(found(report)) == 9
 
 
-def test_a_verdict_that_rests_on_the_local_repository_isnt_kept(tmp_path: Path) -> None:
+def test_a_commit_fetched_into_the_repository_is_found_then(tmp_path: Path) -> None:
     """COMMIT_NOT_FOUND, in a file read at a local commit, reads the repository that holds it,
-    which can come to have the commit. `prev` is invalid while its `side` is missing, and valid
-    once it is fetched, with the warning that `side` isn't in its history; the first verdict
-    isn't kept for the second."""
+    which can come to have the commit. `prev` declares `side`, missing at first, and found once
+    it is fetched, with the warning that `side` isn't in its history."""
     other = repository(tmp_path / "other", {"astra.yaml": MINIMAL})
     side = git(other, "rev-parse", "HEAD").strip()
     top = tmp_path / "top"
     first = commit(top, {"astra.yaml": declaring(f"{{side: {{path: ., commit: '{side}'}}}}")})
     commit(top, {"astra.yaml": declaring(f"{{prev: {{path: ., commit: '{first}'}}}}")})
     assert found(api.validate(top)) == {
-        ("COMMIT_NOT_FOUND", "astra.yaml", "/analyses/side/commit", first),
-        ("DECLARED_ANALYSIS_INVALID", "astra.yaml", "/analyses/prev", None),
+        ("COMMIT_NOT_FOUND", "astra.yaml", "/analyses/side/commit", first)
     }
     git(top, "fetch", "--quiet", str(other), "HEAD")
     assert found(api.validate(top)) == {
@@ -559,122 +520,36 @@ def test_a_verdict_that_rests_on_the_local_repository_isnt_kept(tmp_path: Path) 
 
 
 def test_an_earlier_commit_of_the_history_keeps_every_rule(tmp_path: Path) -> None:
-    """`previous` names the root's own folder at an earlier commit, and `stage` a folder there,
-    both read at it: an input and a folder removed since are there, tracked in that commit's
-    tree, and the commit is an ancestor of HEAD."""
+    """`previous` names the analysis itself at an earlier commit, and its sub-analysis `stage`
+    is reached through it: an input and a folder removed since are there, tracked in that
+    commit's tree, and the commit is an ancestor of HEAD."""
     top = tmp_path / "repo"
     files = {
-        "astra.yaml": reading({"old": "data/old.csv"}),
+        "astra.yaml": reading({"old": "data/old.csv"}) + "analyses: {stage: {path: stage}}\n",
         "data/old.csv": "1\n",
         "stage/astra.yaml": MINIMAL,
     }
     first = commit(top, files)
-    at = f"{{path: ., commit: '{first}'}}"
     text = declaring(
-        f"{{previous: {at}, stage: {{path: stage, commit: '{first}'}}}}",
-        "[previous.old, stage.result]",
+        f"{{previous: {{path: ., commit: '{first}'}}}}", "[previous.old, previous.stage.result]"
     )
     commit(top, {"astra.yaml": text}, remove=("data/old.csv", "stage/astra.yaml"))
     report = api.validate(top)
     assert (report.diagnostics, report.valid) == ((), True)
 
 
-def test_the_repository_that_holds_a_file_in_a_submodule_is_the_submodules(
+def test_a_path_into_a_submodule_at_a_commit_breaks_declaration_outside_repository(
     tmp_path: Path,
 ) -> None:
-    """For a file in a submodule, COMMIT_NOT_FOUND and COMMIT_NOT_ANCESTOR read the submodule's
-    own repository, where HEAD is the submodule's."""
-    library = tmp_path / "library"
-    first = commit(library, {"astra.yaml": MINIMAL})
-    commit(library, {"astra.yaml": MINIMAL + "label: later\n"})
+    """At a commit, a submodule is the top of another repository, read through nothing: the
+    analysis there declares `lib`, its gitlink, outside its repository, reported at its place in
+    that commit's file. An analysis there is declared by `url` and a `commit`."""
+    library = repository(tmp_path / "library", {"astra.yaml": MINIMAL})
     top = repository(tmp_path / "root", {"astra.yaml": declaring("{lib: {path: lib}}")})
     git(top, "submodule", "--quiet", "add", str(library), "lib")
-    own = commit(top, {})
-    text = declaring(
-        f"{{older: {{path: ., commit: '{first}'}}, root: {{path: ., commit: '{own}'}}}}"
-    )
-    (top / "lib" / "astra.yaml").write_text(text)
-    assert found(api.validate(top)) == {
-        ("COMMIT_NOT_FOUND", "lib/astra.yaml", "/analyses/root/commit", None)
+    linked = commit(top, {})
+    text = declaring(f"{{then: {{path: ., commit: '{linked}'}}}}")
+    report = api.validate(repository(top, {"astra.yaml": text}))
+    assert found(report) == {
+        ("DECLARATION_OUTSIDE_REPOSITORY", "astra.yaml", "/analyses/lib/path", linked)
     }
-
-
-# --- gitlinks at a commit, and identity ---
-
-
-@pytest.fixture(scope="module")
-def linked(
-    shared_cache: None, tmp_path_factory: pytest.TempPathFactory
-) -> tuple[api.ValidationReport, Path]:
-    """A root whose submodule `lib` holds an invalid analysis, declared at a commit through the
-    gitlink and by its own URL; a commit whose `.gitmodules` gives a URL nothing answers, whose
-    gitlink's commit the submodule's checkout holds; and a later one whose gitlink pins a
-    commit the checkout hasn't."""
-    library = tmp_path_factory.mktemp("library")
-    pinned = commit(library, {"astra.yaml": UNRESOLVED})
-    top = repository(tmp_path_factory.mktemp("root"), {"astra.yaml": MINIMAL})
-    git(top, "submodule", "--quiet", "add", str(library), "lib")
-    through = commit(top, {})
-    git(top, "config", "--file", ".gitmodules", "submodule.lib.url", NOWHERE)
-    moved = commit(top, {})
-    later = commit(library, {"astra.yaml": MINIMAL})
-    git(top, "update-index", "--cacheinfo", f"160000,{later},lib")
-    git(top, "commit", "--quiet", "--message", "later")
-    gone = git(top, "rev-parse", "HEAD").strip()
-    analyses = (
-        f"{{then: {{path: lib, commit: '{through}'}}, again: {{url: '{library.as_uri()}', "
-        f"commit: '{pinned}'}}, moved: {{path: lib, commit: '{moved}'}}, "
-        f"gone: {{path: lib, commit: '{gone}'}}}}"
-    )
-    (top / "astra.yaml").write_text(declaring(analyses, "[moved.result, gone.result]"))
-    return api.validate(top), library
-
-
-def test_a_path_through_a_gitlink_at_a_commit_is_read_in_the_submodule(
-    linked: tuple[api.ValidationReport, Path],
-) -> None:
-    """A path to the top of a submodule, read at a commit, names the same analysis as a `url`
-    declaration of the submodule's repository at the commit the gitlink pins: its rule broken
-    is reported once, in the submodule's file at that commit, read in the submodule's checkout,
-    which holds it, so got from no remote; and each declaration is judged invalid."""
-    report, _ = linked
-    inside = [d for d in report.diagnostics if d.location.commit is not None]
-    assert [(d.code, d.location.file, d.location.url) for d in inside] == [
-        ("UNRESOLVED_ADDRESS", "astra.yaml", None)
-    ]
-    invalid = {item[2] for item in found(report) if item[0] == "DECLARED_ANALYSIS_INVALID"}
-    assert invalid == {"/analyses/then", "/analyses/again", "/analyses/moved"}
-
-
-def test_a_gitlinks_commit_a_local_repository_holds_counts_as_got(
-    linked: tuple[api.ValidationReport, Path],
-) -> None:
-    """A gitlink's commit that the submodule's checkout holds is got before any fetch, though
-    the URL `.gitmodules` gives at `moved` answers nothing. One the checkout hasn't is got from
-    that URL, so at `gone` it can't be got (REMOTE_UNREACHABLE); its analysis is undetermined,
-    and the address through it isn't checked."""
-    report, _ = linked
-    assert ("DECLARED_ANALYSIS_INVALID", "astra.yaml", "/analyses/moved", None) in found(report)
-    root = {item for item in found(report) if item[3] is None}
-    assert {item for item in root if item[2].startswith(("/analyses/gone", "/outputs"))} == {
-        ("REMOTE_UNREACHABLE", "astra.yaml", "/analyses/gone", None)
-    }
-    assert len(report.diagnostics) == 5
-
-
-def test_a_relative_submodule_url_is_resolved_as_git_resolves_it(tmp_path: Path) -> None:
-    """`../library` resolves against the remote a commit was got from, and, for a local commit
-    with no remote, against its repository's folder, where the submodule isn't checked out to
-    hold the commit."""
-    commit(tmp_path / "library", {"astra.yaml": MINIMAL})
-    remote = repository(tmp_path / "remote", {"astra.yaml": declaring("{lib: {path: lib}}")})
-    git(remote, "submodule", "--quiet", "add", "../library", "lib")
-    pinned = commit(remote, {})
-    text = declaring(
-        f"{{remote: {{url: '{remote.as_uri()}', commit: '{pinned}'}}}}", "[remote.lib.result]"
-    )
-    assert api.validate(repository(tmp_path / "root", {"astra.yaml": text})).diagnostics == ()
-    text = declaring(f"{{local: {{path: lib, commit: '{pinned}'}}}}", "[local.result]")
-    git(remote, "submodule", "--quiet", "deinit", "--force", "lib")
-    (remote / "astra.yaml").write_text(text)
-    assert api.validate(remote).diagnostics == ()

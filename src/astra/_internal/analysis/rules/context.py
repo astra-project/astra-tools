@@ -7,14 +7,14 @@ rule on an undetermined subject isn't reported anywhere.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from functools import cached_property
 from types import MappingProxyType
 
 from astra._internal.analysis import universes
 from astra._internal.analysis.stack import Element, Identity, Pointer, Resolution, Stack
-from astra._internal.analysis.universes import Building, Chain, Run, Selection, built, own_universes
+from astra._internal.analysis.universes import At, Selection
 from astra._internal.documents.catalogue import Catalogue
 from astra.model.diagnostic import Diagnostic, Location
 
@@ -34,38 +34,59 @@ class Context:
         """A diagnostic for `code`, at its rule's level."""
         return self.catalogue.diagnostic(code, message, location, related)
 
-    def named(self, universes: Iterable[Element], file: Identity) -> str:
-        """Universes as a message about `file` names them: `u1` and `u2` for its analysis's own,
-        and `v1` of `subanalysis` for those of the analysis in another folder."""
-        by_analysis: dict[Identity, list[str]] = {}
-        for universe in universes:
-            by_analysis.setdefault(universe.analysis, []).append(f"`{universe.id}`")
+    def named(self, elements: Iterable[Element], file: Identity) -> str:
+        """Universes, or outputs, as a message about `file` names them: `u1` and `u2` for those of
+        its own, a universe being its top analysis's, and `v1` of `upstream` for others."""
+        by_analysis: dict[Identity | None, list[str]] = {}
+        for element in elements:
+            own = element.analysis == (file.top if element.kind == "universe" else file)
+            by_analysis.setdefault(None if own else element.analysis, []).append(f"`{element.id}`")
         each = [
-            _listed(ids) if analysis == file else f"{_listed(ids)} of `{analysis}`"
+            _listed(ids) if analysis is None else f"{_listed(ids)} of {self.spelled(analysis)}"
             for analysis, ids in by_analysis.items()
         ]
         return _listed(each)
+
+    def spelled(self, analysis: Identity) -> str:
+        """An `astra.yaml` as a message names it: by its canonical address, or as the analysis."""
+        key = self.keys.get(analysis)
+        return "the analysis" if key == "" else f"`{analysis if key is None else key}`"
+
+    @cached_property
+    def keys(self) -> Mapping[Identity, str]:
+        """Each `astra.yaml` of the stack that a declaration reaches, by its canonical address:
+        the shortest chain of declarations that reaches it from the analysis, among equals the
+        first in alphabetical order, its ids joined by dots; "" for the analysis itself."""
+        chains: dict[Identity, tuple[str, ...]] = {self.stack.root: ()}
+        reached = [self.stack.root]
+        while reached:
+            found: dict[Identity, tuple[str, ...]] = {}
+            for owner in reached:
+                for id_, declaration in self.stack.analyses[owner].declarations.items():
+                    target, chain = declaration.reached, (*chains[owner], id_)
+                    if target is None or target in chains:
+                        continue
+                    if target not in found or chain < found[target]:
+                        found[target] = chain
+            chains |= found
+            reached = list(found)
+        return MappingProxyType({identity: ".".join(chain) for identity, chain in chains.items()})
 
     # --- what universes.py derives ---
 
     @cached_property
     def selections(self) -> Mapping[Element, Selection | None]:
-        """Every universe's effective selection, None where it has none."""
+        """Every universe's selections, None where it has none."""
         return universes.selections(self.stack, self.written)
-
-    @cached_property
-    def imports(self) -> Mapping[tuple[Identity, str], Element | None]:
-        """The universe each import names, by its file's analysis and its id."""
-        return universes.imports(self.stack)
 
     @cached_property
     def pins(self) -> Mapping[Resolution, Element | None]:
         """The universe each pin names."""
-        return universes.pins(self.stack, self.imports)
+        return universes.pins(self.stack)
 
     @cached_property
     def per_universe(self) -> frozenset[Element]:
-        """The outputs built per universe."""
+        """The outputs with results per universe."""
         return universes.per_universe(self.stack)
 
     @cached_property
@@ -80,118 +101,26 @@ class Context:
 
     @cached_property
     def written(self) -> Mapping[Element, tuple[Resolution, ...]]:
-        """The addresses each decision, output, switch and universe writes."""
+        """The addresses each output, switch and universe writes."""
         return universes.written(self.stack)
 
     @cached_property
     def meaning(self) -> universes.Meaning:
-        """What each switch takes, and whether each element is built, in each universe (Elements
-        *takes*, Results *built*)."""
+        """What each switch takes, and whether each element has a result, in each universe
+        (Elements *takes*, Results *has a result*)."""
         return universes.Meaning(
             self.stack, self.written, self.selections, self.pins, self.per_universe, self.cycles
         )
 
     @cached_property
-    def runs(self) -> Mapping[Identity, Run]:
-        """For each analysis of the stack, what it reaches, plans and uses with itself driving
-        (Results *uses*): each analysis's own universes are judged on its own run."""
-        return MappingProxyType(
-            {
-                member.identity: universes.run(
-                    self.stack,
-                    self.meaning,
-                    self.written,
-                    self.selections,
-                    self.pins,
-                    self.per_universe,
-                    self.cycles,
-                    member.identity,
-                )
-                for member, _ in self.stack.determined()
-            }
-        )
+    def results(self) -> tuple[At, ...]:
+        """The results of the analysis, and the results from a commit they read
+        (`universes.results`)."""
+        return universes.results(self.stack, self.meaning, self.written, self.per_universe)
 
-    @cached_property
-    def driven(self) -> Mapping[Identity, tuple[Chain, ...]]:
-        """The chains of declarations each analysis's universes drive (Elements *chain*, *drives*):
-        through a declaration with no key and no `commit` where none of its analysis's decisions is
-        used, or may be, in a universe of the analysis driving."""
-        return universes.driven(self.stack, self._used, self._maybe)
-
-    @cached_property
-    def unsettled(self) -> Mapping[Identity, frozenset[Chain]]:
-        """For each analysis driving, the chains whose driving is undetermined."""
-        return universes.unsettled(self.stack, self._used, self._maybe)
-
-    @cached_property
-    def _used(self) -> universes.Used:
-        return self._over_universes(lambda run: run.used)
-
-    @cached_property
-    def _maybe(self) -> universes.Used:
-        return self._over_universes(lambda run: run.maybe)
-
-    def _over_universes(
-        self, field: Callable[[Run], Mapping[Element, frozenset[Element]]]
-    ) -> universes.Used:
-        """For each analysis, the union of `field` of its run over its own universes."""
-        found: dict[Identity, frozenset[Element]] = {}
-        for identity, run in self.runs.items():
-            each = field(run)
-            found[identity] = frozenset().union(
-                *(
-                    each.get(universe, frozenset())
-                    for universe in own_universes(self.stack, identity)
-                )
-            )
-        return MappingProxyType(found)
-
-    @cached_property
-    def building(self) -> Building:
-        """What the root reaches and plans, the universes built, and its planned results whose
-        analysis is built in their universe."""
-        return universes.building(self.stack, self.runs[self.stack.root], self.driven)
-
-    def used(self, universe: Element) -> frozenset[Element]:
-        """The decisions `universe` uses, with its own analysis driving (Results *uses*)."""
-        run = self.runs.get(universe.analysis)
-        return frozenset() if run is None else run.used.get(universe, frozenset())
-
-    def maybe(self, universe: Element) -> frozenset[Element]:
-        """The decisions whose use in `universe`, with its own analysis driving, is undetermined."""
-        run = self.runs.get(universe.analysis)
-        return frozenset() if run is None else run.maybe.get(universe, frozenset())
-
-    def built(self, element: Element, universe: Element | None) -> bool | None:
-        """Whether `element` is built in `universe` (Results *built*; `Meaning.built`)."""
-        return self.meaning.built(element, universe)
-
-    def unsettled_in(self, universe: Element) -> frozenset[Identity]:
-        """The analyses that a universe's analysis's universes reach only through a chain whose
-        driving is undetermined, and the analyses those declare, directly or not: whether they
-        are built in `universe` is undetermined."""
-        return self._unsettled_in.get(universe.analysis, frozenset())
-
-    @cached_property
-    def _unsettled_in(self) -> Mapping[Identity, frozenset[Identity]]:
-        found: dict[Identity, frozenset[Identity]] = {}
-        for identity, chains in self.unsettled.items():
-            reached: set[Identity] = set()
-            todo = [chain[-1].reached for chain in chains]
-            while todo:
-                current = todo.pop()
-                if current is None or current in reached:
-                    continue
-                reached.add(current)
-                todo.extend(d.reached for d in self.stack.analyses[current].declarations.values())
-            found[identity] = frozenset(reached - set(built(self.driven[identity], identity)))
-        return MappingProxyType(found)
-
-    def unsettled_through(self, entry: Resolution) -> bool:
-        """Whether `entry`'s chain of declarations goes through one whose driving, from its own
-        file, is undetermined."""
-        chains = self.unsettled.get(entry.file, frozenset())
-        return any(entry.chain[:end] in chains for end in range(1, len(entry.chain) + 1))
+    def has_result(self, element: Element, universe: Element | None) -> bool | None:
+        """Whether `element` has a result in `universe` (Results *has a result*)."""
+        return self.meaning.has_result(element, universe)
 
     # --- when a rule isn't checked ---
 

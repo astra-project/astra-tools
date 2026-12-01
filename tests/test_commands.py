@@ -12,7 +12,7 @@ from click.testing import CliRunner, Result
 from astra import api
 from astra._internal.analysis.stack import bind
 from astra._internal.sources.reader import worktree
-from astra.cli import main, read_stack
+from astra.cli import main
 from tests.conftest import MINIMAL, analysis, git, git_init, repository
 
 
@@ -20,23 +20,23 @@ def astra(*args: str) -> Result:
     return CliRunner().invoke(main, list(args))
 
 
-# --- read_stack ---
+# --- the stack ---
 
 
-def test_read_stack_gives_the_stack_of_an_analysis_that_neednt_be_valid(tmp_path: Path) -> None:
-    """Every analysis of the stack of the analysis in a folder, the root first, with the schema
-    diagnostics of a declared file that isn't a valid document; none where the root's file
-    isn't one."""
+def test_the_stack_of_an_analysis_that_neednt_be_valid_is_read_from_the_top(
+    tmp_path: Path,
+) -> None:
+    """Every `astra.yaml` of the stack of the analysis at the top of the repository that holds
+    a folder, the analysis's first, with the schema diagnostics of a declared file that isn't a
+    valid document; none where the analysis's file isn't one."""
     root = MINIMAL + "analyses: {sub: {path: sub}}\n"
     top = repository(tmp_path, {"astra.yaml": root, "sub/astra.yaml": MINIMAL + "name: x\n"})
-    stack = read_stack(top)
+    stack, diagnostics = bind(worktree(top / "sub"))
     assert stack is not None
     assert [str(identity) for identity in stack.analyses] == [".", "sub"]
-    assert [(d.code, d.location.file) for d in bind(*worktree(top))[1]] == [
-        ("UNKNOWN_FIELD", "sub/astra.yaml")
-    ]
+    assert [(d.code, d.location.file) for d in diagnostics] == [("UNKNOWN_FIELD", "sub/astra.yaml")]
     (top / "astra.yaml").write_text(MINIMAL + "name: x\n")
-    assert read_stack(top) is None
+    assert bind(worktree(top))[0] is None
 
 
 # --- info ---
@@ -84,40 +84,39 @@ outputs:
 """
 
 
-VALID = ROOT.replace("  missing: {path: nothere}\n", "").replace(", subanalysis.decision1: a", "")
-"""`ROOT` without what makes it invalid: a declaration that reaches nothing, and a selection for
-a decision no result of the universe uses."""
+VALID = ROOT.replace("  missing: {path: nothere}\n", "")
+"""`ROOT` without what makes it invalid: a declaration that reaches nothing."""
 
 
 def test_info_shows_the_analysis_in_brief(tmp_path: Path) -> None:
-    """The driving analysis's label and counts, then its inputs, outputs, decisions and
-    universes, each universe with what it selects; then each analysis it declares. A switch is
-    no output of the resolved analysis, so none is shown; it shows in what is planned, as
-    `output1` is built only where the switch takes it."""
+    """The analysis's label and counts, then its inputs, outputs, decisions and universes, each
+    universe with what it selects; then each `astra.yaml` it declares. A switch is no output, so
+    none is shown, and it makes no result: `output1` has one in each universe, and so has the
+    sub-analysis's."""
     files = {"astra.yaml": MINIMAL, "subanalysis/astra.yaml": SUBANALYSIS, "data/input1.csv": "1\n"}
     top = repository(tmp_path, files)
-    switch = "  switch1:\n    switch: decision1\n    cases: {a: output1, b: input1}\nuniverses:\n"
-    repository(top, {"astra.yaml": VALID.replace("universes:\n", switch, 1)})
+    switch = "switches:\n  switch1:\n    decision: decision1\n    cases: {a: output1, b: input1}\n"
+    repository(top, {"astra.yaml": VALID.replace("universes:\n", switch + "universes:\n", 1)})
     result = astra("info", "-f", str(top / "astra.yaml"))
     assert result.exit_code == 0
     lines = result.stdout.splitlines()
     assert lines[:2] == ["Example analysis", "Spec version: 0.1.0"]
     assert "Inputs: 1 | Outputs: 1 | Decisions: 1 | Universes: 2" in lines
     assert "Layout: 1 sub-analysis in subanalysis/" in lines
-    assert "Planned results: 1" in lines
+    assert "Results: 4" in lines
     shown = " ".join(result.stdout.split())
     for part in ("Inputs:", "Outputs:", "Decisions:", "Universes:"):
         assert f"\n{part}\n" in result.stdout
     assert "input1 │ data/input1.csv" in shown
     assert "output1 │ metric │ json" in shown and "switch1" not in shown
     assert "decision1:" in shown and "Analysis: subanalysis" in shown
-    # The effective selection: `u2` is derived from `u1`, and selects `b` itself.
-    assert "  u1: decisions.decision1 = a" in lines
-    assert "  u2: decisions.decision1 = b" in lines
+    # Each universe's selections: `u2` is derived from `u1`, and selects `b` itself.
+    assert "  u1: decisions.decision1 = a, subanalysis.decisions.decision1 = a" in lines
+    assert "  u2: decisions.decision1 = b, subanalysis.decisions.decision1 = a" in lines
 
 
-def test_info_shows_each_other_analysis_of_the_stack_after_the_driving_one(tmp_path: Path) -> None:
-    """Each analysis the driving one declares, directly or not, by its key and its file, one
+def test_info_shows_each_other_astra_yaml_of_the_stack_after_the_analysis(tmp_path: Path) -> None:
+    """Each `astra.yaml` the analysis declares, directly or not, by its key and its file, one
     at a commit with the commit."""
     files = {"astra.yaml": MINIMAL, "subanalysis/astra.yaml": SUBANALYSIS, "data/input1.csv": "1\n"}
     top = repository(tmp_path, files)

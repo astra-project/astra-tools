@@ -1,23 +1,22 @@
 """Binding: the analysis stack, read once each, with every address resolved.
 
-`bind` reads the root's `astra.yaml` and follows every declaration, reading each analysis once
-by its identity: its folder, from the top of the root's working tree or of the repository it
-is read in, and the commit it is read at, or None for the working tree. A
-declaration by `path` alone is read as the declaring analysis is; one with a `commit` at that
-commit, through a `CommitReader`, in the repository that holds the declaring file or, in a file
-read from a remote, from that remote; one with a `url` at the top of that repository, from its
-store in the cache (`sources.remote`). Each file is loaded (`load`) and checked by the contract
-(`contract`); one that breaks a parse or schema rule, or `UNSUPPORTED_SPEC_VERSION`, isn't a
-valid document, its declarations aren't followed and its analysis is undetermined. Inside an
-analysis read at a commit, each diagnostic's location carries the commit, and the URL it was
-got from.
+`bind` reads the `astra.yaml` at the top of the tree a reader reads, the analysis, and follows
+every declaration, reading each `astra.yaml` once by its identity: its folder, from the top of
+the repository it is read in, and the commit it is read at, or None for the working tree. A
+declaration by `path` alone is read as the declaring file is, and stays in its repository; one
+with a `commit` names the top of the repository that holds the declaring file, or, in a file
+read from a remote, of that remote, at that commit, through a `CommitReader`; one with a `url`
+the top of that repository at its commit, from its store in the cache (`sources.remote`). Each
+file is loaded (`load`) and checked by the contract (`contract`); one that breaks a parse or
+schema rule, or `UNSUPPORTED_SPEC_VERSION`, isn't a valid document, its declarations aren't
+followed and its analysis is undetermined. Inside an analysis read at a commit, each
+diagnostic's location carries the commit, and the URL it was got from.
 
 Each declaration keeps what it reached, or why it reached nothing. Every address of every valid
-file is then resolved through its chain of declarations to an element, an analysis's
-identity, a kind and an id, or to nothing. A switch is an element of its own kind, and its
-addresses, its `switch` and its cases by option, are also kept by switch (`Stack.switches`;
-Elements *switch*). Binding reports nothing about addresses or declarations: the rules do
-(`rules`).
+file is then resolved through its chain of declarations to an element, the identity of the
+`astra.yaml` that holds it, a kind and an id, or to nothing. A switch's addresses, its
+`decision` and its cases by option, are also kept by switch (`Stack.switches`). Binding reports
+nothing about addresses or declarations: the rules do (`rules`).
 """
 
 from __future__ import annotations
@@ -31,15 +30,10 @@ from typing import Literal
 from astra._internal.documents.catalogue import Catalogue, json_pointer
 from astra._internal.documents.contract import Contract
 from astra._internal.documents.document import Analysis, AnalysisDeclaration
-from astra._internal.documents.grammar import (
-    Address,
-    parse_address,
-    parse_option_reference,
-    parse_reference,
-)
+from astra._internal.documents.grammar import Address, parse_address, parse_reference
 from astra._internal.documents.load import Document, ParseError, load_yaml
 from astra._internal.sources import paths
-from astra._internal.sources.reader import CommitReader, Reader, UnreachableError, read_at
+from astra._internal.sources.reader import CommitReader, Reader, read_at
 from astra._internal.sources.remote import Remotes
 from astra.model.diagnostic import Diagnostic, Location
 
@@ -48,12 +42,19 @@ Pointer = tuple[str | int, ...]
 
 @dataclass(frozen=True)
 class Identity:
-    """What an analysis is known by (Elements *identity*): its folder, as a path from the top of the
-    repository it is read in or, read in the working tree, from the top of the root's working
-    tree ("" for the top), and the commit it is read at, None for the working tree."""
+    """What an `astra.yaml` of the stack is known by: its folder, as a path from the top of the
+    repository it is read in ("" for the top), and the commit it is read at, None for the
+    working tree. One folder at one commit is one analysis or sub-analysis however it is
+    declared."""
 
     folder: str
     commit: str | None = None
+
+    @property
+    def top(self) -> Identity:
+        """The analysis at the top of the repository this is read in, in the same tree: the one
+        whose universes set its decisions and name its pins."""
+        return Identity("", self.commit)
 
     def __str__(self) -> str:
         folder = self.folder or "."
@@ -65,13 +66,14 @@ Outcome = Literal["reached", "invalid", "outside", "missing", "absent", "unreach
 
 - `reached`: an analysis whose `astra.yaml` is a valid document;
 - `invalid`: an analysis whose file isn't one, so undetermined;
-- `outside`: nothing, since its `path` goes above the top (`DECLARATION_OUTSIDE_REPOSITORY`);
-- `missing`: nothing, since its folder holds no `astra.yaml` file, reached through no symlink
-  (`MISSING_DECLARED_ANALYSIS`);
+- `outside`: nothing, since its `path` goes above the top, or into another repository
+  (`DECLARATION_OUTSIDE_REPOSITORY`);
+- `missing`: nothing, since its folder holds no `astra.yaml` file, reached through no symlink,
+  or, with a `commit`, isn't the top of its repository (`MISSING_DECLARED_ANALYSIS`);
 - `absent`: nothing, since the repository that holds the declaring file hasn't its `commit`
   (`COMMIT_NOT_FOUND`);
-- `unreachable`: nothing, since a commit its analysis is read from can't be got from its
-  remote (`REMOTE_UNREACHABLE`).
+- `unreachable`: nothing, since its commit can't be got from its remote
+  (`REMOTE_UNREACHABLE`).
 
 Every outcome but `reached` leaves the declared analysis undetermined.
 """
@@ -87,7 +89,7 @@ class Declaration:
     outcome: Outcome
     folder: str | None = None  # the folder its `path` names, tidied; None above the top
     reached: Identity | None = None  # set where the outcome is `reached` or `invalid`
-    unreachable: tuple[str | None, str] | None = None  # the URL and commit that can't be got
+    unreachable: tuple[str, str] | None = None  # the URL and commit that can't be got
 
 
 @dataclass(frozen=True)
@@ -104,48 +106,32 @@ class Member:
 
 
 Kind = Literal["input", "output", "switch", "decision", "universe"]
-"""An element's kind. A switch is an entry of `outputs` (Elements *switch*), but never of kind
-`output`, as an import is never of kind `universe`: what wants a result, a record or a place
-meets no switch, and each field that takes an output takes a switch too (`TAKES`)."""
+"""An element's kind."""
 
 
 @dataclass(frozen=True)
 class Element:
-    """An element an address resolves to: an analysis, known by its identity, a kind and an id.
-    Two addresses that resolve to one Element are two spellings of it."""
+    """An element an address resolves to: the `astra.yaml` that holds it, known by its identity,
+    a kind and an id. Two addresses that resolve to one Element are two spellings of it."""
 
     analysis: Identity
     kind: Kind
     id: str
 
 
-Field = Literal[
-    "inputs",
-    "decisions",
-    "switch",
-    "case",
-    "requires",
-    "incompatible_with",
-    "selection",
-    "artifact",
-    "import",
-]
-"""Where an address is written: `Output.inputs`; `Output.decisions`; `switch`,
-a switch's `switch`; `case`, a value of a switch's `cases`; `Option.requires` and
-`Option.incompatible_with`; a key of `Universe.decisions` (`selection`); `Evidence.artifact`;
-and an import's `analysis` then `.` and its `universe`."""
+Field = Literal["inputs", "decisions", "decision", "case", "selection", "artifact"]
+"""Where an address is written: `Output.inputs`; `Output.decisions`; `decision`, a switch's
+`decision`; `case`, a value of a switch's `cases`; a key of `Universe.decisions` (`selection`);
+and `Evidence.artifact`."""
 
 TAKES: Mapping[Field, tuple[Kind, ...]] = MappingProxyType(
     {
         "inputs": ("input", "output", "switch"),  # an id two kinds share names nothing
         "decisions": ("decision",),
-        "switch": ("decision",),
+        "decision": ("decision",),
         "case": ("input", "output", "switch"),
-        "requires": ("decision",),
-        "incompatible_with": ("decision",),
         "selection": ("decision",),
-        "artifact": ("output", "switch"),
-        "import": ("universe",),
+        "artifact": ("output",),
     }
 )
 """The kinds of element each field's address resolves to (Rules `UNRESOLVED_ADDRESS`). An
@@ -158,16 +144,15 @@ class Resolution:
     """One address as written, and what it resolves to."""
 
     file: Identity  # the analysis whose astra.yaml writes it, where it is read
-    owner: Element | None  # the output, switch, decision or entry of `universes` it is written
-    # in; None for evidence
+    owner: Element | None  # the output, switch or entry of `universes` it is written in; None
+    # for evidence
     field: Field
     pointer: Pointer  # where it is written; for a key of Universe.decisions, the map
     key: str | None  # the key of Universe.decisions; otherwise None
-    written: str  # the value as written; for an import, `analysis.universe`
-    address: Address  # without a pin or an option
-    pin: str | None  # a reference's pin
-    option: str | None  # the option a constraint or a selection names or, for a case, the option
-    # it is keyed by
+    written: str  # the value as written
+    address: Address  # without a pin
+    pin: str | None  # a pinned address's pin
+    option: str | None  # the option a selection names or, for a case, the option it is keyed by
     chain: tuple[Declaration, ...]  # the declarations it goes through, as far as they resolve
     element: Element | None  # None where it names nothing
     undetermined: bool  # it goes through a declaration whose analysis is undetermined
@@ -175,34 +160,28 @@ class Resolution:
 
 @dataclass(frozen=True)
 class Switch:
-    """A switch's addresses as resolved (Elements *switch*): its `switch`, and its `cases` by
-    option."""
+    """A switch's addresses as resolved: its `decision`, and its `cases` by option."""
 
-    decision: Resolution  # field "switch"
+    decision: Resolution  # field "decision"
     cases: Mapping[str, Resolution]  # field "case", by the option id each is keyed by
 
 
 @dataclass(frozen=True)
 class Stack:
-    """The root and every analysis it declares, directly or through others (Rules *stack*)."""
+    """The analysis and every `astra.yaml` it reaches through declarations (Rules *stack*)."""
 
-    root: Identity
+    root: Identity  # the analysis at the top of the tree read
     analyses: Mapping[Identity, Member]  # in the order they were reached, the root first
     resolutions: tuple[Resolution, ...]  # every address of every valid file
     switches: Mapping[Element, Switch]  # every switch of every valid file, as `resolutions`
     # orders them
 
     def analysis(self, identity: Identity) -> Analysis:
-        """The content of `identity`'s file, which is a valid document: every analysis an
-        address resolves into, or a key drives, is one."""
+        """The content of `identity`'s file, which is a valid document: every one an address
+        resolves into is one."""
         analysis = self.analyses[identity].analysis
         assert analysis is not None
         return analysis
-
-    def element(self, address: str, kind: Kind) -> Element | None:
-        """The element of kind `kind` that `address` names, read in the root's file; None
-        where it names none."""
-        return _resolve(self.analyses, self.root, parse_address(address), (kind,))[1]
 
     def determined(self) -> Iterator[tuple[Member, Analysis]]:
         """Each analysis whose file is a valid document, with its content: those the validator
@@ -231,13 +210,13 @@ class _Place:
 
 
 def bind(
-    reader: Reader, root: str, catalogue: Catalogue | None = None, remotes: Remotes | None = None
+    reader: Reader, catalogue: Catalogue | None = None, remotes: Remotes | None = None
 ) -> tuple[Stack | None, tuple[Diagnostic, ...]]:
-    """The stack whose root is the analysis in the folder `root` of `reader` ("" for its top),
-    and the parse and schema diagnostics of its files. The stack is None where the root's file
-    isn't a valid document, and where the root is in no repository, whose declarations aren't
-    followed. Commits are got from remotes through `remotes`. Raises OSError where a file that
-    is there can't be read."""
+    """The stack of the analysis at the top of the tree `reader` reads, and the parse and schema
+    diagnostics of its files. The stack is None where the analysis's file isn't a valid
+    document, and where it is in no repository, whose declarations aren't followed. Commits are
+    got from remotes through `remotes`. Raises OSError where a file that is there can't be
+    read."""
     catalogue = catalogue or Catalogue.load()
     contract = Contract.load(catalogue)
     remotes = remotes or Remotes()
@@ -259,7 +238,7 @@ def bind(
         return analysis
 
     commit, url = read_at(reader)
-    top = _Place(Identity(root, commit), reader, url)
+    top = _Place(Identity("", commit), reader, url)
     if read(top) is None or reader.repo is None:
         return None, tuple(diagnostics)
     todo = [top]
@@ -304,59 +283,60 @@ def _status(
 def _follow(
     remotes: Remotes, owner: _Place, id_: str, declared: AnalysisDeclaration
 ) -> tuple[Declaration, _Place | None]:
-    """What a declaration of `owner`'s file reaches, and where that analysis is read: by `path`
-    alone, as `owner` is read; with a `commit`, the `path` at that commit, in the repository that
-    holds the declaring file or, in a file read from a remote, from that remote; with a `url`,
-    the top of that repository at its commit. At a commit, a path that crosses a gitlink is read
-    in the submodule's repository, at the commit the gitlink pins."""
+    """What a declaration of `owner`'s file reaches, and where that file is read: by `path`
+    alone, as `owner` is read, a folder of its repository; with a `commit`, the top of the
+    repository that holds the declaring file or, in a file read from a remote, of that remote,
+    at that commit; with a `url`, the top of that repository at its commit."""
 
     def stop(
-        outcome: Outcome, folder: str | None, unreachable: tuple[str | None, str] | None = None
+        outcome: Outcome, folder: str | None, unreachable: tuple[str, str] | None = None
     ) -> tuple[Declaration, None]:
         return Declaration(owner.identity, id_, declared, outcome, folder, None, unreachable), None
 
-    commit = declared.commit
+    commit, reader, url = declared.commit, owner.reader, owner.url
     folder: str | None
     if declared.url is not None:
         assert commit is not None  # URL_WITHOUT_COMMIT is the schema's
         folder, repo = "", remotes.get(declared.url, commit)
         if repo is None:
             return stop("unreachable", folder, (declared.url, commit))
-        reader: Reader = CommitReader(repo, commit, declared.url, remotes)
-    elif commit is not None:
+        reader, url = CommitReader(repo, commit, declared.url, remotes), declared.url
+    else:
         assert declared.path is not None  # INVALID_DECLARATION_SOURCE is the schema's
-        holder, base = owner.reader.holding(owner.identity.folder)
-        folder = paths.join(base, declared.path)
-        if owner.url is None:  # a file not read from a remote: its own repository's commit
-            if not holder.has_commit(commit):
-                return stop("absent", folder)
-            reader = CommitReader(holder, commit, None, remotes)
-        else:
-            repo = remotes.get(owner.url, commit)
-            if repo is None:
-                return stop("unreachable", folder, (owner.url, commit))
-            reader = CommitReader(repo, commit, owner.url, remotes)
-    else:
-        assert declared.path is not None
-        folder, reader = paths.join(owner.identity.folder, declared.path), owner.reader
-    if folder is None:
-        return stop("outside", None)
-    file = posixpath.join(folder, "astra.yaml")
-    if isinstance(reader, CommitReader):
-        try:
-            found = reader.locate(file)
-        except UnreachableError as error:
-            return stop("unreachable", folder, (error.url, error.commit))
-        if found is None:
-            return stop("missing", folder)
-        inner, path = found
-        place = _Place(Identity(posixpath.dirname(path), inner.commit), inner, inner.url)
-    else:
-        entry = reader.stat(file)
-        if entry is None or entry.kind != "file":
-            return stop("missing", folder)
-        place = _Place(Identity(folder), reader, None)
+        folder = paths.join(owner.identity.folder, declared.path)
+        if folder is None:
+            return stop("outside", None)
+        if commit is not None:
+            if url is None:  # a file of the local repository: its own commit
+                repo = owner.reader.repo
+                assert repo is not None  # a stack is bound only in a repository
+                if not repo.has_commit(commit):
+                    return stop("absent", folder)
+            else:  # a file read from a remote: that remote's
+                repo = remotes.get(url, commit)
+                if repo is None:
+                    return stop("unreachable", folder, (url, commit))
+            if folder:  # with a commit, the top of a repository
+                return stop("missing", folder)
+            reader = CommitReader(repo, commit, url, remotes)
+        elif _another_repository(reader, folder):
+            return stop("outside", folder)
+    entry = reader.stat(posixpath.join(folder, "astra.yaml"))
+    if entry is None or entry.kind != "file":
+        return stop("missing", folder)
+    place = _Place(Identity(folder, read_at(reader)[0]), reader, url)
     return Declaration(owner.identity, id_, declared, "reached", folder, place.identity), place
+
+
+def _another_repository(reader: Reader, folder: str) -> bool:
+    """Whether `folder`, or a folder on the way to it, is the top of another repository: a
+    gitlink."""
+    segments = folder.split("/") if folder else []
+    for count in range(1, len(segments) + 1):
+        entry = reader.stat("/".join(segments[:count]))
+        if entry is not None and entry.kind == "gitlink":
+            return True
+    return False
 
 
 def _resolutions(
@@ -376,54 +356,33 @@ def _resolutions(
         option: str | None = None,
     ) -> Resolution:
         chain, element, undetermined = _resolve(members, file, address, TAKES[field])
-        if field == "import" and element is not None and element.analysis == file:
-            element = None  # an import names another analysis's universe
         return Resolution(
             file, owner, field, pointer, key, written, address, pin, option, chain, element,
             undetermined,
         )  # fmt: skip
 
-    def constraints(
-        owner: Element, field: Field, at: Pointer, written: Sequence[str]
-    ) -> Iterator[Resolution]:
-        for index, text in enumerate(written):
-            reference = parse_option_reference(text)
-            pointer = (*at, field, index)
-            yield resolve(owner, field, pointer, text, reference.decision, option=reference.option)
-
     for id_, output in analysis.outputs.items():
-        at: Pointer = ("outputs", id_)
-        if output.switch is not None:  # its `switch`, then its cases in the file's order
-            owner = Element(file, "switch", id_)
-            pointer = (*at, "switch")
-            yield resolve(owner, "switch", pointer, output.switch, parse_address(output.switch))
-            for option_id, text in output.cases.items():
-                reference = parse_reference(text)
-                pointer = (*at, "cases", option_id)
-                yield resolve(
-                    owner, "case", pointer, text, reference.address, pin=reference.pin,
-                    option=option_id,
-                )  # fmt: skip
-            continue
         owner = Element(file, "output", id_)
         for index, text in enumerate(output.inputs):
             reference = parse_reference(text)
-            pointer = (*at, "inputs", index)
+            pointer: Pointer = ("outputs", id_, "inputs", index)
             yield resolve(owner, "inputs", pointer, text, reference.address, pin=reference.pin)
         for index, text in enumerate(output.decisions):
-            pointer = (*at, "decisions", index)
+            pointer = ("outputs", id_, "decisions", index)
             yield resolve(owner, "decisions", pointer, text, parse_address(text))
-    for id_, decision in analysis.decisions.items():
-        owner = Element(file, "decision", id_)
-        for option_id, option in decision.options.items():
-            at = ("decisions", id_, "options", option_id)
-            yield from constraints(owner, "requires", at, option.requires)
-            yield from constraints(owner, "incompatible_with", at, option.incompatible_with)
+    for id_, switch in analysis.switches.items():  # its `decision`, then its cases in order
+        owner = Element(file, "switch", id_)
+        pointer = ("switches", id_, "decision")
+        yield resolve(owner, "decision", pointer, switch.decision, parse_address(switch.decision))
+        for option_id, text in switch.cases.items():
+            reference = parse_reference(text)
+            pointer = ("switches", id_, "cases", option_id)
+            yield resolve(
+                owner, "case", pointer, text, reference.address, pin=reference.pin,
+                option=option_id,
+            )  # fmt: skip
     for id_, universe in analysis.universes.items():
         owner = Element(file, "universe", id_)
-        if universe.analysis is not None and universe.universe is not None:
-            written = f"{universe.analysis}.{universe.universe}"
-            yield resolve(owner, "import", ("universes", id_), written, parse_address(written))
         for text, option_id in universe.decisions.items():
             pointer = ("universes", id_, "decisions")
             address = parse_address(text)
@@ -465,13 +424,13 @@ def _resolve(
 
 
 def _switches(resolutions: Sequence[Resolution]) -> Mapping[Element, Switch]:
-    """Each switch, with its `switch` and its cases as resolved: a switch's `switch` comes before
-    its cases in `resolutions` (`_resolutions`)."""
+    """Each switch, with its `decision` and its cases as resolved: a switch's `decision` comes
+    before its cases in `resolutions` (`_resolutions`)."""
     decisions: dict[Element, Resolution] = {}
     cases: dict[Element, dict[str, Resolution]] = {}
     for resolution in resolutions:
         owner, option = resolution.owner, resolution.option
-        if resolution.field == "switch":
+        if resolution.field == "decision":
             assert owner is not None  # the switch it is written in
             decisions[owner], cases[owner] = resolution, {}
         elif resolution.field == "case":
@@ -486,9 +445,9 @@ def _elements(analysis: Analysis, kind: Kind) -> Mapping[str, object]:
     if kind == "input":
         return analysis.inputs
     if kind == "output":
-        return {id_: o for id_, o in analysis.outputs.items() if not o.is_switch}
+        return analysis.outputs
     if kind == "switch":
-        return {id_: o for id_, o in analysis.outputs.items() if o.is_switch}
+        return analysis.switches
     if kind == "decision":
         return analysis.decisions
-    return {id_: u for id_, u in analysis.universes.items() if not u.is_import}
+    return analysis.universes

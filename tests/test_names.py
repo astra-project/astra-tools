@@ -1,10 +1,10 @@
-"""Names: `UNRESOLVED_ADDRESS`, in every field its rows list (Rules), a switch's `switch` and
-cases too, and in an `artifact` that names a switch with a case on an input; and where it isn't
-checked: through an undetermined analysis, under a name that names nothing, or on a cycle.
+"""Names: `UNRESOLVED_ADDRESS`, in every field its rows list (Rules), a switch's `decision` and
+cases too, an `artifact` that names a switch, a decision named through a declaration with a
+`commit`, and what varies between universes read without a pin through one; and where it isn't
+checked: through an undetermined analysis, or for an id two kinds share.
 
-The breaking cases share one stack, whose every address names nothing but the switch an
-`artifact` cites; the keeping ones another, whose every address resolves, through spellings,
-`self: {path: .}` and `..` too."""
+The breaking cases share one stack, whose every address names nothing; the keeping ones another,
+whose every address resolves, through spellings, `self: {path: .}` and `..` too."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from astra import api
-from tests.conftest import repository
+from tests.conftest import head, repository
 
 SUB = """\
 spec_version: "0.1.0"
@@ -32,13 +32,8 @@ outputs:
     decisions: [decision1]
     recipe:
       command: python make.py '{output}'
-universes:
-  v1:
-    decisions: {decision1: a}
-  sub_v1: {analysis: parent, universe: u1}
 """
-"""The declared analysis `sub`, with a universe `v1` of its own, an import, and an output
-reading one of its parent's through `..`."""
+"""The sub-analysis `sub`, with an output reading one of its parent's through `..`."""
 
 BROKEN = """\
 spec_version: "0.1.0"
@@ -49,27 +44,21 @@ inputs:
   input1: {path: data/input1.csv}
 decisions:
   decision1:
-    options:
-      a:
-        requires: [decision9.a]
-        incompatible_with: [sub.nothere.decision1.a]
-      b: {}
+    options: {a: {}, b: {}}
 outputs:
   output1:
     type: metric
     format: json
-    inputs: [input9, sub.output9, nothere.output1, sub.decision1#v1]
+    inputs: [input9, sub.output9, nothere.output1, sub.decision1#u1]
     decisions: [decision9, sub.output1]
     recipe:
       command: python make.py '{output}'
+switches:
   switch9:
-    switch: nothere
+    decision: nothere
     cases: {a: nothing}
   gate:
-    switch: decision1
-    cases: {a: output1, b: on_input}
-  on_input:
-    switch: decision1
+    decision: decision1
     cases: {a: output1, b: input1}
 universes:
   u1:
@@ -77,13 +66,9 @@ universes:
   u2:
     derived_from: u1
     decisions: {decision1: b}
-  imp1: {analysis: nothere, universe: v1}
-  imp2: {analysis: sub, universe: v9}
-  imp3: {analysis: sub, universe: sub_v1}
-  imp4: {analysis: self, universe: u1}
 findings:
   insight1:
-    claim: The input isn't an output.
+    claim: The input isn't an output, nor is the switch.
     evidence: [{artifact: input1}, {artifact: gate}]
 """
 
@@ -97,16 +82,12 @@ inputs:
   input1: {path: data/input1.csv}
 decisions:
   decision1:
-    options:
-      a:
-        requires: [again.decision1.a]
-        incompatible_with: [self.decision1.b]
-      b: {}
+    options: {a: {}, b: {}}
 outputs:
   output1:
     type: metric
     format: json
-    inputs: [input1, sub.output1#v1, again.output1, sub.parent.input1, self.output2]
+    inputs: [input1, sub.output1#u1, again.output1, sub.parent.input1, self.output2]
     decisions: [decision1, sub.decision1, sub.parent.decision1]
     recipe:
       command: python make.py '{output}'
@@ -118,12 +99,10 @@ outputs:
 universes:
   u1:
     decisions: {decision1: a, sub.decision1: a}
-  sub_v1: {analysis: sub, universe: v1}
-  again_v1: {analysis: again.parent.sub, universe: v1}
 findings:
   insight1:
     claim: Both spellings name one output.
-    evidence: [{artifact: "sub.output1#v1"}, {artifact: again.output1}, {artifact: self.output2}]
+    evidence: [{artifact: "sub.output1#u1"}, {artifact: again.output1}, {artifact: self.output2}]
 """
 
 
@@ -144,24 +123,18 @@ def broken(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
 def test_every_address_field_breaks_it(broken: api.ValidationReport) -> None:
     """An address that doesn't resolve to an element of its field's kind, in each field the
     rule's rows list; each written address is reported once, not again in the universe that
-    inherits it."""
+    takes it."""
     assert unresolved(broken) == [
-        ("astra.yaml", "/decisions/decision1/options/a/requires/0", None),
-        ("astra.yaml", "/decisions/decision1/options/a/incompatible_with/0", None),
         ("astra.yaml", "/outputs/output1/inputs/0", None),
         ("astra.yaml", "/outputs/output1/inputs/1", None),
         ("astra.yaml", "/outputs/output1/inputs/2", None),
         ("astra.yaml", "/outputs/output1/inputs/3", None),
         ("astra.yaml", "/outputs/output1/decisions/0", None),
         ("astra.yaml", "/outputs/output1/decisions/1", None),
-        ("astra.yaml", "/outputs/switch9/switch", None),
-        ("astra.yaml", "/outputs/switch9/cases/a", None),
+        ("astra.yaml", "/switches/switch9/decision", None),
+        ("astra.yaml", "/switches/switch9/cases/a", None),
         ("astra.yaml", "/universes/u1/decisions", "decision9"),
         ("astra.yaml", "/universes/u1/decisions", "sub.decision9"),
-        ("astra.yaml", "/universes/imp1/analysis", None),
-        ("astra.yaml", "/universes/imp2/universe", None),
-        ("astra.yaml", "/universes/imp3/universe", None),
-        ("astra.yaml", "/universes/imp4/analysis", None),
         ("astra.yaml", "/findings/insight1/evidence/0/artifact", None),
         ("astra.yaml", "/findings/insight1/evidence/1/artifact", None),
         ("sub/astra.yaml", "/outputs/output1/inputs/1", None),
@@ -176,64 +149,58 @@ def test_it_is_reported_where_it_is_written(broken: api.ValidationReport) -> Non
         if d.code == "UNRESOLVED_ADDRESS" and d.location.file == "astra.yaml"
     }
     entry = found["/outputs/output1/inputs/1", None]
-    assert (entry.level, entry.location.line, entry.location.column) == ("error", 18, 22)
-    assert "`sub` has no input or output `output9`" in entry.message
+    assert (entry.level, entry.location.line, entry.location.column) == ("error", 14, 22)
+    assert "`sub` has no input or output or switch `output9`" in entry.message
     key = found["/universes/u1/decisions", "sub.decision9"]
-    assert (key.location.line, key.location.column) == (33, 45)
+    assert (key.location.line, key.location.column) == (27, 45)
     assert (
         "this file declares no analysis `nothere`"
         in found["/outputs/output1/inputs/2", None].message
     )
 
 
-def test_a_switch_names_a_decision_and_its_cases_an_input_or_output(
+def test_a_switch_names_a_decision_and_its_cases_an_input_output_or_switch(
     broken: api.ValidationReport,
 ) -> None:
-    """Rules `UNRESOLVED_ADDRESS`: a `switch` names a decision, and a case an input or an output,
-    a switch being an output (Elements *switch*); an `artifact` names a switch only where each of
-    its cases names an output or a switch like it, nested switches included, reported at the
-    `artifact` with the case on an input as related."""
+    """Rules `UNRESOLVED_ADDRESS`: a switch's `decision` names a decision, and a case an input,
+    an output or a switch."""
     found = {d.location.pointer: d for d in broken.diagnostics if d.code == "UNRESOLVED_ADDRESS"}
-    assert "this analysis has no decision `nothere`" in found["/outputs/switch9/switch"].message
-    case = found["/outputs/switch9/cases/a"].message
-    assert "this analysis has no input or output `nothing`" in case
-    artifact = found["/findings/insight1/evidence/1/artifact"]
-    assert "`on_input`'s case for `b`, `input1`, names an input" in artifact.message
-    assert [r.pointer for r in artifact.related] == ["/outputs/on_input/cases/b"]
+    assert "this analysis has no decision `nothere`" in found["/switches/switch9/decision"].message
+    case = found["/switches/switch9/cases/a"].message
+    assert "this analysis has no input or output or switch `nothing`" in case
 
 
-def test_an_import_names_another_analysiss_universe(broken: api.ValidationReport) -> None:
-    """Never an import in its file, nor a universe of the importing analysis itself."""
-    found = {d.location.pointer: d.message for d in broken.diagnostics}
-    assert "`sub` has no universe `sub_v1`" in found["/universes/imp3/universe"]
-    assert "leads back to this one" in found["/universes/imp4/analysis"]
+def test_an_artifact_names_an_output_never_a_switch(broken: api.ValidationReport) -> None:
+    """Evidence cites an output, which has results of its own: an `artifact` naming a switch
+    names nothing, and the message says to cite the output that reads it."""
+    found = {d.location.pointer: d for d in broken.diagnostics if d.code == "UNRESOLVED_ADDRESS"}
+    artifact = found["/findings/insight1/evidence/1/artifact"].message
+    assert "`gate` is a switch of this analysis, and evidence cites an output" in artifact
+    assert "has no output `input1`" in found["/findings/insight1/evidence/0/artifact"].message
 
 
 SWITCHES = """\
+switches:
   switch1:
-    switch: sub.decision1
-    cases: {a: sub.output1#v1, b: again.output1}
+    decision: sub.decision1
+    cases: {a: sub.output1#u1, b: again.output1}
   switch2:
-    switch: self.decision1
+    decision: self.decision1
     cases: {a: switch1, b: self.output2}
   on_inputs:
-    switch: decision1
+    decision: decision1
     cases: {a: input1, b: sub.parent.input1}
 """
-"""Switches whose `switch` and cases resolve through spellings: `switch2` nests `switch1`, and
-every case of either names an output; `on_inputs`'s cases name inputs."""
+"""Switches whose `decision` and cases resolve through spellings: `switch2` nests `switch1`,
+and `on_inputs`'s cases name inputs."""
 
 
 def test_every_field_keeps_it_where_its_address_resolves(tmp_path: Path) -> None:
-    """Through two spellings of `sub`, `self: {path: .}`, and `sub`'s `..` back to the root;
-    and an import whose `analysis` leads through the parent to a sibling. A switch's
-    `switch` and cases too, and an `artifact` that names a switch each of whose cases names an
-    output or a switch like it (Elements *switch*, Rules `UNRESOLVED_ADDRESS`)."""
-    text = KEPT.replace("universes:\n", SWITCHES + "universes:\n", 1).replace(
-        "{artifact: self.output2}]", "{artifact: self.output2}, {artifact: switch2}]"
-    )
-    files = {"astra.yaml": text, "sub/astra.yaml": SUB % "output1"}
-    assert unresolved(api.validate(repository(tmp_path, files))) == []
+    """Through two spellings of `sub`, `self: {path: .}`, and `sub`'s `..` back to the
+    analysis; a switch's `decision` and cases too."""
+    files = {"astra.yaml": KEPT + SWITCHES, "sub/astra.yaml": SUB % "output1"}
+    report = api.validate(repository(tmp_path, files))
+    assert unresolved(report) == []
 
 
 AMBIGUOUS = """\
@@ -250,61 +217,22 @@ outputs:
     inputs: [shared]
     recipe:
       command: python make.py '{output}'
+switches:
   switch1:
-    switch: decision1
+    decision: decision1
     cases: {a: shared, b: output1}
   shared:
-    switch: decision1
+    decision: decision1
     cases: {a: output1}
 """
 
 
 def test_an_id_an_input_and_a_switch_share_breaks_only_ambiguous_id(tmp_path: Path) -> None:
-    """An entry of `inputs`, or a case, whose id is both an input and a
-    switch names nothing, as one an input and an output share, and breaks `AMBIGUOUS_ID`, not
-    this rule."""
+    """An entry of `inputs`, or a case, whose id is both an input and a switch names nothing,
+    as one an input and an output share, and breaks `AMBIGUOUS_ID`, not this rule."""
     report = api.validate(repository(tmp_path, {"astra.yaml": AMBIGUOUS}))
     assert unresolved(report) == []
     assert "AMBIGUOUS_ID" in {d.code for d in report.diagnostics}
-
-
-CYCLING = """\
-spec_version: "0.1.0"
-inputs:
-  input1: {path: data/input1.csv}
-decisions:
-  decision1:
-    options: {a: {}, b: {}}
-outputs:
-  output1:
-    type: metric
-    format: json
-    recipe:
-      command: python make.py '{output}'
-  switch1:
-    switch: decision1
-    cases: {a: switch2, b: input1}
-  switch2:
-    switch: decision1
-    cases: {a: switch1, b: output1}
-  switch3:
-    switch: decision1
-    cases: {a: output9, b: input1}
-findings:
-  insight1:
-    claim: The cycle's cause is reported, not this.
-    evidence: [{artifact: switch1}, {artifact: switch3}]
-"""
-
-
-def test_an_artifact_on_a_switch_whose_case_names_nothing_or_cycles_isnt_judged(
-    tmp_path: Path,
-) -> None:
-    """A switch with a case that names nothing, or on a cycle, isn't
-    judged as an `artifact`, though another case names an input: the case's own cause is
-    reported."""
-    report = api.validate(repository(tmp_path, {"astra.yaml": CYCLING}))
-    assert unresolved(report) == [("astra.yaml", "/outputs/switch3/cases/a", None)]
 
 
 @pytest.mark.parametrize(
@@ -313,19 +241,13 @@ def test_an_artifact_on_a_switch_whose_case_names_nothing_or_cycles_isnt_judged(
         ("{sub: {path: nothere}}", ["MISSING_DECLARED_ANALYSIS"]),
         ("{sub: {path: ..}}", ["DECLARATION_OUTSIDE_REPOSITORY"]),
         ("{sub: {path: bad}}", ["UNKNOWN_FIELD"]),
-        (
-            f"{{sub: {{url: 'file:///nowhere/r.git', commit: '{'0' * 40}'}}}}",
-            ["REMOTE_UNREACHABLE", "KEY_THROUGH_COMMIT"],
-        ),
     ],
 )
 def test_no_address_through_an_undetermined_analysis_is_checked(
     tmp_path: Path, analyses: str, codes: list[str]
 ) -> None:
     """In the files that declare an undetermined analysis, no address through that declaration
-    is checked; the declaration's own code is reported, and the rules on what kind of
-    declaration it is still apply: the key `sub.decision1` through a `url` breaks
-    KEY_THROUGH_COMMIT."""
+    is checked; the declaration's own code is reported."""
     text = (
         KEPT.replace(
             "analyses:\n  sub: {path: sub}\n  again: {path: ./sub/}\n  self: {path: .}\n",
@@ -342,3 +264,145 @@ def test_no_address_through_an_undetermined_analysis_is_checked(
     report = api.validate(repository(tmp_path, files))
     assert unresolved(report) == []
     assert [d.code for d in report.diagnostics] == codes
+
+
+# --- through a declaration with a commit ---
+
+DECIDED = """\
+spec_version: "0.1.0"
+inputs:
+  input1: {path: data/input1.csv}
+decisions:
+  d:
+    options: {a: {}, b: {}}
+outputs:
+  once:
+    type: data
+    format: csv
+    inputs: [input1]
+    recipe:
+      command: python make.py '{inputs.input1}' '{output}'
+  each:
+    type: data
+    format: csv
+    decisions: [d]
+    recipe:
+      command: python make.py '{decisions.d}' '{output}'
+switches:
+  pick:
+    decision: d
+    cases: {a: once, b: each}
+universes:
+  v1:
+    decisions: {d: a}
+"""
+"""An analysis with an input, an output with one result, `once`, one with results per
+universe, `each`, a switch and a universe `v1`, to be declared at a commit."""
+
+
+def reading(analyses: str, inputs: str, decisions: str = "", keys: str = "") -> str:
+    """An analysis that declares `analyses` (a flow map), whose `result` reads `inputs` and is
+    made with `decisions` beside its own `decision1`, which `u1` sets with `keys`."""
+    listed = ", ".join(filter(None, ("decision1", decisions)))
+    selection = ", ".join(filter(None, ("decision1: a", keys)))
+    return f"""\
+spec_version: "0.1.0"
+analyses: {analyses}
+decisions:
+  decision1:
+    options: {{a: {{}}, b: {{}}}}
+outputs:
+  result:
+    type: metric
+    format: json
+    inputs: [{inputs}]
+    decisions: [{listed}]
+    recipe:
+      command: python make.py '{{output}}'
+universes:
+  u1:
+    decisions: {{{selection}}}
+"""
+
+
+@pytest.fixture
+def upstream(tmp_path: Path) -> str:
+    """`DECIDED`, the analysis at the top of a repository, declared by `url` and `commit`."""
+    top = repository(tmp_path / "upstream", {"astra.yaml": DECIDED, "data/input1.csv": "1\n"})
+    return f"{{url: '{top.as_uri()}', commit: '{head(top)}'}}"
+
+
+def test_a_decision_named_through_a_declaration_with_a_commit_breaks_it(
+    tmp_path: Path, upstream: str
+) -> None:
+    """Rules `UNRESOLVED_ADDRESS`: an output's `decisions`, a switch's `decision` and a
+    universe's keys name a decision of the analysis or of one of its sub-analyses; through a
+    declaration with a `commit`, by `url` or by `path`, what is named is another analysis's,
+    which only its own universes set (cases 132 and 133)."""
+    top = repository(tmp_path / "root", {"astra.yaml": DECIDED, "data/input1.csv": "1\n"})
+    analyses = f"{{upstream: {upstream}, previous: {{path: ., commit: '{head(top)}'}}}}"
+    text = reading(analyses, "previous.once", "upstream.d", "previous.d: a")
+    text += "switches:\n  chosen:\n    decision: upstream.d\n    cases: {a: previous.once}\n"
+    report = api.validate(repository(top, {"astra.yaml": text}))
+    assert unresolved(report) == [
+        ("astra.yaml", "/outputs/result/decisions/1", None),
+        ("astra.yaml", "/universes/u1/decisions", "previous.d"),
+        ("astra.yaml", "/switches/chosen/decision", None),
+    ]
+    messages = [d.message for d in report.diagnostics if d.code == "UNRESOLVED_ADDRESS"]
+    assert messages[0] == (
+        "`upstream.d` goes through `upstream`, declared by `url` and `commit`, whose analysis is "
+        "only read: a decision is named only as one of this analysis or of its sub-analyses"
+    )
+    assert "`previous`, declared with a `commit`" in messages[1]
+
+
+def test_without_a_pin_only_what_has_one_result_is_read_through_a_commit(
+    tmp_path: Path, upstream: str
+) -> None:
+    """Through a declaration with a `commit`, an address without a pin names only an input or
+    an output with one result: an output with results per universe, or a switch, read without a
+    pin breaks the rule (case 098), in `inputs`, a case and an `artifact`; pinned, each names
+    the result in that analysis's own universe."""
+    inputs = "upstream.input1, upstream.once, upstream.each, upstream.pick, upstream.each#v1"
+    text = reading(f"{{upstream: {upstream}}}", inputs + ", upstream.pick#v1")
+    text += "switches:\n  chosen:\n    decision: decision1\n    cases: {a: upstream.each}\n"
+    text += (
+        "findings:\n  insight1:\n    claim: It varies.\n"
+        "    evidence: [{artifact: upstream.each}, {artifact: 'upstream.each#v1'}]\n"
+    )
+    report = api.validate(repository(tmp_path / "root", {"astra.yaml": text}))
+    assert unresolved(report) == [
+        ("astra.yaml", "/outputs/result/inputs/2", None),
+        ("astra.yaml", "/outputs/result/inputs/3", None),
+        ("astra.yaml", "/switches/chosen/cases/a", None),
+        ("astra.yaml", "/findings/insight1/evidence/0/artifact", None),
+    ]
+    messages = {
+        d.location.pointer: d.message for d in report.diagnostics if d.code == "UNRESOLVED_ADDRESS"
+    }
+    assert messages["/outputs/result/inputs/2"].endswith(
+        "it names an output with results per universe, and without a pin an address through it "
+        "names only an input or an output with one result: pin one of that analysis's universes"
+    )
+    assert "it names a switch" in messages["/outputs/result/inputs/3"]
+
+
+def test_a_decision_through_an_unreachable_declaration_with_a_commit_breaks_it(
+    tmp_path: Path,
+) -> None:
+    """Whatever the remote holds, a decision named through a declaration with a `commit` isn't
+    one of the analysis or of its sub-analyses, so the rule is broken even where its commit
+    can't be got, beside `REMOTE_UNREACHABLE`; an input read through it isn't judged."""
+    nowhere = f"{{url: 'file:///nowhere/at/all.git', commit: '{'0' * 40}'}}"
+    text = reading(f"{{gone: {nowhere}}}", "gone.input1", "gone.d", "gone.d: a")
+    report = api.validate(repository(tmp_path, {"astra.yaml": text}), offline=True)
+    assert sorted(d.code for d in report.diagnostics) == [
+        "REMOTE_UNREACHABLE",
+        "UNRESOLVED_ADDRESS",
+        "UNRESOLVED_ADDRESS",
+    ]
+    assert unresolved(report) == [
+        ("astra.yaml", "/outputs/result/decisions/1", None),
+        ("astra.yaml", "/universes/u1/decisions", "gone.d"),
+    ]

@@ -1,5 +1,5 @@
-"""Outputs: `AMBIGUOUS_ID` and `OUTPUT_CYCLE`, through any declaration, by identity, with what
-isn't checked through an undetermined analysis or a name that names nothing."""
+"""Outputs and switches: `AMBIGUOUS_ID` and `OUTPUT_CYCLE`, through any declaration, by identity,
+with what isn't checked through an undetermined analysis or a name that names nothing."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def found(report: api.ValidationReport, code: str) -> list[tuple[str, str, str |
 
 def test_an_input_and_an_output_sharing_an_id_break_ambiguous_id(tmp_path: Path) -> None:
     """`Output.inputs` takes both, whether or not an entry names the id; reported at the
-    output, with the input related, in whichever file has both."""
+    output, with the input related, in whichever `astra.yaml` has both."""
     shared = 'spec_version: "0.1.0"\ninputs:\n  data1: {path: data1.csv}\n'
     files = {
         "astra.yaml": shared + "analyses: {sub: {path: sub}}\n" + outputs({"data1": ""}),
@@ -51,6 +51,36 @@ def test_an_input_and_an_output_sharing_an_id_break_ambiguous_id(tmp_path: Path)
     ]
     related = next(d for d in report.diagnostics if d.code == "AMBIGUOUS_ID").related
     assert [(r.pointer, r.key, r.line) for r in related] == [("/inputs", "data1", 3)]
+
+
+def test_a_switch_sharing_an_id_with_an_input_or_an_output_breaks_ambiguous_id(
+    tmp_path: Path,
+) -> None:
+    """An address in `inputs` or `cases` names an input, an output or a switch, so no two of an
+    `astra.yaml` share an id: reported at the switch, with the others related, in the file's
+    order."""
+    text = 'spec_version: "0.1.0"\ninputs:\n  data1: {path: data1.csv}\n'
+    text += outputs({"data1": "", "data2": ""})
+    text += "decisions:\n  d: {options: {a: {}}}\n"
+    text += "switches:\n  data1: {decision: d, cases: {a: data2}}\n"
+    text += "  data2: {decision: d, cases: {a: data1}}\n"
+    report = api.validate(repository(tmp_path, {"astra.yaml": text, "data1.csv": "1\n"}))
+    assert found(report, "AMBIGUOUS_ID") == [
+        ("astra.yaml", "/outputs", "data1"),
+        ("astra.yaml", "/switches", "data1"),
+        ("astra.yaml", "/switches", "data2"),
+    ]
+    by_key = {
+        (d.location.pointer, d.location.key): d
+        for d in report.diagnostics
+        if d.code == "AMBIGUOUS_ID"
+    }
+    shared = by_key["/switches", "data1"]
+    assert [(r.pointer, r.key) for r in shared.related] == [
+        ("/inputs", "data1"),
+        ("/outputs", "data1"),
+    ]
+    assert "an input and an output and a switch" in shared.message
 
 
 def test_an_entry_naming_a_shared_id_names_nothing(tmp_path: Path) -> None:
@@ -68,7 +98,7 @@ def test_an_entry_naming_a_shared_id_names_nothing(tmp_path: Path) -> None:
     top = repository(tmp_path, files)
     report = api.validate(top)
     assert [d.code for d in report.diagnostics] == ["AMBIGUOUS_ID"]
-    stack = bind(*worktree(top))[0]
+    stack = bind(worktree(top))[0]
     assert stack is not None
     entries = [r for r in stack.resolutions if r.field == "inputs"]
     assert [(r.written, r.element) for r in entries] == [("sub.data1", None), ("data1", None)]
@@ -143,7 +173,8 @@ def test_an_output_depending_on_itself_breaks_output_cycle(cycles: api.Validatio
         ("sub/astra.yaml", "/outputs/lower/inputs/0", None),
     ]
     message = next(d.message for d in cycles.diagnostics if "/through/" in d.location.pointer)
-    assert message.endswith("`through` → `lower` of `sub` → `through`")
+    # `sub/` by its canonical address: `again` and `sub` reach it alike, `again` first.
+    assert message.endswith("`through` → `lower` of `again` → `through`")
 
 
 def test_an_output_on_no_cycle_keeps_it(cycles: api.ValidationReport) -> None:
@@ -185,11 +216,11 @@ outputs:
       command: python make.py {inputs} '{output}'
 universes:
   u1:
-    decisions: {d: b}
+    decisions: {d: b, sub.e: a}
 """
 """`first` and `second` read each other, `first` made with `d`; `reader` reads `first`, unpinned
-and pinned to `u1`, and `sub`'s `lower`, which is on a cycle in `sub`, in `u1`, which doesn't
-drive `sub`."""
+and pinned to `u1`, and `sub`'s `lower`, which is on a cycle in `sub`, unpinned and pinned to
+`u1`."""
 
 LOOPING = """\
 spec_version: "0.1.0"
@@ -211,12 +242,13 @@ outputs:
     recipe:
       command: python make.py {inputs} '{output}'
 """
-"""An analysis whose `lower` and `upper` read each other, `lower` built per universe."""
+"""A sub-analysis whose `lower` and `upper` read each other, `lower` with results per
+universe."""
 
 
 def test_no_rule_on_what_reads_an_output_on_a_cycle_is_checked(tmp_path: Path) -> None:
-    """For an output on a cycle, whether it is built per universe can turn on the cycle, so no rule
-    on what reads it is checked: no NOT_BUILT_IN_UNIVERSE or UNDRIVEN_DECLARATION for `sub.lower`.
+    """For an output on a cycle, whether it has a result in a universe can turn on the cycle, so
+    no rule on what reads it is checked: no PIN_NOT_IDENTIFIED for `first#u1` or `sub.lower#u1`.
     The breach is reported as OUTPUT_CYCLE alone."""
     files = {"astra.yaml": ON_A_CYCLE, "sub/astra.yaml": LOOPING}
     report = api.validate(repository(tmp_path, files))
@@ -226,24 +258,6 @@ def test_no_rule_on_what_reads_an_output_on_a_cycle_is_checked(tmp_path: Path) -
         ("OUTPUT_CYCLE", "sub/astra.yaml", "/outputs/lower/inputs/0"),
         ("OUTPUT_CYCLE", "sub/astra.yaml", "/outputs/upper/inputs/0"),
     ]
-
-
-def test_no_rule_on_the_places_of_an_outputs_results_on_a_cycle_is_checked(
-    tmp_path: Path,
-) -> None:
-    """`inner`'s `lower`, on a cycle, is read in `u1` and `u2`, which drive two chains to `inner`
-    between them, but its result isn't RESULT_IN_TWO_PLACES."""
-    root = MINIMAL + (
-        "analyses:\n  stage: {path: stage}\n  inner: {path: stage/inner}\n"
-        "universes:\n  u1: {decisions: {stage.inner.e: a}}\n  u2: {decisions: {inner.e: b}}\n"
-    )
-    files = {
-        "astra.yaml": root.replace("    recipe:", "    inputs: [inner.lower]\n    recipe:", 1),
-        "stage/astra.yaml": MINIMAL + "analyses: {inner: {path: inner}}\n",
-        "stage/inner/astra.yaml": LOOPING,
-    }
-    report = api.validate(repository(tmp_path, files))
-    assert {d.code for d in report.diagnostics} == {"OUTPUT_CYCLE"}
 
 
 def test_outputs_reading_others_in_order_keep_it(tmp_path: Path) -> None:

@@ -1,12 +1,14 @@
 """astra-spec's source tree at the tag of the installed release: its conformance suite
 (`conformance/`), its `examples/` and its test documents are the oracle. The published package
 ships none of them, so the first run downloads them from that tag on GitHub and keeps them, one
-folder per version, in the user's cache."""
+folder per version, in the user's cache. An astra-spec installed from git is read at its
+commit instead."""
 
 from __future__ import annotations
 
 import importlib.metadata
 import io
+import json
 import os
 import shutil
 import tarfile
@@ -16,10 +18,18 @@ from pathlib import Path
 
 import pytest
 
-TAG = f"v{importlib.metadata.version('astra-spec')}"
-"""The tag of the astra-spec release installed."""
 
-ARCHIVE = f"https://github.com/astra-project/astra-spec/archive/refs/tags/{TAG}.tar.gz"
+def _ref() -> str:
+    """The tag of the astra-spec release installed or, installed from git, its commit."""
+    found = importlib.metadata.distribution("astra-spec").read_text("direct_url.json")
+    commit = json.loads(found).get("vcs_info", {}).get("commit_id") if found else None
+    return commit or f"v{importlib.metadata.version('astra-spec')}"
+
+
+TAG = _ref()
+"""What the source tree is downloaded at."""
+
+ARCHIVE = f"https://github.com/astra-project/astra-spec/archive/{TAG}.tar.gz"
 
 KEPT = ("conformance/", "examples/", "tests/data/")
 """The folders of the source tree the tests read."""

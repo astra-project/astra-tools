@@ -27,6 +27,7 @@ CLASSES = {
     document.Output: "Output__identifier_optional",
     document.Recipe: "Recipe",
     api.Resources: "Resources",
+    document.Switch: "Switch__identifier_optional",
     api.TextQuoteSelector: "TextQuoteSelector",
     document.Universe: "Universe__identifier_optional",
 }
@@ -54,44 +55,43 @@ def test_its_fields_are_its_schema_classs(cls: type) -> None:
 
 
 def test_an_analysis_is_read_whole() -> None:
-    """astra-spec's fixture of the core fields: inputs, outputs with references, a switch with a
-    pinned case, decisions with constraints."""
+    """astra-spec's fixture of the core fields: inputs, outputs with addresses, a switch with a
+    pinned case, decisions with an excluded option."""
     text = (DOCUMENTS / "valid" / "Analysis-002-core.yaml").read_bytes()
     analysis = document.Analysis.from_json(load_yaml(text).value)
     assert analysis.inputs["catalog"].path == "data/catalog.csv"
     estimates = analysis.outputs["estimates"]
     assert estimates.inputs == ("catalog", "calibration.spectra")
-    assert estimates.recipe is not None
     assert estimates.recipe.command.startswith("python src/predict.py")
-    assert not estimates.is_switch
+    assert set(analysis.outputs) == {"estimates", "bias"}
     options = analysis.decisions["method"].options
-    assert options["neural_net"].requires == ("training.large",)
+    assert options["neural_net"].insights == ("nn_beats_templates",)
     assert analysis.decisions["training"].options["small"].excluded is not None
     assert analysis.universes == {} and analysis.analyses == {}
 
 
-def test_an_import_selects_nothing() -> None:
-    """Elements *imported*: astra-spec's fixture of universes, whose `stage_alone` imports."""
+def test_a_universe_may_derive_from_another() -> None:
+    """Elements *universe*: astra-spec's fixture of universes, whose `svm_standard` takes
+    `rf_standard`'s selections and changes `model`."""
     text = (DOCUMENTS / "valid" / "Analysis-004-universes.yaml").read_bytes()
     universes = document.Analysis.from_json(load_yaml(text).value).universes
-    assert universes["stage_alone"].is_import
-    assert universes["stage_alone"].decisions == {}
-    assert not universes["svm_standard"].is_import
+    assert universes["rf_standard"].derived_from is None
+    assert universes["rf_standard"].decisions["stage.method"] == "pca"
     assert universes["svm_standard"].derived_from == "rf_standard"
+    assert universes["svm_standard"].decisions == {"model": "svm"}
 
 
-def test_a_switch_has_a_switch_and_cases_and_none_of_an_outputs_fields() -> None:
-    """Elements *switch*: an entry of `outputs` with a `switch`, a decision's address, and `cases`,
-    from options to references, pinned or not; it has no `type`, `format`, `inputs`, `decisions`
-    or recipe. Its cases keep the file's order, in a map that can't be changed."""
+def test_a_switch_is_an_entry_of_switches_with_a_decision_and_cases() -> None:
+    """Elements *switch*: an entry of `switches`, with a `decision`, a decision's address, and
+    `cases`, from options to addresses, pinned or not. Its cases keep the file's order, in a map
+    that can't be changed."""
     text = (DOCUMENTS / "valid" / "Analysis-002-core.yaml").read_bytes()
-    chosen = document.Analysis.from_json(load_yaml(text).value).outputs["chosen"]
-    assert chosen.is_switch
-    assert (chosen.switch, list(chosen.cases.items())) == (
+    analysis = document.Analysis.from_json(load_yaml(text).value)
+    chosen = analysis.switches["chosen"]
+    assert "chosen" not in analysis.outputs
+    assert (chosen.decision, list(chosen.cases.items())) == (
         "method",
         [("neural_net", "estimates"), ("template", "estimates#baseline")],
     )
     assert isinstance(chosen.cases, MappingProxyType)
     assert (chosen.label, chosen.tags) == ("Chosen estimates", ("redshifts",))
-    missing = (chosen.type, chosen.format, chosen.recipe, chosen.inputs, chosen.decisions)
-    assert missing == (None, None, None, (), ())

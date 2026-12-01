@@ -1,6 +1,6 @@
-"""Declared analyses: `DECLARATION_OUTSIDE_REPOSITORY`, `MISSING_DECLARED_ANALYSIS` for
-declarations by path, and `CLASHING_RESULT_NAME`, with what an invalid declared file and a
-declaration that can't be read leave unchecked."""
+"""Declarations: `DECLARATION_OUTSIDE_REPOSITORY`, for a path above the top or into another
+repository, and `MISSING_DECLARED_ANALYSIS`, for a folder with no `astra.yaml` or, with a
+`commit`, below the top, with what an invalid declared file leaves unchecked."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from astra import api
-from tests.conftest import MINIMAL, git, repository
+from tests.conftest import MINIMAL, git, head, repository
 
 
 def declaring(analyses: str, outputs: str = "result") -> str:
@@ -30,8 +30,8 @@ def found(report: api.ValidationReport) -> list[tuple[str, str, str, str | None]
 def test_a_path_above_the_top_breaks_declaration_outside_repository(
     tmp_path: Path, path: str
 ) -> None:
-    """Tidied as text, the path goes above the top of the root's working tree, whatever is on
-    disk there; MISSING_DECLARED_ANALYSIS isn't checked."""
+    """Read as text, the path goes above the top of the repository's working tree, whatever is
+    on disk there; MISSING_DECLARED_ANALYSIS isn't checked."""
     top = repository(tmp_path / "repo", {"astra.yaml": declaring(f"{{up: {{path: '{path}'}}}}")})
     report = api.validate(top)
     assert found(report) == [
@@ -42,8 +42,8 @@ def test_a_path_above_the_top_breaks_declaration_outside_repository(
 
 
 def test_a_path_inside_the_working_tree_keeps_it(tmp_path: Path) -> None:
-    """`stage`'s `..` reaches the root, and `../other` its sibling, both inside the root's
-    working tree; `x/../stage` is `stage`."""
+    """`stage`'s `..` reaches the analysis, and `../other` its sibling, both inside the
+    repository's working tree; `x/../stage` is `stage`."""
     stage = declaring("{parent: {path: ..}, other: {path: ../other}}", "stage_result")
     files = {
         "astra.yaml": declaring("{stage: {path: stage}, round: {path: x/../stage}}"),
@@ -53,18 +53,55 @@ def test_a_path_inside_the_working_tree_keeps_it(tmp_path: Path) -> None:
     assert found(api.validate(repository(tmp_path, files))) == []
 
 
-def test_the_top_is_the_root_working_trees_not_the_roots_folder(tmp_path: Path) -> None:
-    """From a root below the top, `..` stays inside; and from a declared
-    analysis, a path above the top breaks the rule in its own file."""
+def test_a_path_is_read_from_its_own_file_up_to_the_top_of_the_repository(
+    tmp_path: Path,
+) -> None:
+    """From a sub-analysis, `..` stays inside, and a path above the top breaks the rule in its
+    own file. The analysis is the one at the top, whichever folder of the repository is
+    validated."""
     files = {
+        "astra.yaml": declaring("{stage: {path: stage}}"),
         "stage/astra.yaml": declaring("{parent: {path: ..}, inner: {path: inner}}"),
-        "astra.yaml": MINIMAL,
         "stage/inner/astra.yaml": declaring("{grand: {path: ../../..}}"),
     }
-    report = api.validate(repository(tmp_path, files) / "stage")
-    assert found(report) == [
+    top = repository(tmp_path, files)
+    expected = [
         ("DECLARATION_OUTSIDE_REPOSITORY", "stage/inner/astra.yaml", "/analyses/grand/path", None)
     ]
+    assert found(api.validate(top)) == expected
+    assert found(api.validate(top / "stage" / "inner")) == expected
+
+
+@pytest.fixture(scope="module")
+def another(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
+    """An analysis declaring a submodule's folder, a folder inside it, and a folder that is the
+    top of another repository in its working tree, which it doesn't track."""
+    library = repository(tmp_path_factory.mktemp("library"), {"astra.yaml": MINIMAL})
+    library = repository(library, {"inner/astra.yaml": MINIMAL})
+    analyses = (
+        "{library: {path: library}, deep: {path: library/inner}, nested: {path: nested},"
+        " inside: {path: ./nested/../library}}"
+    )
+    top = repository(tmp_path_factory.mktemp("repo"), {"astra.yaml": declaring(analyses)})
+    git(top, "submodule", "--quiet", "add", str(library), "library")
+    repository(top, {})
+    repository(top / "nested", {"astra.yaml": MINIMAL})
+    return api.validate(top)
+
+
+def test_a_path_into_another_repository_breaks_declaration_outside_repository(
+    another: api.ValidationReport,
+) -> None:
+    """A submodule, a folder inside it, and a repository of its own in the working tree are in
+    another repository than the declaring file: an analysis there is declared by `url` and a
+    `commit`. MISSING_DECLARED_ANALYSIS isn't checked."""
+    assert found(another) == [
+        ("DECLARATION_OUTSIDE_REPOSITORY", "astra.yaml", f"/analyses/{id_}/path", None)
+        for id_ in ("library", "deep", "nested", "inside")
+    ]
+    message = next(d.message for d in another.diagnostics if "/deep/" in d.location.pointer)
+    assert "`library/inner`, in another repository" in message
+    assert "`url` and a `commit`" in message
 
 
 # --- MISSING_DECLARED_ANALYSIS ---
@@ -72,12 +109,11 @@ def test_the_top_is_the_root_working_trees_not_the_roots_folder(tmp_path: Path) 
 
 @pytest.fixture(scope="module")
 def missing(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
-    """A root declaring a folder that isn't there, one with no astra.yaml, one whose astra.yaml
-    is a symlink, a symlinked folder, and a folder and a submodule each holding an analysis."""
-    library = repository(tmp_path_factory.mktemp("library"), {"astra.yaml": MINIMAL})
+    """An analysis declaring a folder that isn't there, one with no astra.yaml, one whose
+    astra.yaml is a symlink, a symlinked folder, and a folder holding an astra.yaml."""
     analyses = (
         "{gone: {path: gone}, empty: {path: empty}, aliased: {path: aliased},"
-        " linked: {path: linked}, sub: {path: sub}, library: {path: library}}"
+        " linked: {path: linked}, sub: {path: sub}}"
     )
     files = {
         "astra.yaml": declaring(analyses),
@@ -88,7 +124,6 @@ def missing(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
     (top / "aliased").mkdir()
     (top / "aliased" / "astra.yaml").symlink_to("../sub/astra.yaml")
     (top / "linked").symlink_to("sub")
-    git(top, "submodule", "--quiet", "add", str(library), "library")
     return api.validate(top)
 
 
@@ -96,7 +131,7 @@ def test_a_folder_without_an_astra_yaml_file_breaks_missing_declared_analysis(
     missing: api.ValidationReport,
 ) -> None:
     """No folder, no astra.yaml in it, an astra.yaml that is a symlink, or a folder reached
-    through one; in the root's file, and in `sub`'s for its `nested`."""
+    through one; in the analysis's file, and in `sub`'s for its `nested`."""
     assert found(missing) == [
         ("MISSING_DECLARED_ANALYSIS", "astra.yaml", "/analyses/gone/path", None),
         ("MISSING_DECLARED_ANALYSIS", "astra.yaml", "/analyses/empty/path", None),
@@ -107,12 +142,34 @@ def test_a_folder_without_an_astra_yaml_file_breaks_missing_declared_analysis(
     assert all(d.level == "error" for d in missing.diagnostics)
 
 
-def test_a_folder_or_a_submodule_holding_an_astra_yaml_keeps_it(
-    missing: api.ValidationReport,
-) -> None:
-    """A declared analysis can be a git submodule, whose entries are read in its own repository."""
+def test_a_folder_holding_an_astra_yaml_keeps_it(missing: api.ValidationReport) -> None:
+    """`sub` is a sub-analysis, read in the same working tree."""
     assert not any("/sub/" in d.location.pointer for d in missing.diagnostics)
-    assert not any("library" in d.location.pointer for d in missing.diagnostics)
+
+
+def test_a_folder_below_the_top_declared_at_a_commit_breaks_missing_declared_analysis(
+    tmp_path: Path,
+) -> None:
+    """With a `commit`, a declaration names the analysis at the top of a repository, and reaches
+    its sub-analyses through it: `stage` at C1 holds an astra.yaml, but isn't the top. The top
+    itself at C1, `.` from the analysis's file or `..` from a sub-analysis's, keeps it."""
+    top = repository(
+        tmp_path,
+        {"astra.yaml": declaring("{stage: {path: stage}}"), "stage/astra.yaml": MINIMAL},
+    )
+    commit = head(top)
+    root = declaring(
+        f"{{stage: {{path: stage}}, early: {{path: stage, commit: '{commit}'}},"
+        f" previous: {{path: ., commit: '{commit}'}}}}"
+    )
+    stage = declaring(f"{{before: {{path: .., commit: '{commit}'}}}}", "stage_result")
+    report = api.validate(repository(top, {"astra.yaml": root, "stage/astra.yaml": stage}))
+    assert found(report) == [
+        ("MISSING_DECLARED_ANALYSIS", "astra.yaml", "/analyses/early/path", None)
+    ]
+    message = report.diagnostics[0].message
+    assert "names the analysis at the top of a repository, and `stage` is below it" in message
+    assert "declare the top, `.` from this file's folder" in message
 
 
 def test_an_invalid_declared_file_is_there_and_its_declarations_arent_followed(
@@ -128,32 +185,9 @@ def test_an_invalid_declared_file_is_there_and_its_declarations_arent_followed(
     assert found(report) == [("UNKNOWN_FIELD", "sub/astra.yaml", "", "name")]
 
 
-# --- CLASHING_RESULT_NAME ---
-
-
-def test_an_output_sharing_its_id_with_a_declaration_breaks_clashing_result_name(
-    tmp_path: Path,
-) -> None:
-    """Reported at the output, with the declaration as a related place, in whichever file of
-    the stack has both."""
-    files = {
-        "astra.yaml": declaring("{sub: {path: sub}}", "sub"),
-        "sub/astra.yaml": declaring("{parent: {path: ..}}", "parent"),
-    }
-    report = api.validate(repository(tmp_path, files))
-    assert found(report) == [
-        ("CLASHING_RESULT_NAME", "astra.yaml", "/outputs", "sub"),
-        ("CLASHING_RESULT_NAME", "sub/astra.yaml", "/outputs", "parent"),
-    ]
-    related = report.diagnostics[0].related
-    assert [(r.file, r.pointer, r.key, r.line) for r in related] == [
-        ("astra.yaml", "/analyses", "sub", 8)
-    ]
-
-
 def test_ids_of_other_kinds_may_be_the_same(tmp_path: Path) -> None:
-    """Only an input and an output, and an output and a declaration, never share an id; a
-    decision may share one with a declaration."""
-    text = declaring("{sub: {path: sub}}") + "decisions:\n  sub:\n    options: {a: {}}\n"
-    files = {"astra.yaml": text, "sub/astra.yaml": MINIMAL}
+    """A result is kept beside its recipe, so an output, a decision and a declaration may share
+    an id."""
+    text = declaring("{sub: {path: sub}}", "sub") + "decisions:\n  sub:\n    options: {a: {}}\n"
+    files = {"astra.yaml": text, "sub/astra.yaml": declaring("{parent: {path: ..}}", "parent")}
     assert found(api.validate(repository(tmp_path, files))) == []

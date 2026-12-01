@@ -1,15 +1,15 @@
 {
   "format": "astra-report-fixtures.v1",
-  "contract_revision": "v1",
+  "contract_revision": "v2",
   "oracle": {
     "repository": "https://github.com/astra-project/astra-tools",
     "commit": "0000000000000000000000000000000000000000"
   },
   "specification": {
     "repository": "https://github.com/astra-project/astra-spec",
-    "release": "0.1.0rc2",
-    "tag": "v0.1.0rc2",
-    "commit": "0000000000000000000000000000000000000000",
+    "release": "0.1.0rc2.post3.dev0+7caf872",
+    "tag": null,
+    "commit": "7caf872912ad00bc1726eb3b15cae554c947cce3",
     "document_version": "0.1.0"
   },
   "git_environment": {
@@ -25,5 +25,5 @@
     "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
     "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z"
   },
-  "cases": ["driven", "switch-status"]
+  "cases": ["sub-analysis", "switch-status"]
 }

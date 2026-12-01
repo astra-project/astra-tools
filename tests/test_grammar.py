@@ -1,17 +1,11 @@
-"""The forms of a name: an address, a reference with its pin, and an option reference; and of a
-recipe's command, a template that `fill` fills in."""
+"""The forms of a name: an address, and a pinned address; and of a recipe's command, a template
+that `fill` fills in."""
 
 from __future__ import annotations
 
 import pytest
 
-from astra._internal.documents.grammar import (
-    Address,
-    fill,
-    parse_address,
-    parse_option_reference,
-    parse_reference,
-)
+from astra._internal.documents.grammar import Address, fill, parse_address, parse_reference
 
 
 def test_an_address_is_its_declarations_then_its_element() -> None:
@@ -23,17 +17,11 @@ def test_an_address_is_its_declarations_then_its_element() -> None:
     assert str(address) == "subanalysis.decision1"
 
 
-def test_a_reference_may_end_in_a_pin() -> None:
-    """Elements *reference* and *pin*: `output1#u1`."""
+def test_an_address_may_end_in_a_pin() -> None:
+    """Elements *pinned address* and *pin*: `output1#u1`."""
     reference = parse_reference("subanalysis.output1#u1")
     assert (reference.address, reference.pin) == (Address(("subanalysis", "output1")), "u1")
     assert parse_reference("output1").pin is None
-
-
-def test_the_last_segment_of_an_option_reference_is_the_option() -> None:
-    """The option `a` of `subanalysis`'s `decision1` is `subanalysis.decision1.a`."""
-    reference = parse_option_reference("subanalysis.decision1.a")
-    assert (reference.decision, reference.option) == (Address(("subanalysis", "decision1")), "a")
 
 
 def test_fill_replaces_each_placeholder_with_what_it_is_given() -> None:
@@ -99,6 +87,6 @@ def test_fill_raises_for_a_placeholder_it_is_given_nothing_for(command: str) -> 
 
 
 def test_fill_writes_nothing_for_an_entry_that_selects_nothing() -> None:
-    """A planned result's `decisions` are given as they are: an entry with no option, as only on
+    """A result's `decisions` are given as they are: an entry with no option, as only on
     a stack that breaks a `MUST`, fills in nothing rather than the word `None`."""
     assert fill("run '{decisions.d}'", inputs={}, decisions={"d": None}, output="o") == "run ''"

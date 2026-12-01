@@ -1,5 +1,5 @@
-"""Insights and evidence: every entry of `Option.insights` names a prior insight of the
-analysis (`INVALID_INSIGHT_REF`)."""
+"""Insights and evidence: every entry of `Option.insights` names a prior insight of its
+`astra.yaml` (`INVALID_INSIGHT_REF`)."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def check(context: Context) -> Iterator[Diagnostic]:
                     detail = (
                         "it is a finding, and an option cites only prior insights"
                         if id_ in analysis.findings
-                        else "this analysis has no prior insight of that id"
+                        else "this file has no prior insight of that id"
                     )
                     message = f"`{id_}` names no prior insight: {detail}"
                     pointer = ("decisions", decision_id, "options", option_id, "insights", index)

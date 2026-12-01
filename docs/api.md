@@ -16,7 +16,7 @@ they raise ([Errors](#errors)).
 | [`resolve`](#resolve) | Says what an analysis means | [`ResolvedAnalysis`](data-model.md#resolvedanalysis) |
 | [`status`](#status) | Says how each of its results stands: whether its record still holds | [`StatusReport`](data-model.md#statusreport) |
 | [`init_analysis`](#init_analysis) | Makes a folder an analysis, where it isn't one | nothing |
-| [`write_records`](#write_records) | Writes a result's record at each of its places | nothing |
+| [`write_records`](#write_records) | Writes a result's record at its place | nothing |
 | [`paper`](#paper) | Looks a paper up in the paper cache | [`Paper`](data-model.md#paper), or `None` |
 | [`add_paper`](#add_paper) | Puts a paper in the paper cache | [`Paper`](data-model.md#paper) |
 | [`verify_quote`](#verify_quote) | Seeks a quote in a cached paper | [`QuoteStatus`](data-model.md#quotestatus) |
@@ -27,17 +27,20 @@ business, and nothing here says it.
 
 ## Reading an analysis
 
-`validate`, `resolve` and `status` read an analysis the same way. `path` is the analysis's
-folder, the current folder by default, and it holds the analysis's `astra.yaml`: nothing is
-searched for. The analysis is read in the working tree of the git repository that holds it, and
-each analysis it declares is read with it, in the working tree or at its commit.
+`validate`, `resolve` and `status` read an analysis the same way. An analysis is the
+`astra.yaml` at the top of a git repository, with its sub-analyses: `path` is a folder of that
+repository, the current folder by default, and the analysis at its top is read, in its working
+tree. Each `astra.yaml` it declares is read with it, in the working tree or at its commit. A
+folder in no repository is read as the analysis in that folder, which breaks
+`NOT_IN_REPOSITORY`.
 
 A commit of another repository is fetched into the cache, once. With `offline=True` nothing is
 fetched, and only the commits kept from earlier fetches can be read.
 
 All three raise:
 
-- [`NoAnalysisError`](#errors) where `path` holds no `astra.yaml`;
+- [`NoAnalysisError`](#errors) where `path` is in no repository and holds no `astra.yaml`; in a
+  repository whose top holds none, the report says so (`MISSING_TOP_ANALYSIS`);
 - [`GitError`](#errors) where git can't be run;
 - [`CacheError`](#errors) where the cache can't be used;
 - `OSError` where a file can't be read.
@@ -65,10 +68,10 @@ for diagnostic in report.diagnostics:
 def resolve(path=None, *, offline=False, commits=None) -> ResolvedAnalysis
 ```
 
-The analysis, resolved: every analysis of its stack with what it declares, each universe's
-selection, and its results, each with its places, what it reads and its command as it runs. It
-also gives `head`, the commit the repository is on. Every rule of the specification is already applied, so a reader follows ids and applies
-none itself.
+The analysis, resolved: every `astra.yaml` of its stack with what it declares, each universe's
+selection, and its results, each with its place, what it reads and its command as it runs. It
+also gives `head`, the commit the repository is on. Every rule of the specification is already
+applied, so a reader follows ids and applies none itself.
 
 Raises [`InvalidAnalysisError`](#errors) where the analysis breaks a `MUST`: only a valid
 analysis resolves. The error's `report` is the validator's report.
@@ -76,7 +79,7 @@ analysis resolves. The error's `report` is the validator's report.
 ```python
 analysis = api.resolve("my-analysis")
 for result in analysis.results:
-    print(result.id, result.places[0].file_path, result.command)
+    print(result.id, result.place.file_path, result.command)
 ```
 
 ### Files from another commit
@@ -180,17 +183,16 @@ Records a result as a run made it. `folder` is the analysis's folder, `result` a
 (`sha256:<hex>`) and size of the bytes the recipe made, and `generated_by` the run, a
 [`Generation`](data-model.md#generation).
 
-A [`ProvenanceRecord`](data-model.md#provenancerecord) is written at each of the result's
-places, with that place's address. Each is JSON with sorted keys, written to a temporary file
-and moved into place.
+A [`ProvenanceRecord`](data-model.md#provenancerecord) is written at the result's place, with
+its address. It is JSON with sorted keys, written to a temporary file and moved into place.
 
 What a record says is the runner's to find out, and true of its run: this function hashes no
 file and reads no checkout.
 
 Raises `ValueError`, and writes nothing, where:
 
-- `result` is a result from a commit (it has a `commit`): it is never built, and its places
-  aren't in the working tree;
+- `result` is a result from a commit (it has a `commit`): it is never built, and its place
+  isn't in the working tree;
 - the record would be invalid: `generated_by` hasn't one item of `inputs` for each entry the
   result's output lists, or a field hasn't the form the record schema asks for.
 
@@ -264,7 +266,7 @@ Raises [`PaperError`](#errors) where the PDF's text can't be read.
 
 | Error | Raised where |
 |---|---|
-| `NoAnalysisError` | A folder holds no `astra.yaml` |
+| `NoAnalysisError` | A folder in no repository holds no `astra.yaml` |
 | `InvalidAnalysisError` | The analysis breaks a `MUST`, so it has no resolved analysis and no statuses. Its `report` attribute is the [`ValidationReport`](data-model.md#validationreport) |
 | `GitError` | git can't be run |
 | `CacheError` | The cache can't be used where the environment puts it |
@@ -299,8 +301,8 @@ analysis = api.resolve(folder)
 report = api.status(folder)
 if analysis.head is None or report.head != analysis.head:
     raise SystemExit("the repository has no commit, or moved between the two readings")
-analyses = {each.key: each for each in analysis.analyses}
 inputs = {each.ref: each for one in analysis.analyses for each in one.inputs}
+folders = {output.ref: one.folder for one in analysis.analyses for output in one.outputs}
 results = {each.id: each for each in analysis.results}
 
 for result in analysis.results:  # each comes after every result it reads
@@ -312,12 +314,11 @@ for result in analysis.results:  # each comes after every result it reads
         if source.input is not None:
             path = inputs[source.input].path
         else:
-            path = results[source.result].places[0].file_path
+            path = results[source.result].place.file_path
         read.append(api.RecordedInput(source.entry, *digest(folder / path)))
-    # The recipe runs in the folder of the analysis its output belongs to.
-    owner = analyses[".".join(result.output.split(".")[:-2])]
+    # The recipe runs in the folder of its output's astra.yaml.
     started = now()
-    subprocess.run(result.command, shell=True, cwd=folder / owner.folder, check=True)
+    subprocess.run(result.command, shell=True, cwd=folder / folders[result.output], check=True)
     generation = api.Generation(
         commit=analysis.head,
         environment=api.Environment("urn:example:python-3.13"),
@@ -326,14 +327,14 @@ for result in analysis.results:  # each comes after every result it reads
         started=started,
         finished=now(),
     )
-    api.write_records(folder, result, *digest(folder / result.places[0].file_path), generation)
+    api.write_records(folder, result, *digest(folder / result.place.file_path), generation)
 ```
 
 After it, `astra status` reads the record back:
 
 ```console
 $ astra status
-fit#baseline  unchanged  present  .astra/records/baseline/fit.json
+fit#baseline  unchanged  present  .astra/records/baseline/fit.json.json
   made in urn:example:python-3.13 by example-runner 0.1.0
 1 result(s), 1 unchanged, 0 stale, 0 missing; 0 absent
 ```

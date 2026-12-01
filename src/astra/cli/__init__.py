@@ -1,7 +1,7 @@
 """The `astra` command line. Each command is a module of its own, imported when
 it is run, which imports only click until then: `astra --help` loads no library.
 
-Exit codes: 0; 1 when `validate` finds an error, `status` a planned result that isn't
+Exit codes: 0; 1 when `validate` finds an error, `status` a result that isn't
 `unchanged`, `info`, `view`, `status` and `history` an analysis that breaks a `MUST`, `history`
 nothing in git of what it is asked for, a `paper` command a paper or a quote that isn't there,
 or `info` no analysis; 2 for a usage error, a broken environment or an internal error.
@@ -22,7 +22,6 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import click
 
 if TYPE_CHECKING:
-    from astra._internal.analysis.stack import Stack
     from astra.model.validation_report import ValidationReport
 
 COMMANDS = MappingProxyType(
@@ -97,17 +96,6 @@ def find_analysis(start: Path | None = None) -> Path | None:
         if (candidate / "astra.yaml").is_file():
             return candidate / "astra.yaml"
     return None
-
-
-def read_stack(path: Path | None) -> Stack | None:
-    """The stack whose root is the analysis in `path`, which needn't be valid; None where its
-    root's file isn't a valid document or it is in no repository. Stops with exit 2 where it
-    can't be read."""
-    from astra._internal.analysis.stack import bind
-    from astra._internal.sources.reader import worktree
-
-    with environment():
-        return bind(*worktree(path))[0]
 
 
 def write_report(report: ValidationReport, as_json: bool) -> None:

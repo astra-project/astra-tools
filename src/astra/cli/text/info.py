@@ -14,13 +14,13 @@ from astra.model.resolved_analysis import Analysis, ResolvedAnalysis
 
 
 def show(resolved: ResolvedAnalysis, only: set[str] | None = None) -> None:
-    """Each analysis of `resolved`, the driving one first, with every part, or only the parts
+    """Each `astra.yaml` of `resolved`, the analysis's first, with every part, or only the parts
     `only` names."""
     out = console()
-    driving, *others = resolved.analyses
-    out.print(f"[bold]{escape(driving.label or 'Unknown')}[/bold]")
+    top, *others = resolved.analyses
+    out.print(f"[bold]{escape(top.label or 'Unknown')}[/bold]")
     out.print(f"Spec version: {escape(resolved.spec_version)}")
-    _analysis(out, driving, only, (_layout(resolved), f"Planned results: {len(resolved.results)}"))
+    _analysis(out, top, only, (_layout(resolved), f"Results: {len(resolved.results)}"))
     for each in others:
         out.print()
         out.print(
@@ -43,10 +43,10 @@ def _file(analysis: Analysis) -> str:
 
 
 def _layout(resolved: ResolvedAnalysis) -> str:
-    """One line on the analyses the driving one declares, with the folders of those read in its
+    """One line on the `astra.yaml`s the analysis declares, with the folders of those read in its
     working tree."""
-    driving, by_key = resolved.analyses[0], {each.key: each for each in resolved.analyses}
-    declared = [by_key[key] for key in driving.declares.values()]
+    top, by_key = resolved.analyses[0], {each.key: each for each in resolved.analyses}
+    declared = [by_key[key] for key in top.declares.values()]
     if not declared:
         return ""
     folders = sorted(f"{each.folder}/" for each in declared if each.commit is None)

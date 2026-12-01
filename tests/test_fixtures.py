@@ -1,7 +1,7 @@
 """astra-spec's documents (`tests/data/`): each invalid one gives exactly
 the code and pointer its header names, and the `# also:` one where it has one; each valid one
-gives nothing. An `astra.yaml` is validated in a git repository, and a record checked by the
-contract.
+gives nothing. An `astra.yaml` is validated as the analysis at the top of a git repository of
+its own, and a record checked by the contract.
 """
 
 from __future__ import annotations
@@ -47,14 +47,14 @@ def test_the_fixtures_are_found() -> None:
 
 @pytest.fixture(scope="module")
 def repository(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A git repository holding each `astra.yaml` fixture as the analysis of a folder of its
-    own, named after it."""
-    top = git_init(tmp_path_factory.mktemp("fixtures"))
+    """A folder holding, for each `astra.yaml` fixture, a git repository named after it, with
+    the fixture as its analysis, at its top."""
+    folder = tmp_path_factory.mktemp("fixtures")
     for path in [*fixtures("valid"), *fixtures("invalid")]:
         if path.suffix == ".yaml":
-            (top / path.stem).mkdir()
-            (top / path.stem / "astra.yaml").write_bytes(path.read_bytes())
-    return top
+            top = git_init(folder / path.stem)
+            (top / "astra.yaml").write_bytes(path.read_bytes())
+    return folder
 
 
 @pytest.fixture(scope="module")

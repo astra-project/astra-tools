@@ -16,8 +16,8 @@ compares: a Git LFS pointer gives both, a git-annex link both for a key of its `
 
 It can also say where the content is on disk, where it is in this clone. A link is followed
 only for that, as the operating system follows it: a git-annex link to the file it names, once
-it is fetched, where that file really is in an `annex/objects` folder, so in a submodule or a
-linked worktree too, whose store is outside the tree; and what is at the path beside a DVC
+it is fetched, where that file really is in an `annex/objects` folder, so in a linked worktree
+too, whose store is outside the tree; and what is at the path beside a DVC
 file, wherever DVC's cache is. A pointer file, of Git LFS or of git-annex, is there only while
 the content isn't, as the tool puts the content in its place. A link that is no stand-in's is
 never followed. Nothing asks a tool, or a remote, whether it has the content: fetching is a

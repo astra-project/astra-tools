@@ -1,5 +1,5 @@
 """`astra validate [FILE] [-e|--verify-evidence] [--skip-evidence] [--json] [--offline]`: the
-validator's report, for one analysis or every root analysis under the current folder."""
+validator's report, for one analysis or every analysis under the current folder."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 import click
 
-from astra.cli import FAILED, environment, read_stack, write_json
+from astra.cli import FAILED, environment, write_json
 
 if TYPE_CHECKING:
     from astra._internal.analysis.stack import Stack
@@ -43,11 +43,12 @@ def command(
 ) -> None:
     """Validate an ASTRA analysis, or the whole project.
 
-    FILE is an analysis's astra.yaml, or its folder; each analysis it declares is validated
-    with it. With no FILE, every root analysis under the current directory is validated: each
-    astra.yaml no other one declares; hidden, vendored and results directories are skipped.
-    Analyses from another repository are fetched into the cache, once each; with --offline,
-    nothing is fetched.
+    FILE is a file or a folder of an analysis's repository: the analysis is the astra.yaml at
+    the top of the repository, validated with every astra.yaml it declares. With no FILE, every
+    analysis under the current directory is validated: that of each repository holding an
+    astra.yaml found there, and each astra.yaml in no repository; hidden, vendored and results
+    directories are skipped. Analyses from another repository are fetched into the cache, once
+    each; with --offline, nothing is fetched.
 
     Evidence verification (--verify-evidence) checks that quotes in prior_insights and
     findings actually exist in the source papers, as `astra paper verify-quote` checks one.
@@ -61,7 +62,7 @@ def command(
 
     With --json, the report is printed as JSON, as `astra.api.validate` gives it: its root,
     whether it is valid, and its diagnostics. For FILE it is the one report; with no FILE, a
-    list of them, one for each root analysis. The exit code is unchanged: 0 when every analysis
+    list of them, one for each analysis. The exit code is unchanged: 0 when every analysis
     is valid, 1 when one breaks a MUST or a quote isn't verified, and 2 when one can't be
     validated.
     """
@@ -83,10 +84,12 @@ def command(
     for index, folder in enumerate(roots):
         if index and not as_json:
             click.echo()
+        if len(roots) > 1 and not as_json:  # each report names its files from its own top
+            click.echo(click.style(f"{os.path.relpath(folder, top)}/", bold=True))
         valid, document = _validate_one(folder, *options)
         documents.append(document)
         if not valid:
-            failed.append(str((folder / "astra.yaml").relative_to(top.resolve())))
+            failed.append(os.path.relpath(folder / "astra.yaml", top))
     if as_json:
         write_json(documents)
     elif failed:
@@ -123,7 +126,7 @@ def _validate_one(
     from astra._internal.sources.remote import Remotes
 
     with environment():
-        report, context = validated(*worktree(folder), Remotes(offline=offline))
+        report, context = validated(worktree(folder), Remotes(offline=offline))
     stack = context.stack if context is not None and report.valid and not skip_evidence else None
     summary: list[str] = []
     if stack is not None and verify_evidence:
@@ -147,7 +150,7 @@ def _validate_one(
 
 
 def _insights(stack: Stack) -> dict[str, dict[str, Insight]]:
-    """The prior insights and findings of the root of `stack`."""
+    """The prior insights and findings of the analysis of `stack`."""
     analysis = stack.analysis(stack.root)
     found = {"prior_insights": analysis.prior_insights, "findings": analysis.findings}
     return {label: dict(insights) for label, insights in found.items() if insights}
@@ -170,8 +173,8 @@ def _suggest(insights: dict[str, dict[str, Insight]]) -> None:
 
 
 def _verify(stack: Stack) -> tuple[list[Diagnostic], list[str]]:
-    """Seek the quotes of the root's evidence in the cached papers, as `astra.api.verify_quote`
-    does. Gives an error for each that isn't found, at its place in the root's file, as a
+    """Seek the quotes of the analysis's evidence in the cached papers, as `astra.api.verify_quote`
+    does. Gives an error for each that isn't found, at its place in the analysis's file, as a
     validation error is given: `EVIDENCE_PAPER_MISSING` at the `doi` of one whose paper isn't
     in the cache, `EVIDENCE_PAPER_UNREADABLE` where the paper's text can't be read, and
     `EVIDENCE_QUOTE_NOT_FOUND` at a `quote` that isn't in its paper, or isn't on the page its
@@ -240,33 +243,16 @@ def _verify(stack: Stack) -> tuple[list[Diagnostic], list[str]]:
 
 
 def _roots(top: Path) -> list[Path]:
-    """The folder of each root analysis under `top`: each astra.yaml that no other one found
-    declares, directly or not, a folder before those below it."""
-    found: list[Path] = []
+    """The folder of each analysis under `top`: the top of each repository that holds an
+    astra.yaml found there, and each folder in no repository that holds one, a folder before
+    those below it."""
+    from astra._internal.sources.git import Repository
+
+    found: dict[Path, None] = {}
     for folder, children, files in os.walk(top):
         children[:] = sorted(c for c in children if not c.startswith(".") and c not in SKIPPED)
         if "astra.yaml" in files:
-            found.append(Path(folder).resolve())
-    declared: set[Path] = set()
-    roots: list[Path] = []
-    for root in found:
-        if root in declared:
-            continue
-        roots.append(root)
-        stack = read_stack(root)
-        if stack is not None:
-            declared |= _declared(stack, root)
-    return roots
-
-
-def _declared(stack: Stack, folder: Path) -> set[Path]:
-    """The folders, in the working tree, of the analyses `stack`'s root declares, directly or
-    not: they are validated with it."""
-    top = folder
-    for _ in Path(stack.root.folder).parts:  # the root's folder is a path from the tree's top
-        top = top.parent
-    return {
-        (top / identity.folder).resolve()
-        for identity in stack.analyses
-        if identity.commit is None and identity != stack.root
-    }
+            with environment():
+                repo = Repository.discover(Path(folder))
+            found[Path(folder).resolve() if repo is None else repo.top] = None
+    return list(found)

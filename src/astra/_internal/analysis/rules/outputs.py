@@ -1,11 +1,11 @@
-"""Outputs: an input and an output never share an id (`AMBIGUOUS_ID`), and no output, a
-switch included, reads itself through `inputs` and `cases`, directly or not, pinned or not
-(`OUTPUT_CYCLE`).
+"""Outputs and switches: no two inputs, outputs and switches of one `astra.yaml` share an id
+(`AMBIGUOUS_ID`), and no output or switch reads itself through `inputs` and `cases`, directly or
+not, pinned or not (`OUTPUT_CYCLE`).
 
 An output depends on each output or switch an entry of its `inputs` resolves to, and a switch on
-each that one of its cases resolves to, taken or not, pinned or not, through any declaration
-(Elements *switch*). Outputs are known by their analysis's identity, so two spellings of one
-output, and a declaration back through `..`, reach one output. An address that names nothing,
+each that one of its cases resolves to, taken or not, pinned or not, through any declaration.
+Outputs are known by their file's identity, so two spellings of one output, and a declaration
+back through `..`, reach one output. An address that names nothing,
 or goes through an undetermined analysis, depends on nothing. For an output or a switch on a
 cycle, no other rule on its results' places, or on what reads it, is checked
 (`Context.on_cycle`): the breach is reported as `OUTPUT_CYCLE` alone.
@@ -27,17 +27,30 @@ def check(context: Context) -> Iterator[Diagnostic]:
     yield from _cycles(context)
 
 
+_MAPS = {"inputs": "an input", "outputs": "an output", "switches": "a switch"}
+"""The maps whose entries an address in `inputs` or `cases` can name, and an entry of each."""
+
+
 def _ambiguous(context: Context) -> Iterator[Diagnostic]:
+    """`AMBIGUOUS_ID` at each entry whose id an earlier map of its file has too, with those
+    entries as related places."""
     for member, analysis in context.stack.determined():
-        for id_ in analysis.outputs:
-            if id_ in analysis.inputs:
-                message = (
-                    f"the input and the output `{id_}` share an id, and `Output.inputs` takes "
-                    "both: rename one"
-                )
-                output = context.at(member.identity, ("outputs",), id_)
-                input_ = context.at(member.identity, ("inputs",), id_)
-                yield context.diagnostic("AMBIGUOUS_ID", message, output, [input_])
+        maps = {"inputs": analysis.inputs, "outputs": analysis.outputs}
+        maps["switches"] = analysis.switches
+        seen: dict[str, list[str]] = {}
+        for name, entries in maps.items():
+            for id_ in entries:
+                earlier = seen.setdefault(id_, [])
+                if earlier:
+                    each = " and ".join(_MAPS[map_] for map_ in (*earlier, name))
+                    message = (
+                        f"`{id_}` is the id of {each} of this file, and an address in `inputs` "
+                        "or `cases` names only one: rename one"
+                    )
+                    at = context.at(member.identity, (name,), id_)
+                    related = [context.at(member.identity, (map_,), id_) for map_ in earlier]
+                    yield context.diagnostic("AMBIGUOUS_ID", message, at, related)
+                earlier.append(name)
 
 
 def _cycles(context: Context) -> Iterator[Diagnostic]:

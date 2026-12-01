@@ -15,10 +15,10 @@ from astra.cli import FAILED, environment, write_report
 def command(universe: str, path: Path | None) -> None:
     """Show the analysis in PATH as it is in UNIVERSE, one of its universes.
 
-    PATH is the analysis's folder, the current one by default. The option UNIVERSE selects for
-    each decision it uses is shown, then each result planned in it: its id, where its bytes go,
-    what each entry of its output's inputs reads there, through any switch, and its command as
-    it runs. Exits 1 where the analysis breaks a MUST, which is shown as `astra validate` shows
+    PATH is a folder of the analysis's repository, the current one by default. The option
+    UNIVERSE selects for each decision is shown, then each result in it: its id, where its bytes
+    go, what each entry of its output's inputs reads there, through any switch, and its command
+    as it runs. Exits 1 where the analysis breaks a MUST, which is shown as `astra validate` shows
     it, and 2 where it can't be read or has no universe UNIVERSE.
     """
     from astra import api
