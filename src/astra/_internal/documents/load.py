@@ -97,20 +97,20 @@ class Document:
 
 
 def load_yaml(data: bytes) -> Document:
-    """The `astra.yaml` whose bytes are `data`; raises ParseError if it breaks a parse rule."""
+    """The `astra.yaml` whose bytes are `data`, YAML 1.2 with at most one document; raises
+    ParseError if it breaks a parse rule. An empty file's value is None, which the schema
+    reports, as it does a list or a single value at the top."""
     yaml = YAML(typ="safe", pure=True)
     yaml.Resolver = _CoreSchema
     try:
-        tree = yaml.compose(data)
-        if tree is None:
-            message = "this file holds no YAML document: an astra.yaml is a map"
-            raise ParseError("INVALID_SYNTAX", message)
-        if not isinstance(tree, MappingNode):
-            kind = "list" if isinstance(tree, SequenceNode) else "single value"
-            message = f"the top level is a {kind}: an astra.yaml is a map"
-            line, column = tree.start_mark.line + 1, tree.start_mark.column + 1
-            raise ParseError("INVALID_SYNTAX", message, line, column)
-        value = yaml.constructor.construct_document(tree)
+        trees = list(yaml.compose_all(data))
+        if len(trees) > 1:
+            mark = trees[1].start_mark
+            message = "more than one YAML document: an astra.yaml holds at most one"
+            raise ParseError("INVALID_SYNTAX", message, mark.line + 1, mark.column + 1)
+        # None, or a list or a single value at the top, is the schema's to report.
+        tree = trees[0] if trees else None
+        value = None if tree is None else yaml.constructor.construct_document(tree)
     except ParseError:
         raise
     except DuplicateKeyError as error:

@@ -176,16 +176,21 @@ def test_a_version_written_as_a_number_is_a_number(tmp_path: Path) -> None:
     assert pairs(report) == [("WRONG_TYPE", "/spec_version")]
 
 
-@pytest.mark.parametrize(
-    "text",
-    ["", "# only a comment\n", MINIMAL + "---\n" + MINIMAL, "- spec_version\n", "0.1.0\n", "---\n"],
-)
-def test_a_file_that_isnt_one_document_holding_a_map_breaks_invalid_syntax(
-    tmp_path: Path, text: str
-) -> None:
-    """An `astra.yaml` is a YAML 1.2 document whose content is a map: a file with no document, more
-    than one, or a top level that isn't a map is INVALID_SYNTAX."""
-    assert pairs(checked_in_repository(tmp_path, text)) == [("INVALID_SYNTAX", "")]
+def test_a_file_with_more_than_one_document_breaks_invalid_syntax(tmp_path: Path) -> None:
+    """An `astra.yaml` is YAML 1.2 with at most one document: a second breaks INVALID_SYNTAX,
+    at its start."""
+    report = checked_in_repository(tmp_path, MINIMAL + "---\n" + MINIMAL)
+    assert pairs(report) == [("INVALID_SYNTAX", "")]
+    (diagnostic,) = report.diagnostics
+    assert diagnostic.message == "more than one YAML document: an astra.yaml holds at most one"
+    assert diagnostic.location.line == MINIMAL.count("\n") + 2
+
+
+@pytest.mark.parametrize("text", ["", "# only a comment\n", "---\n", "- spec_version\n", "0.1.0\n"])
+def test_a_file_whose_document_isnt_a_map_breaks_wrong_type(tmp_path: Path, text: str) -> None:
+    """No document, an empty one, a list or a single value at the top is YAML 1.2 all the same:
+    the schema, which takes a map, reports it as WRONG_TYPE at the top."""
+    assert pairs(checked_in_repository(tmp_path, text)) == [("WRONG_TYPE", "")]
 
 
 def test_a_quoted_key_is_the_same_key(tmp_path: Path) -> None:
