@@ -295,10 +295,9 @@ def test_a_value_is_placed_at_its_line_and_column(tmp_path: Path) -> None:
 
 
 def test_unchecked_lists_the_validator_codes_this_build_doesnt_check(tmp_path: Path) -> None:
-    """Every validator code of rules.json, in its order, but those the build's checks declare
-    and those it no longer checks (`RETIRED`)."""
+    """Every validator code of rules.json, in its order, but those the build's checks declare."""
     catalogue = Catalogue.load()
-    checked = validate.CODES | contract.CODES | rules.CODES | validate.RETIRED
+    checked = validate.CODES | contract.CODES | rules.CODES
     expected = [code for code in catalogue.codes("validator") if code not in checked]
     report = api.validate(analysis(git_init(tmp_path)))
     assert list(report.unchecked) == expected

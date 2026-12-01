@@ -238,7 +238,7 @@ def test_an_address_that_names_nothing_resolves_to_nothing(tmp_path: Path) -> No
 
 def test_every_address_field_is_resolved(tmp_path: Path) -> None:
     """Each field `UNRESOLVED_ADDRESS` judges: Output.inputs, Output.decisions, a switch's
-    `switch` and its cases, each keyed by an option and maybe pinned (Elements *switch*), the
+    `decision` and its cases, each keyed by an option and maybe pinned (Elements *switch*), the
     keys of Universe.decisions, and Evidence.artifact."""
     text = """\
 spec_version: "0.1.0"
@@ -257,8 +257,9 @@ outputs:
     decisions: [decision1]
     recipe:
       command: python make.py '{output}'
+switches:
   switch1:
-    switch: sub.decision1
+    decision: sub.decision1
     cases: {a: input1, b: sub.output1#v1}
 universes:
   u1:
@@ -279,7 +280,7 @@ findings:
         ("inputs", "input1", None, None, "input"),
         ("inputs", "sub.output1#u1", None, None, "output"),
         ("decisions", "decision1", None, None, "decision"),
-        ("switch", "sub.decision1", None, None, "decision"),
+        ("decision", "sub.decision1", None, None, "decision"),
         ("case", "input1", None, "a", "input"),
         ("case", "sub.output1#v1", None, "b", "output"),
         ("selection", "decision1", "decision1", "a", "decision"),
@@ -306,14 +307,15 @@ outputs:
     inputs: [switch1, shared]
     recipe:
       command: python make.py '{output}'
+switches:
   switch1:
-    switch: decision1
+    decision: decision1
     cases: {a: sub.output1#v1, b: switch2}
   switch2:
-    switch: sub.decision1
+    decision: sub.decision1
     cases: {a: input1, b: shared}
   shared:
-    switch: decision1
+    decision: decision1
     cases: {a: input1}
 """
 """Two switches, one nested in the other, read by an output; and a switch whose id an input has
@@ -321,9 +323,9 @@ too."""
 
 
 def test_a_switch_is_bound_as_a_switch(tmp_path: Path) -> None:
-    """Elements *switch*: a switch is an entry of `outputs` but an element of its own kind, which
+    """Elements *switch*: a switch is an entry of `switches`, an element of its own kind, which
     `inputs`, a case and `artifact` take as they take an output, and never of kind `output`.
-    `Stack.switches` holds its `switch` and its cases by option, as resolved. An id that is an
+    `Stack.switches` holds its `decision` and its cases by option, as resolved. An id that is an
     input and a switch names nothing, as one an input and an output share."""
     sub = SUB + "universes:\n  v1:\n    decisions: {decision1: a}\n"
     found = stack(repository(tmp_path, {"astra.yaml": SWITCHES, "sub/astra.yaml": sub}))
@@ -334,7 +336,7 @@ def test_a_switch_is_bound_as_a_switch(tmp_path: Path) -> None:
     assert found.element("switch1", "switch") == switch1
     one, two = found.switches[switch1], found.switches[switch2]
     assert (one.decision.field, one.decision.element) == (
-        "switch",
+        "decision",
         Element(root, "decision", "decision1"),
     )
     assert two.decision.element == Element(Identity("sub"), "decision", "decision1")
@@ -342,7 +344,7 @@ def test_a_switch_is_bound_as_a_switch(tmp_path: Path) -> None:
     assert (one.cases["a"].pin, one.cases["a"].option, one.cases["a"].pointer) == (
         "v1",
         "a",
-        ("outputs", "switch1", "cases", "a"),
+        ("switches", "switch1", "cases", "a"),
     )
     assert one.cases["a"].element == Element(Identity("sub"), "output", "output1")
     assert one.cases["b"].element == switch2

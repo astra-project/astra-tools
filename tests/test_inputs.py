@@ -1,4 +1,4 @@
-"""Inputs: `MISSING_INPUT_FILE`, `INPUT_NOT_TRACKED`, `INPUT_IN_ANOTHER_ANALYSIS` and
+"""Inputs: `MISSING_INPUT_FILE`, `INPUT_NOT_TRACKED`, `MISPLACED_INPUT` and
 `RESERVED_PATH`, each path read against git, and no `INPUT_NOT_TRACKED` where there is no file.
 
 The breaking cases share one stack, each of whose inputs breaks one rule or two; the keeping
@@ -99,7 +99,7 @@ def test_a_file_outside_its_analysis_breaks_input_in_another_analysis(
     """A file above the analysis's folder, and files inside `sub`, a folder below it that
     holds an astra.yaml file of its own. `above`, whose `..` has no segment before it, goes
     above the top, and so outside the analysis's folder."""
-    assert found(broken, "INPUT_IN_ANOTHER_ANALYSIS") == [
+    assert found(broken, "MISPLACED_INPUT") == [
         ("astra.yaml", f"/inputs/{id_}/path") for id_ in ("above", "nested", "theirs")
     ]
     message = next(d.message for d in broken.diagnostics if "/nested/" in d.location.pointer)

@@ -1,4 +1,4 @@
-"""Pins (Rules `PIN_NOT_BUILT`): every pinned output, or switch, is built in the universe it is
+"""Pins (Rules `PIN_NOT_IDENTIFIED`): every pinned output, or switch, is built in the universe it is
 pinned to, in `inputs`, in `cases` and in `artifact`; and a universe of an analysis other than the
 driving analysis, named by a pin the root reaches, sets every decision, of its analysis and of
 those its universes drive, that something reached through that pin uses there and the universe
@@ -20,7 +20,7 @@ from astra._internal.analysis.rules.context import Context
 from astra._internal.analysis.universes import built
 from astra.model.diagnostic import Diagnostic
 
-CODES = frozenset({"PIN_NOT_BUILT"})
+CODES = frozenset({"PIN_NOT_IDENTIFIED"})
 
 
 def check(context: Context) -> Iterator[Diagnostic]:
@@ -51,7 +51,8 @@ def _not_built(context: Context) -> Iterator[Diagnostic]:
             f"`{cause.switch.id}` has no case in {where} for `{cause.option}`, the option its "
             "decision selects there. Pin a universe where it is built"
         )
-        yield context.diagnostic("PIN_NOT_BUILT", message, context.at(entry.file, entry.pointer))
+        location = context.at(entry.file, entry.pointer)
+        yield context.diagnostic("PIN_NOT_IDENTIFIED", message, location)
 
 
 def _unset(context: Context) -> Iterator[Diagnostic]:
@@ -87,4 +88,4 @@ def _unset(context: Context) -> Iterator[Diagnostic]:
             "sets them"
         )
         location = context.at(pin.entry.file, pin.entry.pointer)
-        yield context.diagnostic("PIN_NOT_BUILT", message, location)
+        yield context.diagnostic("PIN_NOT_IDENTIFIED", message, location)

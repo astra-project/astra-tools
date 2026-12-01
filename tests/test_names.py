@@ -1,5 +1,5 @@
-"""Names: `UNRESOLVED_ADDRESS`, in every field its rows list (Rules), a switch's `switch` and
-cases too, and in an `artifact` that names a switch with a case on an input; and where it isn't
+"""Names: `UNRESOLVED_ADDRESS`, in every field its rows list (Rules), a switch's `decision`
+and cases too, and in an `artifact` that names a switch with a case on an input; and where it isn't
 checked: through an undetermined analysis, under a name that names nothing, or on a cycle.
 
 The breaking cases share one stack, whose every address names nothing but the switch an
@@ -59,14 +59,15 @@ outputs:
     decisions: [decision9, sub.output1]
     recipe:
       command: python make.py '{output}'
+switches:
   switch9:
-    switch: nothere
+    decision: nothere
     cases: {a: nothing}
   gate:
-    switch: decision1
+    decision: decision1
     cases: {a: output1, b: on_input}
   on_input:
-    switch: decision1
+    decision: decision1
     cases: {a: output1, b: input1}
 universes:
   u1:
@@ -141,8 +142,8 @@ def test_every_address_field_breaks_it(broken: api.ValidationReport) -> None:
         ("astra.yaml", "/outputs/output1/inputs/3", None),
         ("astra.yaml", "/outputs/output1/decisions/0", None),
         ("astra.yaml", "/outputs/output1/decisions/1", None),
-        ("astra.yaml", "/outputs/switch9/switch", None),
-        ("astra.yaml", "/outputs/switch9/cases/a", None),
+        ("astra.yaml", "/switches/switch9/decision", None),
+        ("astra.yaml", "/switches/switch9/cases/a", None),
         ("astra.yaml", "/universes/u1/decisions", "decision9"),
         ("astra.yaml", "/universes/u1/decisions", "sub.decision9"),
         ("astra.yaml", "/findings/insight1/evidence/0/artifact", None),
@@ -162,7 +163,7 @@ def test_it_is_reported_where_it_is_written(broken: api.ValidationReport) -> Non
     assert (entry.level, entry.location.line, entry.location.column) == ("error", 16, 22)
     assert "`sub` has no input or output `output9`" in entry.message
     key = found["/universes/u1/decisions", "sub.decision9"]
-    assert (key.location.line, key.location.column) == (31, 45)
+    assert (key.location.line, key.location.column) == (32, 45)
     assert (
         "this file declares no analysis `nothere`"
         in found["/outputs/output1/inputs/2", None].message
@@ -172,37 +173,38 @@ def test_it_is_reported_where_it_is_written(broken: api.ValidationReport) -> Non
 def test_a_switch_names_a_decision_and_its_cases_an_input_or_output(
     broken: api.ValidationReport,
 ) -> None:
-    """Rules `UNRESOLVED_ADDRESS`: a `switch` names a decision, and a case an input or an output,
-    a switch being an output (Elements *switch*); an `artifact` names a switch only where each of
-    its cases names an output or a switch like it, nested switches included, reported at the
-    `artifact` with the case on an input as related."""
+    """Rules `UNRESOLVED_ADDRESS`: a switch's `decision` names a decision, and a case an input or
+    an output, a switch being an output (Elements *switch*); an `artifact` names a switch only
+    where each of its cases names an output or a switch like it, nested switches included,
+    reported at the `artifact` with the case on an input as related."""
     found = {d.location.pointer: d for d in broken.diagnostics if d.code == "UNRESOLVED_ADDRESS"}
-    assert "this analysis has no decision `nothere`" in found["/outputs/switch9/switch"].message
-    case = found["/outputs/switch9/cases/a"].message
+    assert "this analysis has no decision `nothere`" in found["/switches/switch9/decision"].message
+    case = found["/switches/switch9/cases/a"].message
     assert "this analysis has no input or output `nothing`" in case
     artifact = found["/findings/insight1/evidence/1/artifact"]
     assert "`on_input`'s case for `b`, `input1`, names an input" in artifact.message
-    assert [r.pointer for r in artifact.related] == ["/outputs/on_input/cases/b"]
+    assert [r.pointer for r in artifact.related] == ["/switches/on_input/cases/b"]
 
 
 SWITCHES = """\
+switches:
   switch1:
-    switch: sub.decision1
+    decision: sub.decision1
     cases: {a: sub.output1#v1, b: again.output1}
   switch2:
-    switch: self.decision1
+    decision: self.decision1
     cases: {a: switch1, b: self.output2}
   on_inputs:
-    switch: decision1
+    decision: decision1
     cases: {a: input1, b: sub.parent.input1}
 """
-"""Switches whose `switch` and cases resolve through spellings: `switch2` nests `switch1`, and
+"""Switches whose `decision` and cases resolve through spellings: `switch2` nests `switch1`, and
 every case of either names an output; `on_inputs`'s cases name inputs."""
 
 
 def test_every_field_keeps_it_where_its_address_resolves(tmp_path: Path) -> None:
     """Through two spellings of `sub`, `self: {path: .}`, and `sub`'s `..` back to the root. A
-    switch's `switch` and cases too, and an `artifact` that names a switch each of whose cases
+    switch's `decision` and cases too, and an `artifact` that names a switch each of whose cases
     names an output or a switch like it (Elements *switch*, Rules `UNRESOLVED_ADDRESS`)."""
     text = KEPT.replace("universes:\n", SWITCHES + "universes:\n", 1).replace(
         "{artifact: self.output2}]", "{artifact: self.output2}, {artifact: switch2}]"
@@ -225,11 +227,12 @@ outputs:
     inputs: [shared]
     recipe:
       command: python make.py '{output}'
+switches:
   switch1:
-    switch: decision1
+    decision: decision1
     cases: {a: shared, b: output1}
   shared:
-    switch: decision1
+    decision: decision1
     cases: {a: output1}
 """
 
@@ -256,14 +259,15 @@ outputs:
     format: json
     recipe:
       command: python make.py '{output}'
+switches:
   switch1:
-    switch: decision1
+    decision: decision1
     cases: {a: switch2, b: input1}
   switch2:
-    switch: decision1
+    decision: decision1
     cases: {a: switch1, b: output1}
   switch3:
-    switch: decision1
+    decision: decision1
     cases: {a: output9, b: input1}
 findings:
   insight1:
@@ -279,7 +283,7 @@ def test_an_artifact_on_a_switch_whose_case_names_nothing_or_cycles_isnt_judged(
     judged as an `artifact`, though another case names an input: the case's own cause is
     reported."""
     report = api.validate(repository(tmp_path, {"astra.yaml": CYCLING}))
-    assert unresolved(report) == [("astra.yaml", "/outputs/switch3/cases/a", None)]
+    assert unresolved(report) == [("astra.yaml", "/switches/switch3/cases/a", None)]
 
 
 @pytest.mark.parametrize(

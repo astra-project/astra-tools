@@ -109,15 +109,16 @@ outputs:
     format: csv
     recipe:
       command: python make.py '{output}'
-  chosen:
-    switch: decision1
-    cases: {a: input1, b: made}
   result:
     type: metric
     format: json
     inputs: [chosen]
     recipe:
       command: python use.py '{inputs.chosen}' '{output}'
+switches:
+  chosen:
+    decision: decision1
+    cases: {a: input1, b: made}
 universes:
   u1:
     decisions: {decision1: a}

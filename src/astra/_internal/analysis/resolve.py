@@ -280,21 +280,14 @@ class _Builder:
             tuple(
                 self.output(Element(identity, "output", id_), each)
                 for id_, each in written.outputs.items()
-                if not each.is_switch
             ),
             self.insights(identity, "prior_insights", written.prior_insights),
             self.insights(identity, "findings", written.findings),
             tuple(self.universe(universe) for universe in own_universes(stack, identity)),
-            tuple(
-                self.switch(Element(identity, "switch", id_))
-                for id_, each in written.outputs.items()
-                if each.is_switch
-            ),
+            tuple(self.switch(Element(identity, "switch", id_)) for id_ in written.switches),
         )
 
     def output(self, element: Element, written: document.Output) -> Output:
-        assert written.type is not None and written.format is not None  # it isn't a switch
-        assert written.recipe is not None
         decisions = dict.fromkeys(
             self.ref(entry.element)
             for entry in self.context.written[element]
@@ -542,9 +535,9 @@ def _unplanned(context: Context, planned: set[Element], editable: Editable) -> I
             assert entry.owner is not None  # the switch whose case it is
             cased.setdefault(entry.element, entry.owner)
     for member, analysis in editable:
-        for id_, output in analysis.outputs.items():
+        for id_ in analysis.outputs:
             element = Element(member.identity, "output", id_)
-            if output.is_switch or element in planned:
+            if element in planned:
                 continue
             switch = cased.get(element)
             if member.identity != stack.root:
@@ -569,8 +562,9 @@ def _not_built(context: Context) -> Iterator[Diagnostic]:
     where it isn't built, and each switch it reaches there that nothing it reaches reads there,
     as one it plans from does (Results *plans*), as a switch on the way, maybe that one, has no
     case there for the option its decision selects (Elements *switch*; Results *built*): one
-    note for each output or switch, switch and option, at the entry of `outputs`, with the
-    universes. A switch that something reached reads there is left to the note on its reader."""
+    note for each output or switch, switch and option, at its entry of `outputs` or `switches`,
+    with the universes. A switch that something reached reads there is left to the note on its
+    reader."""
     reached = context.building.run
     read = {(entry.element, at) for entry, at in reached.reads if entry.field in ("inputs", "case")}
     found: dict[tuple[Element, Element, str], list[Element]] = {}
@@ -587,7 +581,8 @@ def _not_built(context: Context) -> Iterator[Diagnostic]:
             f"`{output.id}` isn't built in {context.named(universes, output.analysis)}: "
             f"{which} has no case there for `{option}`, the option its decision selects"
         )
-        yield _note(context, "NOT_BUILT", message, output.analysis, "outputs", output.id)
+        entries = "switches" if output.kind == "switch" else "outputs"
+        yield _note(context, "NOT_BUILT", message, output.analysis, entries, output.id)
 
 
 def _outside_folder(context: Context, editable: Editable) -> Iterator[Diagnostic]:
@@ -598,8 +593,6 @@ def _outside_folder(context: Context, editable: Editable) -> Iterator[Diagnostic
     for member, analysis in editable:
         folder = member.identity.folder
         for id_, output in analysis.outputs.items():
-            if output.recipe is None:  # a switch runs nothing
-                continue
             named: list[str] = []
             for path in _paths(output.recipe.command):
                 inside = paths.join("", path)  # tidied, from the folder; None where it climbs out

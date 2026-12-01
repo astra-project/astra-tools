@@ -1,6 +1,6 @@
 {
   "spec_version": "0.1.0",
-  "head": "09583c7a8d60fd11025ea030b7097051dd13b84b",
+  "head": "46f00eace8490c978e3b0590b7ec9ab466c52a52",
   "analyses": [
     {
       "key": "",
@@ -108,24 +108,40 @@
         {
           "ref": "findings.branches",
           "kind": "finding",
-          "claim": "A switch can cite several results, a pinned result, or none.",
+          "claim": "Evidence can cite an output's result in each universe, a pinned result, or one result.",
           "evidence": [
             {
               "cites": [
-                "present",
-                "stale"
+                "pipeline#baseline",
+                "pipeline#alternate"
               ],
-              "artifact": "chosen",
+              "artifact": "pipeline",
               "bindings": [
                 {
                   "universe": "universes.baseline",
-                  "output": "outputs.present",
-                  "result": "present"
+                  "output": "outputs.pipeline",
+                  "target_universe": "universes.baseline",
+                  "result": "pipeline#baseline"
                 },
                 {
                   "universe": "universes.alternate",
-                  "output": "outputs.stale",
-                  "result": "stale"
+                  "output": "outputs.pipeline",
+                  "target_universe": "universes.alternate",
+                  "result": "pipeline#alternate"
+                }
+              ]
+            },
+            {
+              "cites": [
+                "pipeline#alternate"
+              ],
+              "artifact": "pipeline#alternate",
+              "bindings": [
+                {
+                  "universe": "universes.alternate",
+                  "output": "outputs.pipeline",
+                  "target_universe": "universes.alternate",
+                  "result": "pipeline#alternate"
                 }
               ]
             },
@@ -133,24 +149,11 @@
               "cites": [
                 "present"
               ],
-              "artifact": "chosen#baseline",
+              "artifact": "present",
               "bindings": [
                 {
-                  "universe": "universes.baseline",
                   "output": "outputs.present",
                   "result": "present"
-                }
-              ]
-            },
-            {
-              "cites": [],
-              "artifact": "dormant",
-              "bindings": [
-                {
-                  "universe": "universes.baseline"
-                },
-                {
-                  "universe": "universes.alternate"
                 }
               ]
             }
@@ -321,8 +324,8 @@
       "message": "`dormant` isn't built in `baseline` and `alternate`: it has no case there for `b`, the option its decision selects",
       "location": {
         "file": "astra.yaml",
-        "pointer": "/outputs/dormant",
-        "line": 28,
+        "pointer": "/switches/dormant",
+        "line": 39,
         "column": 5
       },
       "related": []

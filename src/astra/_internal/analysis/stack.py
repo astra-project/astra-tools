@@ -15,7 +15,7 @@ got from.
 Each declaration keeps what it reached, or why it reached nothing. Every address of every valid
 file is then resolved through its chain of declarations to an element, an analysis's
 identity, a kind and an id, or to nothing. A switch is an element of its own kind, and its
-addresses, its `switch` and its cases by option, are also kept by switch (`Stack.switches`;
+addresses, its `decision` and its cases by option, are also kept by switch (`Stack.switches`;
 Elements *switch*). Binding reports nothing about addresses or declarations: the rules do
 (`rules`).
 """
@@ -99,7 +99,7 @@ class Member:
 
 
 Kind = Literal["input", "output", "switch", "decision", "universe"]
-"""An element's kind. A switch is an entry of `outputs` (Elements *switch*), but never of kind
+"""An element's kind. A switch is an entry of `switches` (Elements *switch*), never of kind
 `output`: what wants a result, a record or a place meets no switch, and each field that takes an
 output takes a switch too (`TAKES`)."""
 
@@ -117,28 +117,28 @@ class Element:
 Field = Literal[
     "inputs",
     "decisions",
-    "switch",
+    "decision",
     "case",
     "selection",
     "artifact",
 ]
-"""Where an address is written: `Output.inputs`; `Output.decisions`; `switch`,
-a switch's `switch`; `case`, a value of a switch's `cases`; a key of `Universe.decisions`
+"""Where an address is written: `Output.inputs`; `Output.decisions`; `decision`,
+a switch's `decision`; `case`, a value of a switch's `cases`; a key of `Universe.decisions`
 (`selection`); and `Evidence.artifact`."""
 
 TAKES: Mapping[Field, tuple[Kind, ...]] = MappingProxyType(
     {
         "inputs": ("input", "output", "switch"),  # an id two kinds share names nothing
         "decisions": ("decision",),
-        "switch": ("decision",),
+        "decision": ("decision",),
         "case": ("input", "output", "switch"),
         "selection": ("decision",),
         "artifact": ("output", "switch"),
     }
 )
 """The kinds of element each field's address resolves to (Rules `UNRESOLVED_ADDRESS`). An
-address whose id is an element of more than one of them, as an input and an output or a switch
-sharing an id (`AMBIGUOUS_ID`), names nothing."""
+address whose id is an element of more than one of them, as two of an input, an output and a
+switch sharing an id (`AMBIGUOUS_ID`), names nothing."""
 
 
 @dataclass(frozen=True)
@@ -162,10 +162,10 @@ class Resolution:
 
 @dataclass(frozen=True)
 class Switch:
-    """A switch's addresses as resolved (Elements *switch*): its `switch`, and its `cases` by
+    """A switch's addresses as resolved (Elements *switch*): its `decision`, and its `cases` by
     option."""
 
-    decision: Resolution  # field "switch"
+    decision: Resolution  # field "decision"
     cases: Mapping[str, Resolution]  # field "case", by the option id each is keyed by
 
 
@@ -360,18 +360,6 @@ def _resolutions(
 
     for id_, output in analysis.outputs.items():
         at: Pointer = ("outputs", id_)
-        if output.switch is not None:  # its `switch`, then its cases in the file's order
-            owner = Element(file, "switch", id_)
-            pointer = (*at, "switch")
-            yield resolve(owner, "switch", pointer, output.switch, parse_address(output.switch))
-            for option_id, text in output.cases.items():
-                reference = parse_reference(text)
-                pointer = (*at, "cases", option_id)
-                yield resolve(
-                    owner, "case", pointer, text, reference.address, pin=reference.pin,
-                    option=option_id,
-                )  # fmt: skip
-            continue
         owner = Element(file, "output", id_)
         for index, text in enumerate(output.inputs):
             reference = parse_reference(text)
@@ -380,6 +368,17 @@ def _resolutions(
         for index, text in enumerate(output.decisions):
             pointer = (*at, "decisions", index)
             yield resolve(owner, "decisions", pointer, text, parse_address(text))
+    for id_, switch in analysis.switches.items():  # its `decision`, then its cases in order
+        at, owner = ("switches", id_), Element(file, "switch", id_)
+        pointer = (*at, "decision")
+        yield resolve(owner, "decision", pointer, switch.decision, parse_address(switch.decision))
+        for option_id, text in switch.cases.items():
+            reference = parse_reference(text)
+            pointer = (*at, "cases", option_id)
+            yield resolve(
+                owner, "case", pointer, text, reference.address, pin=reference.pin,
+                option=option_id,
+            )  # fmt: skip
     for id_, universe in analysis.universes.items():
         owner = Element(file, "universe", id_)
         for text, option_id in universe.decisions.items():
@@ -423,13 +422,13 @@ def _resolve(
 
 
 def _switches(resolutions: Sequence[Resolution]) -> Mapping[Element, Switch]:
-    """Each switch, with its `switch` and its cases as resolved: a switch's `switch` comes before
-    its cases in `resolutions` (`_resolutions`)."""
+    """Each switch, with its `decision` and its cases as resolved: a switch's `decision` comes
+    before its cases in `resolutions` (`_resolutions`)."""
     decisions: dict[Element, Resolution] = {}
     cases: dict[Element, dict[str, Resolution]] = {}
     for resolution in resolutions:
         owner, option = resolution.owner, resolution.option
-        if resolution.field == "switch":
+        if resolution.field == "decision":
             assert owner is not None  # the switch it is written in
             decisions[owner], cases[owner] = resolution, {}
         elif resolution.field == "case":
@@ -444,9 +443,9 @@ def _elements(analysis: Analysis, kind: Kind) -> Mapping[str, object]:
     if kind == "input":
         return analysis.inputs
     if kind == "output":
-        return {id_: o for id_, o in analysis.outputs.items() if not o.is_switch}
+        return analysis.outputs
     if kind == "switch":
-        return {id_: o for id_, o in analysis.outputs.items() if o.is_switch}
+        return analysis.switches
     if kind == "decision":
         return analysis.decisions
     return analysis.universes

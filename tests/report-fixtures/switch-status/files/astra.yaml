@@ -21,12 +21,6 @@ outputs:
     type: data
     format: txt
     recipe: {command: "printf missing > {output}"}
-  chosen:
-    switch: route
-    cases: {a: present, b: stale}
-  dormant:
-    switch: cold
-    cases: {a: present}
   pipeline:
     type: report
     format: txt
@@ -37,6 +31,13 @@ outputs:
     format: txt
     inputs: [pipeline#baseline]
     recipe: {command: "cat {inputs.pipeline#baseline} > {output}"}
+switches:
+  chosen:
+    decision: route
+    cases: {a: present, b: stale}
+  dormant:
+    decision: cold
+    cases: {a: present}
 universes:
   baseline:
     decisions: {route: a, cold: b}
@@ -45,8 +46,8 @@ universes:
     decisions: {route: b}
 findings:
   branches:
-    claim: A switch can cite several results, a pinned result, or none.
+    claim: Evidence can cite an output's result in each universe, a pinned result, or one result.
     evidence:
-      - artifact: chosen
-      - artifact: chosen#baseline
-      - artifact: dormant
+      - artifact: pipeline
+      - artifact: pipeline#alternate
+      - artifact: present

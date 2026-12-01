@@ -1,5 +1,5 @@
-"""Outputs: an input and an output never share an id (`AMBIGUOUS_ID`), and no output, a
-switch included, reads itself through `inputs` and `cases`, directly or not, pinned or not
+"""Outputs: no two inputs, outputs and switches of one file share an id (`AMBIGUOUS_ID`), and
+no output or switch reads itself through `inputs` and `cases`, directly or not, pinned or not
 (`OUTPUT_CYCLE`).
 
 An output depends on each output or switch an entry of its `inputs` resolves to, and a switch on
@@ -27,17 +27,30 @@ def check(context: Context) -> Iterator[Diagnostic]:
     yield from _cycles(context)
 
 
+_KINDS = (("input", "inputs"), ("output", "outputs"), ("switch", "switches"))
+"""Each kind an address in `inputs` or `cases` can name, and the map of its entries."""
+
+
 def _ambiguous(context: Context) -> Iterator[Diagnostic]:
+    """`AMBIGUOUS_ID` at the last entry that shares its id, related to the others."""
     for member, analysis in context.stack.determined():
-        for id_ in analysis.outputs:
-            if id_ in analysis.inputs:
-                message = (
-                    f"the input and the output `{id_}` share an id, and `Output.inputs` takes "
-                    "both: rename one"
-                )
-                output = context.at(member.identity, ("outputs",), id_)
-                input_ = context.at(member.identity, ("inputs",), id_)
-                yield context.diagnostic("AMBIGUOUS_ID", message, output, [input_])
+        maps: dict[str, Mapping[str, object]] = {
+            "inputs": analysis.inputs,
+            "outputs": analysis.outputs,
+            "switches": analysis.switches,
+        }
+        ids = dict.fromkeys(id_ for _, field in _KINDS for id_ in maps[field])
+        for id_ in ids:
+            sharing = [(kind, field) for kind, field in _KINDS if id_ in maps[field]]
+            if len(sharing) < 2:
+                continue
+            kinds = " and the ".join(kind for kind, _ in sharing)
+            message = (
+                f"the {kinds} `{id_}` share an id, and `inputs` and `cases` take each: rename "
+                "all but one"
+            )
+            places = [context.at(member.identity, (field,), id_) for _, field in sharing]
+            yield context.diagnostic("AMBIGUOUS_ID", message, places[-1], places[:-1])
 
 
 def _cycles(context: Context) -> Iterator[Diagnostic]:

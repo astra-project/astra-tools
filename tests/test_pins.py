@@ -1,4 +1,4 @@
-"""Pins, and outputs built per universe or once. `UNKNOWN_PIN_UNIVERSE` and `PIN_NOT_BUILT`
+"""Pins, and outputs built per universe or once. `UNKNOWN_PIN_UNIVERSE` and `PIN_NOT_IDENTIFIED`
 are tested with driving and switches.
 
 The stack is the worked example with an `output3` built once, an `output4` built per universe,

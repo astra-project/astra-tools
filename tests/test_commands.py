@@ -96,7 +96,8 @@ def test_info_shows_the_analysis_in_brief(tmp_path: Path) -> None:
     `output1` is built only where the switch takes it."""
     files = {"astra.yaml": MINIMAL, "subanalysis/astra.yaml": SUBANALYSIS, "data/input1.csv": "1\n"}
     top = repository(tmp_path, files)
-    switch = "  switch1:\n    switch: decision1\n    cases: {a: output1, b: input1}\nuniverses:\n"
+    switch = "switches:\n  switch1:\n    decision: decision1\n    cases: {a: output1, b: input1}\n"
+    switch += "universes:\n"
     repository(top, {"astra.yaml": VALID.replace("universes:\n", switch, 1)})
     result = astra("info", "-f", str(top / "astra.yaml"))
     assert result.exit_code == 0

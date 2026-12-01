@@ -217,8 +217,9 @@ outputs:
     decisions: [decision1]
     recipe:
       command: python make.py '{decisions.decision1}' '{output}'
+switches:
   sw:
-    switch: decision1
+    decision: decision1
     cases: {a: out_a, b: out_b, c: out_c}
 universes:
   u1:
@@ -328,15 +329,16 @@ outputs:
     format: json
     recipe:
       command: python make.py '{output}'
-  gap:
-    switch: decision1
-    cases: {b: base}
   reader:
     type: metric
     format: json
     inputs: [gap]
     recipe:
       command: python read.py '{inputs.gap}' '{output}'
+switches:
+  gap:
+    decision: decision1
+    cases: {b: base}
 universes:
   u1:
     decisions: {decision1: a}
@@ -383,11 +385,12 @@ outputs:
     format: json
     recipe:
       command: python make.py '{output}'
+switches:
   gap:
-    switch: decision1
+    decision: decision1
     cases: {b: base, c: inner}
   inner:
-    switch: decision2
+    decision: decision2
     cases: {x: base}
 universes:
   u1:
@@ -409,12 +412,12 @@ def test_a_switch_nothing_reads_is_noted_where_it_takes_nothing(tmp_path: Path) 
     assert results(analysis) == {("", "base")}
     assert [(n.location.pointer, n.message) for n in noted(analysis, "NOT_BUILT")] == [
         (
-            "/outputs/gap",
+            "/switches/gap",
             "`gap` isn't built in `u1`: it has no case there for `a`, the option its decision "
             "selects",
         ),
         (
-            "/outputs/gap",
+            "/switches/gap",
             "`gap` isn't built in `u3`: `inner` has no case there for `y`, the option its "
             "decision selects",
         ),
@@ -488,15 +491,16 @@ outputs:
     format: json
     recipe:
       command: python make.py '{output}'
-  sw:
-    switch: decision1
-    cases: {a: base, b: base, c: other}
   reader:
     type: metric
     format: json
     inputs: [sw]
     recipe:
       command: python read.py '{inputs.sw}' '{output}'
+switches:
+  sw:
+    decision: decision1
+    cases: {a: base, b: base, c: other}
 universes:
   u1:
     decisions: {decision1: a}
@@ -659,9 +663,10 @@ def test_evidence_citing_a_switch_cites_the_case_it_takes_in_each_universe(
 def test_evidence_citing_a_switch_that_takes_nothing_is_missing(checked: Path) -> None:
     """Results *Evidence*: none means `missing`. `gap` has a case for `b` only, which no
     universe selects."""
-    text = variant(
-        CHECKED, ("  reader:\n", "  gap:\n    switch: decision1\n    cases: {b: base}\n  reader:\n")
-    ) + ("  finding2:\n    claim: The gap is cited.\n    evidence:\n      - artifact: gap\n")
+    gap = "  gap:\n    decision: decision1\n    cases: {b: base}\n"
+    text = variant(CHECKED, ("switches:\n", "switches:\n" + gap)) + (
+        "  finding2:\n    claim: The gap is cited.\n    evidence:\n      - artifact: gap\n"
+    )
     (checked / "astra.yaml").write_text(text, "utf-8")
     report = api.status(checked)
     resolved = api.resolve(checked)

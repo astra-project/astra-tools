@@ -4,11 +4,11 @@ cases names an output other than a switch, or a switch like it (Rules `UNRESOLVE
 
 Binding has resolved every address of every valid file (`stack`); an address through a
 declaration whose analysis is undetermined isn't checked, and one that names nothing names nothing
-for every other rule. An entry of `inputs`, or a switch's case, whose id is both an input and an
-output names nothing too, but breaks `AMBIGUOUS_ID`, not this rule. A switch is an output (Elements
-*switch*), so a message names the kinds a field takes without it. An `artifact` naming a switch with
-a case, through nested switches, that names nothing, or a switch on a cycle, isn't judged: that
-case's own cause is reported.
+for every other rule. An address whose id is an element of more than one kind its field takes, as
+an input, an output and a switch can share an id, names nothing too, but breaks `AMBIGUOUS_ID`,
+not this rule. A message names the kinds a field takes without a switch, which is read as the case
+it takes (Elements *switch*). An `artifact` naming a switch with a case, through nested switches,
+that names nothing, or a switch on a cycle, isn't judged: that case's own cause is reported.
 """
 
 from __future__ import annotations
@@ -35,16 +35,15 @@ def check(context: Context) -> Iterator[Diagnostic]:
 
 
 def _ambiguous(context: Context, resolution: Resolution) -> bool:
-    """Whether an entry of `inputs`, or a case, reaches, through all its declarations, an analysis
-    where its id is both an input and an output (`AMBIGUOUS_ID`)."""
-    if resolution.field not in ("inputs", "case"):
-        return False
+    """Whether an address reaches, through all its declarations, an analysis where its id is an
+    element of more than one kind its field takes (`AMBIGUOUS_ID`)."""
     if len(resolution.chain) < len(resolution.address.declarations):
         return False
     reached = resolution.chain[-1].reached if resolution.chain else resolution.file
     assert reached is not None  # every declaration of a full chain reached its analysis
     analysis, id_ = context.stack.analysis(reached), resolution.address.id
-    return id_ in analysis.inputs and id_ in analysis.outputs
+    maps = {"input": analysis.inputs, "output": analysis.outputs, "switch": analysis.switches}
+    return sum(id_ in maps[kind] for kind in TAKES[resolution.field] if kind in maps) > 1
 
 
 def _unresolved(context: Context, resolution: Resolution) -> Diagnostic:

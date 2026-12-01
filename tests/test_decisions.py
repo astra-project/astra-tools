@@ -44,14 +44,15 @@ outputs:
     format: json
     recipe:
       command: python make.py '{output}'
+switches:
   switch1:
-    switch: sub.decision1
+    decision: sub.decision1
     cases: {a: output1, z: output1}
   switch9:
-    switch: decision9
+    decision: decision9
     cases: {z: output1}
   switch_bad:
-    switch: bad.decision1
+    decision: bad.decision1
     cases: {z: output1}
 universes:
   u1:
@@ -78,7 +79,7 @@ def test_an_option_its_decision_lacks_breaks_unknown_option(broken: api.Validati
     """In a universe's own selection, derived or not, through a declaration too, reported at the
     option selected. The key `self.decision1` loops, and still names its decision."""
     assert unknown(broken) == [
-        "/outputs/switch1/cases",
+        "/switches/switch1/cases",
         "/universes/u1/decisions/decision1",
         "/universes/u1/decisions/sub.decision1",
         "/universes/u1/decisions/self.decision1",
@@ -88,21 +89,21 @@ def test_an_option_its_decision_lacks_breaks_unknown_option(broken: api.Validati
     selection = found["/universes/u1/decisions/sub.decision1"]
     assert (selection.level, selection.location.line, selection.location.column) == (
         "error",
-        30,
+        31,
         46,
     )
     assert "`a`, `b`" in selection.message
 
 
 def test_a_key_of_cases_its_switchs_decision_lacks_breaks_it(broken: api.ValidationReport) -> None:
-    """Elements *switch*: the keys of `cases` are options of the decision its `switch` names,
-    through a declaration too; reported at the key, which is what is misspelt."""
+    """Elements *switch*: the keys of `cases` are options of the decision the switch's `decision`
+    names, through a declaration too; reported at the key, which is what is misspelt."""
     (case,) = [
         d
         for d in broken.diagnostics
-        if d.code == "UNKNOWN_OPTION" and d.location.pointer == "/outputs/switch1/cases"
+        if d.code == "UNKNOWN_OPTION" and d.location.pointer == "/switches/switch1/cases"
     ]
-    assert (case.location.key, case.location.line, case.location.column) == ("z", 21, 25)
+    assert (case.location.key, case.location.line, case.location.column) == ("z", 22, 25)
     assert "`switch1` switches on `sub.decision1`, which has no option `z`" in case.message
     assert "`a`, `b`" in case.message
 
@@ -112,9 +113,9 @@ def test_nothing_under_an_address_that_names_nothing_is_checked(
 ) -> None:
     """`decision9` names nothing, so `decision9: c` isn't checked for its option, nor is a key of
     the cases of a switch on it; nor is `bad.decision1: z`, through an undetermined analysis, nor
-    a key under `switch: bad.decision1`."""
+    a key under `decision: bad.decision1`."""
     assert not any("decision9" in pointer or "bad" in pointer for pointer in unknown(broken))
-    assert "/outputs/switch9/cases" not in unknown(broken)
+    assert "/switches/switch9/cases" not in unknown(broken)
 
 
 KEPT = """\
@@ -139,11 +140,12 @@ outputs:
     format: png
     recipe:
       command: python src/output4.py '{output}'
+switches:
   switch1:
-    switch: decision2
+    decision: decision2
     cases: {a: output4, c: output4}
   switch2:
-    switch: sub.decision1
+    decision: sub.decision1
     cases: {b: switch1}
 universes:
   u1:

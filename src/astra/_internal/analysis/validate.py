@@ -52,29 +52,9 @@ def _top(reader: Reader, root: str, catalogue: Catalogue) -> list[Diagnostic]:
     return [catalogue.diagnostic("MISSING_TOP_ANALYSIS", message, location)]
 
 
-RETIRED = frozenset(
-    {
-        "DECLARED_ANALYSIS_INVALID",
-        "MISSING_REQUIRED_OPTION",
-        "INCOMPATIBLE_OPTIONS",
-        "UNUSED_DECISION",
-        "INACTIVE_DECISION",
-        "LOOPING_KEY",
-        "UNDRIVEN_DECLARATION",
-        "KEY_THROUGH_COMMIT",
-        "NOT_BUILT_IN_UNIVERSE",
-        "RESULT_IN_TWO_PLACES",
-        "CLASHING_RESULT_NAME",
-    }
-)
-"""The validator codes of astra-spec 0.1.0rc2's catalogue that astra-spec #131 removes, which this
-build no longer checks: `unchecked` leaves them out while the catalogue still lists them."""
-
-
 def unchecked(catalogue: Catalogue) -> tuple[str, ...]:
-    """The validator codes of the catalogue that no check of this build reports, less those
-    `RETIRED`."""
-    checked = load.CODES | contract.CODES | CODES | rules.CODES | RETIRED
+    """The validator codes of the catalogue that no check of this build reports."""
+    checked = load.CODES | contract.CODES | CODES | rules.CODES
     return tuple(code for code in catalogue.codes("validator") if code not in checked)
 
 

@@ -53,6 +53,19 @@ def test_an_input_and_an_output_sharing_an_id_break_ambiguous_id(tmp_path: Path)
     assert [(r.pointer, r.key, r.line) for r in related] == [("/inputs", "data1", 3)]
 
 
+def test_an_output_and_a_switch_sharing_an_id_break_ambiguous_id(tmp_path: Path) -> None:
+    """`Output.inputs` and `cases` take both: reported at the switch, with the output related.
+    An entry that names the id names nothing, and breaks no UNRESOLVED_ADDRESS."""
+    text = 'spec_version: "0.1.0"\ndecisions:\n  decision1: {options: {a: {}}}\n'
+    text += outputs({"data1": "", "data2": "[data1]"})
+    text += "switches:\n  data1: {decision: decision1, cases: {a: data2}}\n"
+    report = api.validate(repository(tmp_path, {"astra.yaml": text}))
+    assert [d.code for d in report.diagnostics] == ["AMBIGUOUS_ID"]
+    assert found(report, "AMBIGUOUS_ID") == [("astra.yaml", "/switches", "data1")]
+    (related,) = report.diagnostics[0].related
+    assert (related.pointer, related.key) == ("/outputs", "data1")
+
+
 def test_an_entry_naming_a_shared_id_names_nothing(tmp_path: Path) -> None:
     """An entry of `inputs` whose id is both an input and an output there names nothing,
     through a declaration or not, so no rule is checked on what it would name: no

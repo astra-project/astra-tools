@@ -149,15 +149,16 @@ def _one_key(inherited: Resolution, own: Resolution) -> bool:
 
 def written(stack: Stack) -> Mapping[Element, tuple[Resolution, ...]]:
     """The addresses each decision, output, switch and universe of the stack's valid files
-    writes, () for none: an output's `inputs` and `decisions`; a switch's `switch` and cases
+    writes, () for none: an output's `inputs` and `decisions`; a switch's `decision` and cases
     (Elements *switch*); the keys of a universe's own `decisions`."""
     found: dict[Element, list[Resolution]] = {}
     for member, analysis in stack.determined():
         for id_ in analysis.decisions:
             found[Element(member.identity, "decision", id_)] = []
-        for id_, output in analysis.outputs.items():
-            kind: Kind = "switch" if output.is_switch else "output"
-            found[Element(member.identity, kind, id_)] = []
+        for id_ in analysis.outputs:
+            found[Element(member.identity, "output", id_)] = []
+        for id_ in analysis.switches:
+            found[Element(member.identity, "switch", id_)] = []
         for universe in own_universes(stack, member.identity):
             found[universe] = []
     for resolution in stack.resolutions:
@@ -354,7 +355,7 @@ def per_universe(stack: Stack) -> frozenset[Element]:
         Element(member.identity, "output", id_)
         for member, analysis in stack.determined()
         for id_, output in analysis.outputs.items()
-        if not output.is_switch and output.decisions
+        if output.decisions
     }
     reads = [entry for entry in stack.resolutions if entry.field == "inputs" and entry.pin is None]
     grown = True
@@ -535,7 +536,7 @@ class Meaning:
     built there (Results *built*), each answer computed once. An input, and an output built
     once, always are; an output built per universe is where everything it reads without a pin
     is; a switch is where it takes a case, and what the case names is built where it reads it. A
-    pinned entry of `inputs` never makes its reader not built (`PIN_NOT_BUILT` judges it). It
+    pinned entry of `inputs` never makes its reader not built (`PIN_NOT_IDENTIFIED` judges it). It
     never consults driving: an output can be built in a universe that doesn't build its
     analysis, and then has no result there. One for each `rules.Context`."""
 
@@ -559,7 +560,7 @@ class Meaning:
 
     def taken(self, switch: Element, universe: Element | None) -> Taken | None:
         """What `switch` takes in `universe`. None where that is undetermined: the switch is on a
-        cycle; the universe has no effective selection; its `switch` names nothing; its decision
+        cycle; the universe has no effective selection; its `decision` names nothing; its decision
         is unset there, or two of its options are selected; the option selected isn't one of its
         decision's, or is excluded; or that option has no case while a key of its `cases` names
         no option, which may be a misspelling of it."""
@@ -685,7 +686,7 @@ def _both(one: bool | None, other: bool | None) -> bool | None:
 @dataclass(frozen=True)
 class PinRead:
     """A pin that a run follows into a universe of another analysis than its driver (Rules
-    `PIN_NOT_BUILT`): the reference, the universe it names, and the decisions that what is
+    `PIN_NOT_IDENTIFIED`): the reference, the universe it names, and the decisions that what is
     reached through it uses there, an output those it lists and a switch the one it switches on,
     through what each reads without a pin and the case each switch takes."""
 
@@ -708,7 +709,7 @@ class Run:
     planning is undetermined."""
     reads: tuple[tuple[Resolution, Element | None], ...]
     """Each address the reach follows, with the universe it is read in: each entry of a reached
-    output's `decisions`, and a reached switch's `switch`, in its universe; and each entry of a
+    output's `decisions`, and a reached switch's `decision`, in its universe; and each entry of a
     reached output's `inputs`, the case each reached switch takes, and each of the driver's
     `artifact`s, that names an output or a switch, in the universe it reads it in (`read_in`),
     None for an output built once. A pin that names no universe reads nothing."""
@@ -891,12 +892,17 @@ def _roots(stack: Stack, driver: Identity) -> list[Element]:
                 named.add(entry.element)
             elif entry.field == "inputs":
                 read.add(entry.element)
+    analysis = stack.analysis(driver)
+    kinds: tuple[tuple[Kind, Mapping[str, object]], ...] = (
+        ("output", analysis.outputs),
+        ("switch", analysis.switches),
+    )
     found: list[Element] = []
-    for id_, output in stack.analysis(driver).outputs.items():
-        kind: Kind = "switch" if output.is_switch else "output"
-        element = Element(driver, kind, id_)
-        if element not in named and (kind == "output" or element not in read):
-            found.append(element)
+    for kind, ids in kinds:
+        for id_ in ids:
+            element = Element(driver, kind, id_)
+            if element not in named and (kind == "output" or element not in read):
+                found.append(element)
     return found
 
 
@@ -917,7 +923,7 @@ def _listed(written: Mapping[Element, tuple[Resolution, ...]], output: Element) 
 
 
 def _switched_on(stack: Stack, switch: Element) -> set[Element]:
-    """The decision a switch switches on, if its `switch` names one."""
+    """The decision a switch switches on, if its `decision` names one."""
     decision = stack.switches[switch].decision.element
     return set() if decision is None else {decision}
 
@@ -934,7 +940,7 @@ def _through_pin(
 ) -> frozenset[Element]:
     """The decisions that what a run reaches from `start`, through what each reads without a pin
     and the case each switch takes, uses: an output those it lists, a switch the one it switches
-    on (Rules `PIN_NOT_BUILT`)."""
+    on (Rules `PIN_NOT_IDENTIFIED`)."""
     found: set[Element] = set()
     seen: set[At] = set()
     todo = [start]

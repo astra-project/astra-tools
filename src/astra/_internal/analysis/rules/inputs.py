@@ -1,6 +1,6 @@
 """Inputs: an input's `path` names a file, or a stand-in for one (`MISSING_INPUT_FILE`),
 tracked in the repository that holds its analysis (`INPUT_NOT_TRACKED`), inside its analysis's
-folder and outside every analysis below it (`INPUT_IN_ANOTHER_ANALYSIS`); and no input's or
+folder and outside every analysis below it (`MISPLACED_INPUT`); and no input's or
 declaration's `path` is, or lies inside, the `results/` or `.astra/` of an analysis of the
 stack (`RESERVED_PATH`).
 
@@ -8,7 +8,7 @@ A path is joined to its file's folder and tidied as text, and names the entry at
 path, a symlink never followed. Each analysis is read through its own Reader, in the working tree
 or at a commit. Stand-ins are those `sources.standins` registers. An input that breaks
 `MISSING_INPUT_FILE` isn't checked by `INPUT_NOT_TRACKED`. One whose tidied path goes above the
-top breaks `INPUT_IN_ANOTHER_ANALYSIS` only.
+top breaks `MISPLACED_INPUT` only.
 """
 
 from __future__ import annotations
@@ -24,9 +24,7 @@ from astra._internal.sources.reader import Reader, analysis_below
 from astra._internal.sources.standins import StandIn, look, registered
 from astra.model.diagnostic import Diagnostic
 
-CODES = frozenset(
-    {"MISSING_INPUT_FILE", "INPUT_NOT_TRACKED", "INPUT_IN_ANOTHER_ANALYSIS", "RESERVED_PATH"}
-)
+CODES = frozenset({"MISSING_INPUT_FILE", "INPUT_NOT_TRACKED", "MISPLACED_INPUT", "RESERVED_PATH"})
 
 RESERVED = ("results", ".astra")
 """The folders of an analysis that belong to runners (`RESERVED_PATH`)."""
@@ -56,7 +54,7 @@ def _inputs(
         at = context.at(member.identity, ("inputs", id_, "path"))
         if path is None:  # above the top: outside its analysis, and checked no further
             message = f"`{written}` goes above the top of the repository: {_ELSEWHERE}"
-            yield context.diagnostic("INPUT_IN_ANOTHER_ANALYSIS", message, at)
+            yield context.diagnostic("MISPLACED_INPUT", message, at)
             continue
         why = _no_file(reader, path, standins)
         if why is not None:
@@ -73,7 +71,7 @@ def _inputs(
             yield context.diagnostic("INPUT_NOT_TRACKED", message, at)
         why = _elsewhere(reader, folder, path)
         if why is not None:
-            yield context.diagnostic("INPUT_IN_ANOTHER_ANALYSIS", f"`{written}` {why}", at)
+            yield context.diagnostic("MISPLACED_INPUT", f"`{written}` {why}", at)
 
 
 _ELSEWHERE = "another analysis's input is read by its address, such as `<declaration>.<input>`"

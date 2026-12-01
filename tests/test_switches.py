@@ -1,6 +1,6 @@
 """Switches (Elements *switch*, *takes*), what a universe uses (Results *reaches*, *uses*), and
 the validator's rules on them (Rules): `UNRESOLVED_ADDRESS`, `UNKNOWN_OPTION`, `OUTPUT_CYCLE`,
-`MISSING_DECISION` and `PIN_NOT_BUILT`, with what a name that names nothing, a switch
+`MISSING_DECISION` and `PIN_NOT_IDENTIFIED`, with what a name that names nothing, a switch
 undetermined in a universe and an output on a cycle leave unchecked; and a universe setting
 decisions it doesn't use, which breaks no rule.
 
@@ -63,8 +63,13 @@ def output(id_: str, inputs: str | None = None, decisions: str | None = None) ->
 
 
 def switch(id_: str, decision: str, cases: str) -> str:
-    """An entry of `outputs` that is a switch on `decision`, with `cases` (a flow map)."""
-    return f"  {id_}:\n    switch: {decision}\n    cases: {cases}\n"
+    """An entry of `switches`, `id_`, on `decision`, with `cases` (a flow map)."""
+    return f"  {id_}:\n    decision: {decision}\n    cases: {cases}\n"
+
+
+def switches(*entries: str) -> str:
+    """A `switches` map of `entries`."""
+    return "switches:\n" + "".join(entries)
 
 
 # --- Elements' running example ---
@@ -80,8 +85,7 @@ decisions:
   decision1:
     options:
       a: {}
-      b:
-        requires: [stage.decision2.b]
+      b: {}
       c:
         excluded: It needs data this analysis doesn't have.
   decision3:
@@ -103,10 +107,6 @@ outputs:
     inputs: [output1#u1, output1#u2]
     recipe:
       command: python src/output2.py {inputs} '{output}'
-  switch1:
-    switch: decision1
-    cases:
-      b: stage.output3
   output6:
     type: figure
     format: png
@@ -114,6 +114,11 @@ outputs:
     decisions: [decision3]
     recipe:
       command: python src/output6.py '{inputs.switch1}' '{decisions.decision3}' '{output}'
+switches:
+  switch1:
+    decision: decision1
+    cases:
+      b: stage.output3
 universes:
   u1:
     decisions:
@@ -193,19 +198,20 @@ outputs:
     decisions: [decision2]
     recipe:
       command: python fit.py '{decisions.decision2}' '{output}'
-  inner:
-    switch: decision2
-    cases: {x: fit, y: input1}
-  outer:
-    label: The outer switch
-    switch: decision1
-    cases: {a: inner, b: fit#w, c: input1}
   reader:
     type: table
     format: csv
     inputs: [outer]
     recipe:
       command: python read.py '{inputs.outer}' '{output}'
+switches:
+  inner:
+    decision: decision2
+    cases: {x: fit, y: input1}
+  outer:
+    label: The outer switch
+    decision: decision1
+    cases: {a: inner, b: fit#w, c: input1}
 universes:
   ua:
     decisions: {decision1: a, decision2: x}
@@ -235,9 +241,6 @@ decisions:
   method: {options: {quick: {}, careful: {}, manual: {}}}
   prior: {options: {flat: {}, informed: {}}}
 outputs:
-  model:
-    switch: method
-    cases: {quick: fast.fit, careful: slow.fit}
   refined:
     type: data
     format: csv
@@ -251,6 +254,10 @@ outputs:
     inputs: [refined#q]
     recipe:
       command: python report.py {inputs} {output}
+switches:
+  model:
+    decision: method
+    cases: {quick: fast.fit, careful: slow.fit}
 universes:
   q: {decisions: {method: quick, prior: flat, fast.decision5: x}}
   c: {decisions: {method: careful, prior: flat, slow.decision5: y}}
@@ -316,7 +323,7 @@ def variant(text: str, *edits: tuple[str, str]) -> str:
 
 
 def test_a_switch_is_an_element_of_its_own_kind(running: Path) -> None:
-    """Elements: a switch is an entry of `outputs`, bound as an element of kind `switch`, never
+    """Elements: a switch is an entry of `switches`, bound as an element of kind `switch`, never
     `output`: it has no result, record, name or place of its own. An `inputs` entry may name
     one."""
     stack = bind(*worktree(running))[0]
@@ -333,17 +340,17 @@ def test_a_switch_is_an_element_of_its_own_kind(running: Path) -> None:
 def test_a_switchs_decision_and_cases_are_resolved_where_they_are_written(
     tmp_path: Path,
 ) -> None:
-    """Elements: a switch's `switch` is a decision's address, and each value of its `cases` a
+    """Elements: a switch's `decision` is a decision's address, and each value of its `cases` a
     reference, to an input, an output or a switch, which may be pinned. Each is resolved, its
-    switch its owner: `switch` first, then each case in the order written, keyed by its option."""
+    switch its owner: `decision` first, then each case in the order written, keyed by its option."""
     stack = bind(*worktree(repository(tmp_path, NESTED_FILES)))[0]
     assert stack is not None
     outer = Element(ROOT, "switch", "outer")
     written = [r for r in stack.resolutions if r.owner == outer]
     assert [(r.field, r.pointer, r.written, r.option, r.pin, r.element) for r in written] == [
         (
-            "switch",
-            ("outputs", "outer", "switch"),
+            "decision",
+            ("switches", "outer", "decision"),
             "decision1",
             None,
             None,
@@ -351,7 +358,7 @@ def test_a_switchs_decision_and_cases_are_resolved_where_they_are_written(
         ),
         (
             "case",
-            ("outputs", "outer", "cases", "a"),
+            ("switches", "outer", "cases", "a"),
             "inner",
             "a",
             None,
@@ -359,7 +366,7 @@ def test_a_switchs_decision_and_cases_are_resolved_where_they_are_written(
         ),
         (
             "case",
-            ("outputs", "outer", "cases", "b"),
+            ("switches", "outer", "cases", "b"),
             "fit#w",
             "b",
             "w",
@@ -367,7 +374,7 @@ def test_a_switchs_decision_and_cases_are_resolved_where_they_are_written(
         ),
         (
             "case",
-            ("outputs", "outer", "cases", "c"),
+            ("switches", "outer", "cases", "c"),
             "input1",
             "c",
             None,
@@ -414,22 +421,27 @@ findings:
 @pytest.mark.parametrize(
     "added, expected",
     [
-        (switch("s", "nothere", "{a: output1}"), [("/outputs/s/switch", None)]),
-        (switch("s", "output1", "{a: output1}"), [("/outputs/s/switch", None)]),
-        (switch("s", "decision1", "{a: nothing, b: output1}"), [("/outputs/s/cases/a", None)]),
+        (switches(switch("s", "nothere", "{a: output1}")), [("/switches/s/decision", None)]),
+        (switches(switch("s", "output1", "{a: output1}")), [("/switches/s/decision", None)]),
         (
-            switch("s", "decision1", "{a: input1, b: output1}") + FINDING % "s",
+            switches(switch("s", "decision1", "{a: nothing, b: output1}")),
+            [("/switches/s/cases/a", None)],
+        ),
+        (
+            switches(switch("s", "decision1", "{a: input1, b: output1}")) + FINDING % "s",
             [("/findings/finding1/evidence/0/artifact", None)],
         ),
         (
-            switch("s", "decision1", "{a: input1, b: output1}")
-            + switch("t", "decision1", "{a: s, b: output1}")
+            switches(
+                switch("s", "decision1", "{a: input1, b: output1}"),
+                switch("t", "decision1", "{a: s, b: output1}"),
+            )
             + FINDING % "t",
             [("/findings/finding1/evidence/0/artifact", None)],
         ),
         (
-            switch("s", "decision1", "{a: nothing, b: input1}") + FINDING % "s",
-            [("/outputs/s/cases/a", None)],
+            switches(switch("s", "decision1", "{a: nothing, b: input1}")) + FINDING % "s",
+            [("/switches/s/cases/a", None)],
         ),
     ],
     ids=[
@@ -444,7 +456,7 @@ findings:
 def test_unresolved_address_at_a_switch(
     tmp_path: Path, added: str, expected: list[tuple[str, str | None]]
 ) -> None:
-    """Rules, `UNRESOLVED_ADDRESS`: a switch's `switch` names a decision, and no output; each of
+    """Rules, `UNRESOLVED_ADDRESS`: a switch's `decision` names a decision, and no output; each of
     its `cases` an input or an output (a switch is one); and an `artifact` naming a switch needs
     each of its cases, through nested switches, to name an output other than a switch. Where a
     case names nothing, that is what is reported, and the evidence citing the switch isn't
@@ -458,8 +470,8 @@ def test_unresolved_address_at_a_switch(
 @pytest.mark.parametrize(
     "added",
     [
-        switch("s", "decision1", "{a: input1, b: output1}") + output("reader", "[s]"),
-        switch("s", "decision1", "{a: output1, c: output1}") + FINDING % "s",
+        output("reader", "[s]") + switches(switch("s", "decision1", "{a: input1, b: output1}")),
+        switches(switch("s", "decision1", "{a: output1, c: output1}")) + FINDING % "s",
     ],
     ids=["an-output-reads-a-switch-with-a-case-on-an-input", "evidence-on-a-switch-of-outputs"],
 )
@@ -475,12 +487,12 @@ def test_a_case_keyed_by_no_option_breaks_unknown_option(tmp_path: Path) -> None
     """Rules, `UNKNOWN_OPTION`: each key of `cases` is an option of the switch's decision. It is
     reported at `cases`, keyed by the option misspelled; a case on the excluded `c` keeps the
     rule."""
-    added = switch("s", "decision1", "{a: output1, z: output1}")
+    added = switches(switch("s", "decision1", "{a: output1, z: output1}"))
     report = validated(tmp_path / "broken", {"astra.yaml": NAMES + added, "data/input1.csv": ""})
-    assert found(report) == [("UNKNOWN_OPTION", "astra.yaml", "/outputs/s/cases", "z")]
+    assert found(report) == [("UNKNOWN_OPTION", "astra.yaml", "/switches/s/cases", "z")]
     (diagnostic,) = report.diagnostics
     assert diagnostic.level == "error"
-    added = switch("s", "decision1", "{a: output1, c: output1}")
+    added = switches(switch("s", "decision1", "{a: output1, c: output1}"))
     report = validated(tmp_path / "kept", {"astra.yaml": NAMES + added, "data/input1.csv": ""})
     assert found(report) == []
 
@@ -489,16 +501,19 @@ def test_a_case_keyed_by_no_option_breaks_unknown_option(tmp_path: Path) -> None
     "added, expected",
     [
         (
-            switch("s", "decision1", "{a: out}") + output("out", "[s]"),
-            ["/outputs/out/inputs/0", "/outputs/s/cases/a"],
+            output("out", "[s]") + switches(switch("s", "decision1", "{a: out}")),
+            ["/outputs/out/inputs/0", "/switches/s/cases/a"],
         ),
         (
-            switch("t1", "decision1", "{a: t2, b: output1}") + switch("t2", "decision1", "{a: t1}"),
-            ["/outputs/t1/cases/a", "/outputs/t2/cases/a"],
+            switches(
+                switch("t1", "decision1", "{a: t2, b: output1}"),
+                switch("t2", "decision1", "{a: t1}"),
+            ),
+            ["/switches/t1/cases/a", "/switches/t2/cases/a"],
         ),
         (
-            switch("s", "decision1", "{c: out}") + output("out", "[s]"),
-            ["/outputs/out/inputs/0", "/outputs/s/cases/c"],
+            output("out", "[s]") + switches(switch("s", "decision1", "{c: out}")),
+            ["/outputs/out/inputs/0", "/switches/s/cases/c"],
         ),
     ],
     ids=["an-output-and-a-switch", "two-switches", "a-case-on-an-excluded-option"],
@@ -515,7 +530,7 @@ def test_a_case_on_a_cycle_breaks_output_cycle(
 
 
 def test_an_output_reading_a_switch_that_doesnt_read_it_keeps_output_cycle(tmp_path: Path) -> None:
-    added = switch("s", "decision1", "{a: output1}") + output("out", "[s]")
+    added = output("out", "[s]") + switches(switch("s", "decision1", "{a: output1}"))
     report = validated(tmp_path, {"astra.yaml": NAMES + added, "data/input1.csv": "1\n"})
     assert found(report) == []
 
@@ -537,9 +552,6 @@ outputs:
     format: json
     recipe:
       command: python make.py '{output}'
-  gate:
-    switch: decision1
-    cases: {b: output1}
   output4:
     type: figure
     format: png
@@ -547,6 +559,10 @@ outputs:
     decisions: [decision3]
     recipe:
       command: python make.py '{inputs.gate}' '{decisions.decision3}' '{output}'
+switches:
+  gate:
+    decision: decision1
+    cases: {b: output1}
 universes:
   u1:
     decisions: {decision1: a, decision2: a, decision3: a}
@@ -585,15 +601,16 @@ outputs:
     format: json
     recipe:
       command: python make.py '{output}'
-  gate:
-    switch: decision1
-    cases: {b: output1}
   output4:
     type: figure
     format: png
     inputs: [gate]
     recipe:
       command: python make.py '{inputs.gate}' '{output}'
+switches:
+  gate:
+    decision: decision1
+    cases: {b: output1}
 universes:
   u1:
     decisions: {decision1: b}
@@ -706,7 +723,7 @@ def test_an_analysis_none_of_whose_decisions_is_used_is_driven_without_a_key(
     assert found(validated(tmp_path, files)) == []
 
 
-# --- PIN_NOT_BUILT ---
+# --- PIN_NOT_IDENTIFIED ---
 
 PINNED = """\
 spec_version: "0.1.0"
@@ -719,17 +736,18 @@ outputs:
     format: json
     recipe:
       command: python make.py '{output}'
-  gate:
-    switch: decision1
-    cases: {b: output1}
   output2:
     type: table
     format: csv
     inputs: [gate#u1]
     recipe:
       command: python make.py '{inputs.gate#u1}' '{output}'
+switches:
+  gate:
+    decision: decision1
+    cases: {b: output1}
   relay:
-    switch: decision1
+    decision: decision1
     cases: {a: gate#u1, b: output1}
 universes:
   u1:
@@ -749,15 +767,15 @@ a case and an `artifact`."""
 def test_a_pin_to_a_universe_where_its_target_isnt_built_breaks_pin_not_built(
     tmp_path: Path,
 ) -> None:
-    """Rules, `PIN_NOT_BUILT`: every pinned output, a switch too, is built in the universe it is
-    pinned to; pins in `inputs`, in `cases` and in `artifact`. Each is reported at the pin, and
+    """Rules, `PIN_NOT_IDENTIFIED`: every pinned output, a switch too, is built in the universe it
+    is pinned to; pins in `inputs`, in `cases` and in `artifact`. Each is reported at the pin, and
     says which switch has no case there."""
     report = validated(tmp_path, {"astra.yaml": PINNED})
     assert found(report) == ordered(
-        ("PIN_NOT_BUILT", "astra.yaml", pointer, None)
+        ("PIN_NOT_IDENTIFIED", "astra.yaml", pointer, None)
         for pointer in (
             "/outputs/output2/inputs/0",
-            "/outputs/relay/cases/a",
+            "/switches/relay/cases/a",
             "/findings/finding1/evidence/0/artifact",
         )
     )
@@ -774,7 +792,7 @@ def test_a_pin_to_a_universe_where_its_target_is_built_keeps_pin_not_built(tmp_p
 
 def test_a_pin_to_an_undetermined_switch_is_reported_by_its_cause(tmp_path: Path) -> None:
     """`u3` leaves `gate`'s decision unset, so whether `gate` is built there is undetermined,
-    and `PIN_NOT_BUILT` isn't judged; the pin reaches `gate` in `u3`, which so uses
+    and `PIN_NOT_IDENTIFIED` isn't judged; the pin reaches `gate` in `u3`, which so uses
     `decision1`: `MISSING_DECISION`."""
     text = """\
 spec_version: "0.1.0"
@@ -787,15 +805,16 @@ outputs:
     format: json
     recipe:
       command: python make.py '{output}'
-  gate:
-    switch: decision1
-    cases: {b: output1}
   output2:
     type: table
     format: csv
     inputs: [gate#u3]
     recipe:
       command: python make.py '{inputs.gate#u3}' '{output}'
+switches:
+  gate:
+    decision: decision1
+    cases: {b: output1}
 universes:
   u3: {}
 """
@@ -811,7 +830,7 @@ UNDETERMINED = (
     "decisions:\n  decision1:\n    options: {a: {}, b: {}}\n"
     "outputs:\n"
     + output("result", "[sw]")
-    + switch("sw", "decision1", "{a: stage.o1}")
+    + switches(switch("sw", "decision1", "{a: stage.o1}"))
     + "universes:\n  u1:\n    decisions: {decision1: a}\n  u2: {}\n"
 )
 """`sw` takes `stage.o1` in `u1` and is undetermined in `u2`, which sets nothing."""
@@ -880,8 +899,9 @@ outputs:
     decisions: [d]
     recipe:
       command: python make.py '{decisions.d}' '{output}'
+switches:
   sw:
-    switch: d
+    decision: d
     cases: {a: one}
 universes:
   v1:

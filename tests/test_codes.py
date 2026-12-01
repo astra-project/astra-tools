@@ -1,7 +1,6 @@
-"""Every validator code of rules.json, less those this build no longer checks
-(`validate.RETIRED`), and of astra-tools' own, has a case that makes the validator report it, at
-the pointer the case gives, and `unchecked` is empty. astra-spec's examples and the worked
-example are in `test_validate.py`.
+"""Every validator code of rules.json, and of astra-tools' own, has a case that makes the
+validator report it, at the pointer the case gives, and `unchecked` is empty. astra-spec's
+examples and the worked example are in `test_validate.py`.
 
 The cases are small stacks, each in a repository of its own whose top `astra.yaml` is its root.
 The modules beside this one (`test_names.py`, `test_inputs.py`, ...) hold each rule's breaking
@@ -80,7 +79,7 @@ CASES: Mapping[str, Case] = {
     "INPUT_NOT_TRACKED": Case(
         "inputs: {input1: {path: data/input1.csv}}\n" + READING, "/inputs/input1/path"
     ),
-    "INPUT_IN_ANOTHER_ANALYSIS": Case(
+    "MISPLACED_INPUT": Case(
         "inputs: {input1: {path: subanalysis/data.csv}}\n" + READING,
         "/inputs/input1/path",
         {"subanalysis/astra.yaml": MINIMAL, "subanalysis/data.csv": "1\n"},
@@ -181,18 +180,19 @@ universes: {u1: {decisions: {decision1: a}}}
 """,
         "/outputs/output2/inputs/0",
     ),
-    "PIN_NOT_BUILT": Case(
+    "PIN_NOT_IDENTIFIED": Case(
         DECISIONS
         + """\
-  gate:
-    switch: decision1
-    cases: {b: output1}
   output2:
     type: table
     format: csv
     inputs: [gate#u1]
     recipe:
       command: python make.py '{inputs.gate#u1}' '{output}'
+switches:
+  gate:
+    decision: decision1
+    cases: {b: output1}
 universes: {u1: {decisions: {decision1: a}}}
 """,
         "/outputs/output2/inputs/0",
@@ -245,10 +245,7 @@ def built(top: Path, code: str) -> Path:
     return top
 
 
-VALIDATOR_CODES = tuple(
-    code for code in Catalogue.load().codes("validator") if code not in validate.RETIRED
-)
-"""The catalogue's validator codes, less those this build no longer checks (`RETIRED`)."""
+VALIDATOR_CODES = Catalogue.load().codes("validator")
 
 
 def test_every_validator_code_has_a_case() -> None:

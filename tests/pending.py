@@ -4,109 +4,62 @@ that starts passing fails the run until its entry here is removed."""
 
 from __future__ import annotations
 
-_JUDGED = (
-    "it expects DECLARED_ANALYSIS_INVALID, which astra-spec #131 removes: an analysis from a "
-    "commit is no longer judged as its own root there"
+_EVERY_DECISION = (
+    "it expects MISSING_DECISION for a decision the universe leaves unset, which this branch "
+    "reports only where it works out that the universe uses the decision: astra-spec #131 asks a "
+    "universe to set every decision of the analysis and its sub-analyses (commit 16, `Validator: "
+    "a universe sets every decision of the analysis`)"
 )
 
-_REQUIRED = (
-    "it expects MISSING_REQUIRED_OPTION, which astra-spec #131 removes with the constraints "
-    "between options"
-)
-
-_INCOMPATIBLE = (
-    "it expects INCOMPATIBLE_OPTIONS, which astra-spec #131 removes with the constraints between "
-    "options"
-)
-
-_UNUSED = (
-    "it expects UNUSED_DECISION, which astra-spec #131 removes: #131 has no rule on unused "
-    "decisions"
-)
-
-_INACTIVE = (
-    "it expects INACTIVE_DECISION, which astra-spec #131 removes: #131 has no rule on unused "
-    "decisions"
-)
-
-_REQUIRED_INACTIVE = (
-    "it expects MISSING_REQUIRED_OPTION and INACTIVE_DECISION, which astra-spec #131 removes with "
-    "the constraints between options and the rule on unused decisions"
-)
-
-_CLASHING = (
-    "it expects CLASHING_RESULT_NAME, which astra-spec #131 removes: each result has its place "
-    "beside its recipe"
-)
-
-_LOOPING = "it expects LOOPING_KEY, which astra-spec #131 removes with driving"
-
-_NOT_BUILT = "it expects NOT_BUILT_IN_UNIVERSE, which astra-spec #131 removes with driving"
-
-_UNDRIVEN = "it expects UNDRIVEN_DECLARATION, which astra-spec #131 removes with driving"
-
-_BOTH = (
-    "it expects NOT_BUILT_IN_UNIVERSE and UNDRIVEN_DECLARATION, which astra-spec #131 removes with "
-    "driving"
-)
-
-_TWO_PLACES = (
-    "it expects RESULT_IN_TWO_PLACES, which astra-spec #131 removes with driving: each result has "
-    "one place, beside its recipe"
-)
-
-_THROUGH_COMMIT = (
-    "it expects KEY_THROUGH_COMMIT, which astra-spec #131 removes: there, a key through a "
-    "declaration with a `commit` breaks UNRESOLVED_ADDRESS, which this branch doesn't check yet"
+_KEY_THROUGH_COMMIT = (
+    "it expects UNRESOLVED_ADDRESS for a universe key through a declaration with a `commit`, which "
+    "this branch doesn't check yet (commit 14, `Validator: nothing lists, switches on or sets a "
+    "decision through a commit`)"
 )
 
 CASES: dict[str, str] = {
-    "030-missing-required-option": _REQUIRED,
-    "031-incompatible-options": _INCOMPATIBLE,
-    "033-requirement-broken-through-inheritance": _REQUIRED,
-    "041-output-and-declaration-share-an-id": _CLASHING,
-    "044-not-built-in-universe": _NOT_BUILT,
-    "046-looping-key": _LOOPING,
-    "050-undriven-declaration": _UNDRIVEN,
-    "056-result-in-two-places": _TWO_PLACES,
-    "058-declared-analysis-invalid-at-its-commit": _JUDGED,
-    "059-earlier-results-through-an-import": (
-        "it reads `previous`'s `u1` through a universe import, which astra-spec #131 removes: "
-        "`previous_u1` is now a universe that selects nothing and doesn't build `previous`, until "
-        "a pin names a universe of the top of the repository its element is read from"
+    "020-input-in-results": (
+        "it expects MISPLACED_INPUT for an input inside its analysis's `results/`, where this "
+        "branch reports RESERVED_PATH (commit 12, `Validator: MISPLACED_INPUT`)"
     ),
-    "060-gitlink-commit-only-in-the-checkout": (
-        "a path read at a commit no longer goes through a gitlink, so `lib` at C holds no "
-        "astra.yaml (MISSING_DECLARED_ANALYSIS)"
+    "044-missing-decision-through-a-sub-analysis": _EVERY_DECISION,
+    "089-decision-no-output-lists-left-unset": _EVERY_DECISION,
+    "098-unpinned-per-universe-read-through-a-commit": (
+        "it expects UNRESOLVED_ADDRESS for an address without a pin, through a declaration with a "
+        "`commit`, that names an output with a result per universe, which this branch doesn't "
+        "check yet (commit 14, `Validator: nothing lists, switches on or sets a decision through "
+        "a commit`)"
     ),
-    "069-decision-of-an-unbuilt-output-set": _INACTIVE,
-    "083-switch-and-declaration-share-an-id": _CLASHING,
-    "088-unused-decision": _UNUSED,
-    "090-case-on-an-excluded-option-uses-statically": _INACTIVE,
-    "091-base-universe-key-used-by-derived-universes": _INACTIVE,
-    "092-unused-key-through-a-chain": _UNUSED,
-    "094-constraint-of-an-unused-decision-not-judged": _INACTIVE,
-    "095-requires-names-an-unused-decision": _REQUIRED_INACTIVE,
-    "096-incompatible-with-names-an-unused-decision": _INACTIVE,
-    "098-constraint-through-a-pin": _REQUIRED_INACTIVE,
-    "104-pinned-universe-leaves-its-own-decision-unset": _JUDGED,
-    "107-analysis-whose-decision-is-used-needs-a-key": _BOTH,
-    "108-switch-on-an-undriven-decision": _BOTH,
-    "109-declared-switch-read-through-an-undriven-chain": _BOTH,
-    "111-declared-switch-on-an-undriven-decision": _NOT_BUILT,
-    "113-branch-key-set-where-not-taken": _INACTIVE,
-    "114-case-taken-through-an-undriven-declaration": _BOTH,
-    "116-driving-determined-by-one-universe": _BOTH,
-    "118-root-without-universes-reaches-through-its-pin": _BOTH,
-    "123-unpinned-evidence-cites-an-undriven-switch": _BOTH,
-    "129-declared-at-a-commit-with-no-analysis-at-the-top": (
-        f"{_JUDGED}; and MISSING_TOP_ANALYSIS, which only that judgment checked on a folder "
-        "declared at a commit, so the analysis is valid until a declaration with a commit names "
-        "the top of a repository (MISSING_DECLARED_ANALYSIS)"
+    "119-evidence-cites-a-switch": (
+        "it expects UNRESOLVED_ADDRESS for an `artifact` that names a switch, which this branch "
+        "still takes where each of its cases names an output (commit 14, `Validator: nothing "
+        "lists, switches on or sets a decision through a commit`)"
     ),
-    "132-key-through-a-remote": _THROUGH_COMMIT,
-    "133-key-through-a-folder-at-a-commit": _THROUGH_COMMIT,
-    "134-key-through-a-sub-analysis-to-its-remote": _THROUGH_COMMIT,
+    "127-no-analysis-at-the-top": (
+        "it validates a folder below the top, where this branch raises NoAnalysisError for a "
+        "folder with no astra.yaml instead of judging the analysis at the top (commit 10, "
+        "`Validator: the analysis is the one at the top of the repository`)"
+    ),
+    "129-sub-folder-declared-at-a-commit": (
+        "it expects MISSING_DECLARED_ANALYSIS for a declaration with a `commit` whose `path` "
+        "names a folder below the top of a repository, which this branch still follows (commit "
+        "11, `Validator: a declaration with a commit names the top of a repository, and a path "
+        "stays in its own`)"
+    ),
+    "132-key-through-a-remote": _KEY_THROUGH_COMMIT,
+    "133-key-through-an-earlier-commit": _KEY_THROUGH_COMMIT,
+    "134-key-through-a-sub-analysis-to-its-remote": _KEY_THROUGH_COMMIT,
+    "137-declared-folder-is-another-repository": (
+        "it expects DECLARATION_OUTSIDE_REPOSITORY for a declared folder that is the top of "
+        "another repository, which this branch still follows (commit 11, `Validator: a "
+        "declaration with a commit names the top of a repository, and a path stays in its own`)"
+    ),
+    "139-sub-analysis-pins-a-universe-of-the-top": (
+        "a sub-analysis pins a universe of the analysis at the top of its repository, which this "
+        "branch looks for only in the sub-analysis's file and its element's analysis, and so "
+        "reports UNKNOWN_PIN_UNIVERSE (commit 15, `Validator: a pin names a universe of the top "
+        "of its element's repository`)"
+    ),
 }
 """Each pending case, by the name of its folder in `conformance/analyses/`, with the reason it
 doesn't pass yet."""

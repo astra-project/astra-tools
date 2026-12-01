@@ -3,8 +3,8 @@ switch's `cases` is one of its decision's options (`UNKNOWN_OPTION`).
 
 Binding has resolved each address to its decision (`stack`). Under an address that names
 nothing, no option is checked; a key that loops still names its decision, and its option is
-checked. A key of `cases` names an option of the decision its switch's `switch` names, and is
-reported at the key (Elements *switch*); under a `switch` that names nothing, no key is checked.
+checked. A key of `cases` names an option of the decision its switch's `decision` names, and is
+reported at the key (Elements *switch*); under a `decision` that names nothing, no key is checked.
 """
 
 from __future__ import annotations

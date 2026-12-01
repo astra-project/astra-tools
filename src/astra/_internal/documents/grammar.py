@@ -6,7 +6,7 @@ address          = id *( "." id )               ; [declaration "."]... element
 reference        = address [ "#" id ]           ; "#" pins a universe
 ```
 
-Binding parses only what the schema accepted, which takes its form (`INVALID_REFERENCE`), so a
+Binding parses only what the schema accepted, which takes its form (`INVALID_ADDRESS`), so a
 value is parsed by splitting it. An address formats as it is written, through `str()`.
 
 A command is a template (Elements *placeholders*): read from the left, `{{` is a literal `{`,

@@ -27,6 +27,7 @@ CLASSES = {
     document.Output: "Output__identifier_optional",
     document.Recipe: "Recipe",
     api.Resources: "Resources",
+    document.Switch: "Switch__identifier_optional",
     api.TextQuoteSelector: "TextQuoteSelector",
     document.Universe: "Universe__identifier_optional",
 }
@@ -55,33 +56,27 @@ def test_its_fields_are_its_schema_classs(cls: type) -> None:
 
 def test_an_analysis_is_read_whole() -> None:
     """astra-spec's fixture of the core fields: inputs, outputs with references, a switch with a
-    pinned case, decisions with constraints."""
+    pinned case, decisions with an excluded option."""
     text = (DOCUMENTS / "valid" / "Analysis-002-core.yaml").read_bytes()
     analysis = document.Analysis.from_json(load_yaml(text).value)
     assert analysis.inputs["catalog"].path == "data/catalog.csv"
     estimates = analysis.outputs["estimates"]
     assert estimates.inputs == ("catalog", "calibration.spectra")
-    assert estimates.recipe is not None
     assert estimates.recipe.command.startswith("python src/predict.py")
-    assert not estimates.is_switch
-    options = analysis.decisions["method"].options
-    assert options["neural_net"].requires == ("training.large",)
+    assert list(analysis.switches) == ["chosen"]
     assert analysis.decisions["training"].options["small"].excluded is not None
     assert analysis.universes == {} and analysis.analyses == {}
 
 
-def test_a_switch_has_a_switch_and_cases_and_none_of_an_outputs_fields() -> None:
-    """Elements *switch*: an entry of `outputs` with a `switch`, a decision's address, and `cases`,
-    from options to references, pinned or not; it has no `type`, `format`, `inputs`, `decisions`
-    or recipe. Its cases keep the file's order, in a map that can't be changed."""
+def test_a_switch_has_a_decision_and_cases() -> None:
+    """Elements *switch*: an entry of `switches`, with a `decision`, a decision's address, and
+    `cases`, from options to references, pinned or not. Its cases keep the file's order, in a map
+    that can't be changed."""
     text = (DOCUMENTS / "valid" / "Analysis-002-core.yaml").read_bytes()
-    chosen = document.Analysis.from_json(load_yaml(text).value).outputs["chosen"]
-    assert chosen.is_switch
-    assert (chosen.switch, list(chosen.cases.items())) == (
+    chosen = document.Analysis.from_json(load_yaml(text).value).switches["chosen"]
+    assert (chosen.decision, list(chosen.cases.items())) == (
         "method",
         [("neural_net", "estimates"), ("template", "estimates#baseline")],
     )
     assert isinstance(chosen.cases, MappingProxyType)
     assert (chosen.label, chosen.tags) == ("Chosen estimates", ("redshifts",))
-    missing = (chosen.type, chosen.format, chosen.recipe, chosen.inputs, chosen.decisions)
-    assert missing == (None, None, None, (), ())
