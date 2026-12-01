@@ -80,14 +80,14 @@ CASES: Mapping[str, Case] = {
         "inputs: {input1: {path: data/input1.csv}}\n" + READING, "/inputs/input1/path"
     ),
     "MISPLACED_INPUT": Case(
-        "inputs: {input1: {path: subanalysis/data.csv}}\n" + READING,
-        "/inputs/input1/path",
-        {"subanalysis/astra.yaml": MINIMAL, "subanalysis/data.csv": "1\n"},
-    ),
-    "RESERVED_PATH": Case(
         "inputs: {input1: {path: results/input1.csv}}\n" + READING,
         "/inputs/input1/path",
         {"results/input1.csv": "1\n"},
+    ),
+    "RESERVED_PATH": Case(
+        "analyses: {old: {path: results/old}}\n" + OUTPUT,
+        "/analyses/old/path",
+        {"results/old/astra.yaml": MINIMAL},
     ),
     "UNKNOWN_OPTION": Case(
         DECISIONS + "universes: {u1: {decisions: {decision1: c}}}\n",

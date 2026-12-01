@@ -93,27 +93,33 @@ def test_a_file_not_in_the_index_breaks_input_not_tracked(broken: api.Validation
     ]
 
 
-def test_a_file_outside_its_analysis_breaks_input_in_another_analysis(
-    broken: api.ValidationReport,
-) -> None:
-    """A file above the analysis's folder, and files inside `sub`, a folder below it that
-    holds an astra.yaml file of its own. `above`, whose `..` has no segment before it, goes
-    above the top, and so outside the analysis's folder."""
+def test_a_file_outside_its_place_breaks_misplaced_input(broken: api.ValidationReport) -> None:
+    """A file above the analysis's folder; files in its own `.astra/` and `results/`; files
+    inside `sub`, a sub-analysis, one of them in `sub`'s `results/`; and `sub`'s own input in
+    its `results/`. `above`, whose `..` has no segment before it, goes above the top, and so
+    outside the analysis's folder."""
     assert found(broken, "MISPLACED_INPUT") == [
-        ("astra.yaml", f"/inputs/{id_}/path") for id_ in ("above", "nested", "theirs")
+        *(
+            ("astra.yaml", f"/inputs/{id_}/path")
+            for id_ in ("above", "nested", "kept_out", "old_result", "theirs")
+        ),
+        ("sub/astra.yaml", "/inputs/own/path"),
     ]
     message = next(d.message for d in broken.diagnostics if "/nested/" in d.location.pointer)
-    assert "`sub`" in message
+    assert message == (
+        "`sub/data/x.csv` is in the sub-analysis `sub`: read another analysis's input by its "
+        "address"
+    )
 
 
-def test_a_path_in_a_runners_folder_breaks_reserved_path(broken: api.ValidationReport) -> None:
-    """Inputs in the analysis's own `.astra/` and `results/`, and in `sub`'s; declarations inside
-    the root's `results/` and `sub`'s `.astra/`; and `sub`'s own input in its `results/`."""
+def test_a_declaration_in_a_runners_folder_breaks_reserved_path(
+    broken: api.ValidationReport,
+) -> None:
+    """Declarations inside the root's `results/` and `sub`'s `.astra/`. An input is
+    MISPLACED_INPUT's."""
     assert found(broken, "RESERVED_PATH") == [
         ("astra.yaml", "/analyses/old/path"),
         ("astra.yaml", "/analyses/hidden/path"),
-        *(("astra.yaml", f"/inputs/{id_}/path") for id_ in ("kept_out", "old_result", "theirs")),
-        ("sub/astra.yaml", "/inputs/own/path"),
     ]
     old = next(d for d in broken.diagnostics if d.location.pointer == "/analyses/old/path")
     assert (old.location.line, old.location.column) == (8, 42)
@@ -140,6 +146,7 @@ def kept(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
         ".gitignore": "data/huge.csv\ndata/pulled.csv\n",
         "data/input1.csv": "1\n",
         "notes/x.csv": "1\n",
+        "notes/astra.yaml": MINIMAL,
         "docs/results/x.csv": "1\n",
         "results2/x.csv": "1\n",
         "data/huge.csv.dvc": DVC_FILE.format("huge.csv"),
@@ -158,8 +165,9 @@ def kept(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
 
 
 def test_a_tracked_file_inside_its_analysis_keeps_every_rule(kept: api.ValidationReport) -> None:
-    """A committed or staged file, tidied as text; outside every folder holding an astra.yaml
-    (`notes`, `docs`), and outside every `results/` (`results2` isn't one)."""
+    """A committed or staged file, tidied as text; outside every sub-analysis (`notes` holds an
+    astra.yaml, which nothing declares), and outside its analysis's `results/` (`results2` and
+    `docs/results` aren't it)."""
     assert [d for d in kept.diagnostics if d.code in inputs.CODES] == []
 
 

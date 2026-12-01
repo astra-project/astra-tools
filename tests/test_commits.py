@@ -1,7 +1,7 @@
 """Analyses from another commit or repository: `COMMIT_NOT_FOUND`, `COMMIT_NOT_ANCESTOR` and
 `REMOTE_UNREACHABLE`; a rule broken in a file read at a commit, reported at its place there, as
 the stack judges it; `MISSING_DECLARED_ANALYSIS`, `DECLARATION_OUTSIDE_REPOSITORY`,
-`RESERVED_PATH` and `MISSING_INPUT_FILE` where they meet a commit; and what a declaration that
+`MISPLACED_INPUT` and `MISSING_INPUT_FILE` where they meet a commit; and what a declaration that
 can't be read leaves unchecked. Another local repository, reached by a `file://` URL, stands for
 a remote."""
 
@@ -484,15 +484,15 @@ def test_at_a_commit_a_submodule_is_another_repository(tmp_path: Path) -> None:
     }
 
 
-def test_reserved_path_and_missing_input_file_at_a_commit(
+def test_misplaced_input_and_missing_input_file_at_a_commit(
     history: tuple[api.ValidationReport, dict[str, str]],
 ) -> None:
-    """Read at a commit: an input in `results/` (RESERVED_PATH), and one in a plain data
+    """Read at a commit: an input in `results/` (MISPLACED_INPUT), and one in a plain data
     submodule, which is no file of that commit's tree, as a path through a gitlink names nothing
     there (MISSING_INPUT_FILE); each reported at its place in the commit's file."""
     report, commits = history
     assert found(report) >= {
-        ("RESERVED_PATH", "astra.yaml", "/inputs/x/path", commits["reserved"]),
+        ("MISPLACED_INPUT", "astra.yaml", "/inputs/x/path", commits["reserved"]),
         ("MISSING_INPUT_FILE", "astra.yaml", "/inputs/x/path", commits["submodule"]),
     }
 

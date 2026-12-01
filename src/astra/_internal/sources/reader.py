@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import errno
 import os
-import posixpath
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -65,18 +64,6 @@ class Reader(Protocol):
         """Those of `paths` that are tracked in the repository read: in the working tree, in its
         index; at a commit, in that commit's tree; either way reached through no gitlink."""
         ...
-
-
-def analysis_below(reader: Reader, folder: str, path: str) -> str | None:
-    """The folder below `folder`, on the way to `path`, a tidied path from it, that holds an
-    `astra.yaml` file of its own, the outermost; None where none does."""
-    parts = path.split("/")[:-1]
-    for count in range(1, len(parts) + 1):
-        inner = posixpath.join(folder, *parts[:count])
-        entry = reader.stat(posixpath.join(inner, "astra.yaml"))
-        if entry is not None and entry.kind == "file":
-            return inner
-    return None
 
 
 def in_gitlink(reader: Reader, folder: str) -> bool:

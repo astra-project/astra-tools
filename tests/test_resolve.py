@@ -1198,10 +1198,7 @@ def test_each_output_with_no_planned_result_is_noted(pinning: Path, tmp_path: Pa
     assert (analysis.results, analysis.analyses[0].universes) == ((), ())
 
 
-RULE = (
-    "a recipe should run only code tracked in its analysis's folder, outside every folder "
-    "below it that holds an analysis of its own, or that its output's inputs give it"
-)
+RULE = "a recipe should run only code from its own folder or its inputs"
 """What a note on a command that names a path outside its analysis's folder ends with."""
 
 CLIMBING = """\
@@ -1298,13 +1295,14 @@ def test_a_command_names_a_path_outside_its_folder_where_it_climbs_out(
 
 def test_each_command_that_names_a_path_outside_its_folder_is_noted(tmp_path: Path) -> None:
     """`first`'s command names `../lib`, outside the root's folder, and `second`'s names
-    `sub/second.py`, inside `sub`, which holds an `astra.yaml` of its own, declared or not. Each
-    is noted at the command, under `CODE_OUTSIDE_ANALYSIS`, a `SHOULD` a runner holds a recipe
-    to, so a warning; `third`'s `src/third.py` is the root's own."""
+    `sub/second.py`, inside `sub`, a sub-analysis. Each is noted at the command, under
+    `CODE_OUTSIDE_ANALYSIS`, a `SHOULD` a runner holds a recipe to, so a warning; `third`'s
+    `src/third.py` is the root's own."""
+    root = NOTED.replace("python src/second.py", "python ./sub/second.py")
     files = {
-        "astra.yaml": NOTED.replace("python src/second.py", "python ./sub/second.py"),
+        "astra.yaml": root.replace("inputs:", "analyses: {sub: {path: sub}}\ninputs:", 1),
         "data/input1.csv": "1\n",
-        "sub/astra.yaml": MINIMAL,
+        "sub/astra.yaml": 'spec_version: "0.1.0"\n',
     }
     top = repository(tmp_path, files)
     analysis = api.resolve(top)
@@ -1316,8 +1314,7 @@ def test_each_command_that_names_a_path_outside_its_folder_is_noted(tmp_path: Pa
     ]
     assert [note.message for note in found] == [
         f"the command names `../lib`, outside its analysis's folder: {RULE}",
-        f"the command names `./sub/second.py`, inside `sub`, which holds an analysis of its own: "
-        f"{RULE}",
+        f"the command names `./sub/second.py`, in the sub-analysis `sub`: {RULE}",
     ]
 
 

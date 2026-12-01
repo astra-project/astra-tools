@@ -10,8 +10,8 @@ The model also notes what an author may want to tidy, though it breaks no rule a
 checks: a pin that names another analysis's universe only because its file has no entry of that
 id; an output with no planned result; an output, or a switch that nothing reads, that a switch
 leaves unbuilt in a universe, as it has no case there for the option its decision selects
-(Elements *switch*); and a command that names a path outside its analysis's folder, or inside an
-analysis below it, which is the runner layer's `CODE_OUTSIDE_ANALYSIS`, found here as only the
+(Elements *switch*); and a command that names a path outside its analysis's folder, or inside a
+sub-analysis's, which is the runner layer's `CODE_OUTSIDE_ANALYSIS`, found here as only the
 command's template tells a path it names from one a placeholder gives.
 
 Only a valid stack resolves: one that breaks a `MUST` has no results to give (`read`). The
@@ -28,6 +28,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
 from astra._internal.analysis.rules.context import Context
+from astra._internal.analysis.rules.inputs import sub_analyses
 from astra._internal.analysis.stack import Element, Identity, Member, Resolution, Stack
 from astra._internal.analysis.universes import (
     At,
@@ -41,7 +42,7 @@ from astra._internal.analysis.validate import validated
 from astra._internal.documents import document
 from astra._internal.documents.grammar import TEMPLATE, fill
 from astra._internal.sources import paths
-from astra._internal.sources.reader import analysis_below, worktree
+from astra._internal.sources.reader import worktree
 from astra._internal.sources.remote import Remotes
 from astra.errors import InvalidAnalysisError
 from astra.model.diagnostic import Diagnostic
@@ -587,25 +588,28 @@ def _not_built(context: Context) -> Iterator[Diagnostic]:
 
 def _outside_folder(context: Context, editable: Editable) -> Iterator[Diagnostic]:
     """`CODE_OUTSIDE_ANALYSIS`: each command of an analysis read as the root is that names a
-    path climbing out of the analysis's folder, where the recipe runs, or one inside a folder
-    below it that holds an `astra.yaml` of its own: the code a recipe runs is tracked in its
-    analysis's folder, outside every analysis below it, or its output's inputs give it."""
+    path climbing out of the analysis's folder, where the recipe runs, or one inside the folder
+    of one of its sub-analyses, as `rules.inputs` finds them: the code a recipe runs is tracked
+    in its analysis's folder, outside every sub-analysis's, or its output's inputs give it."""
     for member, analysis in editable:
         folder = member.identity.folder
+        inner = sub_analyses(context.stack, member.identity)
         for id_, output in analysis.outputs.items():
             named: list[str] = []
             for path in _paths(output.recipe.command):
                 inside = paths.join("", path)  # tidied, from the folder; None where it climbs out
                 if inside is None:
                     named.append(f"`{path}`, outside its analysis's folder")
-                elif (inner := analysis_below(member.reader, folder, inside)) is not None:
-                    named.append(f"`{path}`, inside `{inner}`, which holds an analysis of its own")
+                    continue
+                full = posixpath.join(folder, inside)
+                sub = next((one for one in inner if paths.lies_inside(full, one)), None)
+                if sub is not None:
+                    named.append(f"`{path}`, in the sub-analysis `{sub}`")
             if not named:
                 continue
             message = (
-                f"the command names {'; '.join(named)}: a recipe should run only code tracked in "
-                "its analysis's folder, outside every folder below it that holds an analysis of "
-                "its own, or that its output's inputs give it"
+                f"the command names {'; '.join(named)}: a recipe should run only code from its "
+                "own folder or its inputs"
             )
             at = context.at(member.identity, ("outputs", id_, "recipe", "command"))
             yield context.diagnostic("CODE_OUTSIDE_ANALYSIS", message, at)

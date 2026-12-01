@@ -18,10 +18,6 @@ _KEY_THROUGH_COMMIT = (
 )
 
 CASES: dict[str, str] = {
-    "020-input-in-results": (
-        "it expects MISPLACED_INPUT for an input inside its analysis's `results/`, where this "
-        "branch reports RESERVED_PATH (commit 12, `Validator: MISPLACED_INPUT`)"
-    ),
     "044-missing-decision-through-a-sub-analysis": _EVERY_DECISION,
     "089-decision-no-output-lists-left-unset": _EVERY_DECISION,
     "098-unpinned-per-universe-read-through-a-commit": (
