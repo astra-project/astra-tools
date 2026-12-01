@@ -975,20 +975,20 @@ outputs:
 READS_TABLES = """\
 spec_version: "0.1.0"
 analyses:
-  lib: {path: ../lib, commit: "%s"}
+  old: {path: .., commit: "%s"}
 inputs:
   own: {path: data/own.csv}
 outputs:
   reads_input:
     type: metric
     format: json
-    inputs: [lib.table, own]
+    inputs: [old.lib.table, own]
     recipe:
       command: python make.py {inputs} '{output}'
   reads_result:
     type: metric
     format: json
-    inputs: [lib.once]
+    inputs: [old.lib.once]
     recipe:
       command: python make.py {inputs} '{output}'
   alone:
@@ -999,7 +999,8 @@ outputs:
       command: python make.py {inputs} '{output}'
 """
 """An analysis in a folder below its repository's top, which reads an input and a result of
-`lib`, beside it, at a commit, and an input of its own."""
+`lib`, beside it, at a commit, through `old`, the top at that commit, which declares `lib`; and
+an input of its own."""
 
 CITES_SUB = """\
 spec_version: "0.1.0"
@@ -1020,7 +1021,7 @@ def test_a_result_that_reads_a_file_at_a_commit_has_no_command(tmp_path: Path) -
     `lib`'s folder. A result that reads either isn't built from the working tree alone and has
     no command, beside one that reads `sub`'s own input, from `sub`'s folder."""
     files = {
-        "astra.yaml": 'spec_version: "0.1.0"\n',
+        "astra.yaml": 'spec_version: "0.1.0"\nanalyses: {lib: {path: lib}}\n',
         "lib/astra.yaml": TABLES,
         "lib/data/table.csv": "1\n",
         "sub/data/own.csv": "2\n",
@@ -1030,7 +1031,7 @@ def test_a_result_that_reads_a_file_at_a_commit_has_no_command(tmp_path: Path) -
     repository(top, {"astra.yaml": CITES_SUB, "sub/astra.yaml": READS_TABLES % commit})
     assert api.validate(top / "sub").diagnostics == ()
     analysis = api.resolve(top / "sub")
-    sub, lib = by_key(analysis)["sub"], by_key(analysis)["sub.lib"]
+    sub, lib = by_key(analysis)["sub"], by_key(analysis)["sub.old.lib"]
     assert (sub.folder, sub.commit, sub.inputs) == (
         "sub",
         None,
@@ -1039,24 +1040,24 @@ def test_a_result_that_reads_a_file_at_a_commit_has_no_command(tmp_path: Path) -
     assert (lib.folder, lib.commit, lib.inputs) == (
         "lib",
         api.Commit(commit),
-        (api.Input("sub.lib.inputs.table", "lib/data/table.csv"),),
+        (api.Input("sub.old.lib.inputs.table", "lib/data/table.csv"),),
     )
     assert {result.id: (result.inputs, result.command) for result in analysis.results} == {
         "sub:reads_input": (
             (
-                api.Source("lib.table", input="sub.lib.inputs.table"),
+                api.Source("old.lib.table", input="sub.old.lib.inputs.table"),
                 api.Source("own", input="sub.inputs.own"),
             ),
             None,
         ),
-        "sub.lib:once": ((api.Source("table", input="sub.lib.inputs.table"),), None),
-        "sub:reads_result": ((api.Source("lib.once", result="sub.lib:once"),), None),
+        "sub.old.lib:once": ((api.Source("table", input="sub.old.lib.inputs.table"),), None),
+        "sub:reads_result": ((api.Source("old.lib.once", result="sub.old.lib:once"),), None),
         "sub:alone": (
             (api.Source("own", input="sub.inputs.own"),),
             "python make.py data/own.csv 'results/alone.json'",
         ),
     }
-    assert by_id(analysis)["sub.lib:once"].places == (
+    assert by_id(analysis)["sub.old.lib:once"].places == (
         api.Place("once", "lib/.astra/records/once.json", "lib/results/once.json"),
     )
     assert by_id(analysis)["sub:reads_result"].places == (
@@ -1230,7 +1231,7 @@ def test_given_where_a_runner_puts_a_commits_files_a_result_that_reads_one_has_a
     as the recipe runs in `sub`. `lib`'s result is still a result from a commit, which is never
     built, and has none."""
     files = {
-        "astra.yaml": 'spec_version: "0.1.0"\n',
+        "astra.yaml": 'spec_version: "0.1.0"\nanalyses: {lib: {path: lib}}\n',
         "lib/astra.yaml": TABLES,
         "lib/data/table.csv": "1\n",
         "sub/data/own.csv": "2\n",
@@ -1244,7 +1245,7 @@ def test_given_where_a_runner_puts_a_commits_files_a_result_that_reads_one_has_a
     assert {result.id: result.command for result in analysis.results} == {
         "sub:reads_input": f"python make.py {at}/lib/data/table.csv data/own.csv "
         "'results/reads_input.json'",
-        "sub.lib:once": None,
+        "sub.old.lib:once": None,
         "sub:reads_result": f"python make.py {at}/lib/results/once.json "
         "'results/reads_result.json'",
         "sub:alone": "python make.py data/own.csv 'results/alone.json'",

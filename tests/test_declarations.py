@@ -1,6 +1,6 @@
-"""Declared analyses: `DECLARATION_OUTSIDE_REPOSITORY` and `MISSING_DECLARED_ANALYSIS` for
-declarations by path, with what an invalid declared file and a declaration that can't be read
-leave unchecked; and the ids a declaration may share."""
+"""Declared analyses: `DECLARATION_OUTSIDE_REPOSITORY`, above the top or into another repository,
+and `MISSING_DECLARED_ANALYSIS` for declarations by path, with what an invalid declared file and a
+declaration that can't be read leave unchecked; and the ids a declaration may share."""
 
 from __future__ import annotations
 
@@ -65,6 +65,25 @@ def test_a_path_above_the_top_breaks_the_rule_in_its_own_file(tmp_path: Path) ->
     assert found(report) == [
         ("DECLARATION_OUTSIDE_REPOSITORY", "stage/inner/astra.yaml", "/analyses/grand/path", None)
     ]
+
+
+def test_a_path_into_another_repository_breaks_declaration_outside_repository(
+    tmp_path: Path,
+) -> None:
+    """A folder that holds a `.git` of its own, a repository or a checked-out submodule, is in
+    another repository, as is a folder inside it, whatever they hold; MISSING_DECLARED_ANALYSIS
+    isn't checked."""
+    analyses = "{other: {path: other}, inner: {path: other/inner}}"
+    top = repository(tmp_path / "repo", {"astra.yaml": declaring(analyses)})
+    repository(top / "other", {"astra.yaml": MINIMAL, "inner/astra.yaml": MINIMAL})
+    report = api.validate(top)
+    assert found(report) == [
+        ("DECLARATION_OUTSIDE_REPOSITORY", "astra.yaml", "/analyses/other/path", None),
+        ("DECLARATION_OUTSIDE_REPOSITORY", "astra.yaml", "/analyses/inner/path", None),
+    ]
+    assert report.diagnostics[0].message == (
+        "`other` is in another repository: declare it by `url` and `commit`"
+    )
 
 
 # --- MISSING_DECLARED_ANALYSIS ---

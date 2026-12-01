@@ -79,6 +79,18 @@ def analysis_below(reader: Reader, folder: str, path: str) -> str | None:
     return None
 
 
+def in_gitlink(reader: Reader, folder: str) -> bool:
+    """Whether the tidied `folder`, or a folder on the way to it, is a gitlink, and so in
+    another repository: in the working tree, a folder that holds a `.git` of its own; at a
+    commit, an entry of mode 160000."""
+    parts = folder.split("/") if folder else []
+    for count in range(1, len(parts) + 1):
+        entry = reader.stat("/".join(parts[:count]))
+        if entry is not None and entry.kind == "gitlink":
+            return True
+    return False
+
+
 @dataclass(frozen=True)
 class WorktreeReader:
     """The working tree, on disk: the root, and analyses reached by `path` alone. A reader

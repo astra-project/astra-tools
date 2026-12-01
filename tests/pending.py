@@ -35,20 +35,9 @@ CASES: dict[str, str] = {
         "still takes where each of its cases names an output (commit 14, `Validator: nothing "
         "lists, switches on or sets a decision through a commit`)"
     ),
-    "129-sub-folder-declared-at-a-commit": (
-        "it expects MISSING_DECLARED_ANALYSIS for a declaration with a `commit` whose `path` "
-        "names a folder below the top of a repository, which this branch still follows (commit "
-        "11, `Validator: a declaration with a commit names the top of a repository, and a path "
-        "stays in its own`)"
-    ),
     "132-key-through-a-remote": _KEY_THROUGH_COMMIT,
     "133-key-through-an-earlier-commit": _KEY_THROUGH_COMMIT,
     "134-key-through-a-sub-analysis-to-its-remote": _KEY_THROUGH_COMMIT,
-    "137-declared-folder-is-another-repository": (
-        "it expects DECLARATION_OUTSIDE_REPOSITORY for a declared folder that is the top of "
-        "another repository, which this branch still follows (commit 11, `Validator: a "
-        "declaration with a commit names the top of a repository, and a path stays in its own`)"
-    ),
     "139-sub-analysis-pins-a-universe-of-the-top": (
         "a sub-analysis pins a universe of the analysis at the top of its repository, which this "
         "branch looks for only in the sub-analysis's file and its element's analysis, and so "

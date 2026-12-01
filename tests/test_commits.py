@@ -427,15 +427,61 @@ def test_a_commit_off_the_history_breaks_commit_not_ancestor(
 
 
 def test_a_folder_read_at_its_commit(history: tuple[api.ValidationReport, dict[str, str]]) -> None:
-    """The folder a declaration with a `commit` names is read at that commit, where
-    `later` holds no astra.yaml (MISSING_DECLARED_ANALYSIS), and measured from the top of the
-    repository that holds it (DECLARATION_OUTSIDE_REPOSITORY)."""
-    report, _ = history
+    """With a `commit`, a declaration names the top of the repository that holds it: `later`, a
+    folder below the top, breaks MISSING_DECLARED_ANALYSIS whatever it holds, and `up`, above it,
+    DECLARATION_OUTSIDE_REPOSITORY; neither is read at its commit."""
+    report, commits = history
     assert found(report) >= {
         ("MISSING_DECLARED_ANALYSIS", "astra.yaml", "/analyses/later/path", None),
         ("DECLARATION_OUTSIDE_REPOSITORY", "astra.yaml", "/analyses/up/path", None),
     }
     assert not any(item[2] in ("/analyses/later", "/analyses/up") for item in found(report))
+    (later,) = [d for d in report.diagnostics if d.location.pointer == "/analyses/later/path"]
+    assert later.message == "with a `commit`, declare the top of the repository, `.`, not `later`"
+
+
+def test_a_sub_analysis_declares_the_top_by_its_path_from_its_folder(tmp_path: Path) -> None:
+    """From `stage`, `.` names `stage`, below the top: the message names the top by its path
+    from `stage`'s folder, `..`."""
+    files = {"astra.yaml": declaring("{stage: {path: stage}}"), "stage/astra.yaml": MINIMAL}
+    first = head(repository(tmp_path, files))
+    text = declaring(f"{{previous: {{path: ., commit: '{first}'}}}}")
+    report = api.validate(repository(tmp_path, {"stage/astra.yaml": text}))
+    assert found(report) == {
+        ("MISSING_DECLARED_ANALYSIS", "stage/astra.yaml", "/analyses/previous/path", None)
+    }
+    assert report.diagnostics[0].message == (
+        "with a `commit`, declare the top of the repository, `..`, not `.`"
+    )
+
+
+def test_a_folder_below_the_top_at_a_commit_isnt_checked_for_its_commit(tmp_path: Path) -> None:
+    """Wrong whatever its commit, `stage` at a commit the repository doesn't have breaks
+    MISSING_DECLARED_ANALYSIS alone: neither COMMIT_NOT_FOUND nor COMMIT_NOT_ANCESTOR."""
+    repository(tmp_path, {"stage/astra.yaml": MINIMAL})
+    text = declaring("{stage: {path: stage, commit: '" + "0" * 40 + "'}}")
+    report = api.validate(repository(tmp_path, {"astra.yaml": text}))
+    assert found(report) == {
+        ("MISSING_DECLARED_ANALYSIS", "astra.yaml", "/analyses/stage/path", None)
+    }
+
+
+def test_at_a_commit_a_submodule_is_another_repository(tmp_path: Path) -> None:
+    """In a file read at a commit, a folder of mode 160000, a submodule, is in another
+    repository, as is a folder inside it: DECLARATION_OUTSIDE_REPOSITORY, at its place in that
+    commit's file."""
+    top = repository(tmp_path / "repo", {})
+    data = repository(top / "data", {"astra.yaml": MINIMAL, "inner/astra.yaml": MINIMAL})
+    git(top, "update-index", "--add", "--cacheinfo", f"160000,{head(data)},data")
+    text = declaring("{data: {path: data}, inner: {path: data/inner}}")
+    first = commit(top, {"astra.yaml": text})
+    assert git(top, "ls-tree", first, "data").startswith("160000 ")
+    text = declaring(f"{{previous: {{path: ., commit: '{first}'}}}}")
+    report = api.validate(repository(top, {"astra.yaml": text}))
+    assert found(report) == {
+        ("DECLARATION_OUTSIDE_REPOSITORY", "astra.yaml", "/analyses/data/path", first),
+        ("DECLARATION_OUTSIDE_REPOSITORY", "astra.yaml", "/analyses/inner/path", first),
+    }
 
 
 def test_reserved_path_and_missing_input_file_at_a_commit(
@@ -459,20 +505,18 @@ def test_nothing_else_is_reported_at_the_commits(
 
 
 def test_an_earlier_commit_of_the_history_keeps_every_rule(tmp_path: Path) -> None:
-    """`previous` names the root's own folder at an earlier commit, and `stage` a folder there,
-    both read at it: an input and a folder removed since are there, tracked in that commit's
-    tree, and the commit is an ancestor of HEAD."""
+    """`previous` names the root's own folder at an earlier commit, and `previous.stage` the
+    sub-analysis it declares there, both read at it: an input and a folder removed since are
+    there, tracked in that commit's tree, and the commit is an ancestor of HEAD."""
     top = tmp_path / "repo"
     files = {
-        "astra.yaml": reading({"old": "data/old.csv"}),
+        "astra.yaml": reading({"old": "data/old.csv"}) + "analyses: {stage: {path: stage}}\n",
         "data/old.csv": "1\n",
         "stage/astra.yaml": MINIMAL,
     }
     first = commit(top, files)
-    at = f"{{path: ., commit: '{first}'}}"
     text = declaring(
-        f"{{previous: {at}, stage: {{path: stage, commit: '{first}'}}}}",
-        "[previous.old, stage.result]",
+        f"{{previous: {{path: ., commit: '{first}'}}}}", "[previous.old, previous.stage.result]"
     )
     commit(top, {"astra.yaml": text}, remove=("data/old.csv", "stage/astra.yaml"))
     report = api.validate(top)

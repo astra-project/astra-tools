@@ -5,7 +5,7 @@ each pin names.
 
 The first stacks hold `stage`, which declares `inner`, `again: {path: .}` and `parent: {path: ..}`,
 with the root declaring `inner` a second time: a keeping one, whose keys spell `stage.inner.d` and
-`inner.d`, and a breaking one. Then come keys through a declaration with a `commit`, whose
+`inner.d`, and a breaking one. Then comes a read through a declaration with a `commit`, whose
 analysis is only read. The last has `output5`, reading the remote `subanalysis`.
 """
 
@@ -197,16 +197,17 @@ def test_each_chain_a_key_goes_through_is_driven_on_its_own(kept: Path) -> None:
 def test_driving_extends_through_no_declaration_with_a_commit(tmp_path: Path) -> None:
     """`lib`, with no decisions, is driven where the root declares it by `path` alone, and so is
     its `deep`, none of whose decisions the root's universes use; declared with a `commit`, by
-    `path` or by `url` (the root's own top at that commit), an analysis is only read, so neither
-    it nor what it declares is driven or built in the root's universes."""
-    files = {"astra.yaml": 'spec_version: "0.1.0"\n', "lib/astra.yaml": LIB}
-    top = repository(tmp_path, {**files, "lib/deep/astra.yaml": INNER})
+    `path` or by `url`, the root's own top at that commit, which declares `lib`, is only read, so
+    neither it nor what it declares (`old.lib`, `remote.lib`) is driven or built in the root's
+    universes."""
+    files = {"astra.yaml": 'spec_version: "0.1.0"\nanalyses: {lib: {path: lib}}\n'}
+    top = repository(tmp_path, {**files, "lib/astra.yaml": LIB, "lib/deep/astra.yaml": INNER})
     first = head(top)
     root = (
         'spec_version: "0.1.0"\n'
         "analyses:\n"
         "  here: {path: lib}\n"
-        f"  old: {{path: lib, commit: '{first}'}}\n"
+        f"  old: {{path: ., commit: '{first}'}}\n"
         f"  remote: {{url: '{top.as_uri()}', commit: '{first}'}}\n"
         "decisions:\n"
         "  decision1:\n"
@@ -314,7 +315,7 @@ def test_nothing_through_an_undetermined_analysis_or_a_name_that_names_nothing(
     }
 
 
-# --- Keys through a commit ---
+# --- Decisions through a commit ---
 
 DECIDED = """spec_version: "0.1.0"
 decisions:
@@ -347,17 +348,17 @@ def keying(analyses: str, keys: str = "", outputs: str = "") -> str:
     )
 
 
-def test_a_key_through_a_commit_that_sets_some_decisions_has_nothing_missing(
-    tmp_path: Path,
-) -> None:
-    """The root reads `out` unpinned, which uses `d` and `e`, and keys only `d` through a
-    declaration with a `commit`: the analysis is driven only by that key, and isn't driven under
-    the specification, so no MISSING_DECISION for `e` follows."""
+def test_no_decision_of_an_analysis_declared_with_a_commit_is_missing(tmp_path: Path) -> None:
+    """The root reads `old.stage.out` unpinned, which uses `d` and `e` of `stage`, a sub-analysis
+    of the root's own top at a commit: an analysis declared with a `commit` is only read, and
+    isn't driven under the specification, so the root's universe isn't asked to set either
+    decision, and no MISSING_DECISION follows."""
     both = DECIDED.replace("decisions:\n  d:\n", "decisions:\n  e:\n    options: {a: {}}\n  d:\n")
     both = both.replace("    decisions: [d]\n", "    decisions: [d, e]\n")
-    top = repository(tmp_path / "root", {"astra.yaml": DECIDED, "stage/astra.yaml": both})
-    root = keying(f"{{old: {{path: stage, commit: '{head(top)}'}}}}", "old.d: a")
-    root = root.replace("    decisions: [", "    inputs: [old.out]\n    decisions: [", 1)
+    files = {"astra.yaml": declaring("{stage: {path: stage}}"), "stage/astra.yaml": both}
+    top = repository(tmp_path / "root", files)
+    root = keying(f"{{old: {{path: ., commit: '{head(top)}'}}}}")
+    root = root.replace("    decisions: [", "    inputs: [old.stage.out]\n    decisions: [", 1)
     report = api.validate(repository(top, {"astra.yaml": root}))
     assert [d.code for d in report.diagnostics] == [], [d.message for d in report.diagnostics]
 

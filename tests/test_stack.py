@@ -119,13 +119,16 @@ def test_self_names_the_analysis_itself(tmp_path: Path) -> None:
         ("empty", "missing"),
         ("linked", "missing"),
         ("aliased", "missing"),
+        ("other", "outside"),
+        ("other/inner", "outside"),
     ],
 )
 def test_a_declaration_by_path_reaches_an_analysis_or_says_why_not(
     tmp_path: Path, path: str, outcome: str
 ) -> None:
     """Above the top, nothing; a folder with no astra.yaml file, or one reached through a
-    symlink, nothing."""
+    symlink, nothing; a folder that holds a `.git` of its own, or one inside it, is in another
+    repository, and nothing."""
     top = repository(
         tmp_path,
         {"astra.yaml": root(f"{{it: {{path: '{path}'}}}}"), "sub/astra.yaml": SUB, "empty/x": ""},
@@ -133,7 +136,33 @@ def test_a_declaration_by_path_reaches_an_analysis_or_says_why_not(
     (top / "linked").symlink_to("sub")
     (top / "aliased").mkdir()
     (top / "aliased" / "astra.yaml").symlink_to("../sub/astra.yaml")
+    repository(top / "other", {"astra.yaml": MINIMAL, "inner/astra.yaml": MINIMAL})
     assert stack(top).analyses[Identity("")].declarations["it"].outcome == outcome
+
+
+def test_a_folder_in_another_repository_keeps_its_folder(tmp_path: Path) -> None:
+    """Unlike a `path` above the top, one into another repository names a folder, which the
+    declaration keeps."""
+    top = repository(tmp_path, {"astra.yaml": root("{it: {path: other/inner}}")})
+    repository(top / "other", {"inner/astra.yaml": MINIMAL})
+    found = stack(top).analyses[Identity("")].declarations["it"]
+    assert (found.outcome, found.folder, found.reached) == ("outside", "other/inner", None)
+
+
+def test_with_a_commit_a_folder_below_the_top_is_missing_before_any_git_call(
+    tmp_path: Path,
+) -> None:
+    """With a `commit`, a declaration names the top of its repository: `sub`, below it, is
+    `missing`, though it holds an analysis, and its commit, which the repository hasn't, isn't
+    looked for; `..` goes above the top."""
+    zero = "0" * 40
+    analyses = f"{{below: {{path: sub, commit: '{zero}'}}, up: {{path: .., commit: '{zero}'}}}}"
+    top = repository(tmp_path, {"astra.yaml": root(analyses), "sub/astra.yaml": SUB})
+    found = stack(top).analyses[Identity("")].declarations
+    assert {id_: (d.outcome, d.folder) for id_, d in found.items()} == {
+        "below": ("missing", "sub"),
+        "up": ("outside", None),
+    }
 
 
 def test_a_commit_that_cant_be_got_leaves_its_analysis_undetermined(tmp_path: Path) -> None:

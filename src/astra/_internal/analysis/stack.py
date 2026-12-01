@@ -5,12 +5,13 @@ by its identity: its folder, from the top of the root's working tree or of the r
 is read in, and the commit it is read at, or None for the working tree. A
 declaration by `path` alone is read as the declaring analysis is; one with a `commit` at that
 commit, through a `CommitReader`, in the repository that holds the declaring file or, in a file
-read from a remote, from that remote; one with a `url` at the top of that repository, from its
-store in the cache (`sources.remote`). Each file is loaded (`load`) and checked by the contract
-(`contract`); one that breaks a parse or schema rule, or `UNSUPPORTED_SPEC_VERSION`, isn't a
-valid document, its declarations aren't followed and its analysis is undetermined. Inside an
-analysis read at a commit, each diagnostic's location carries the commit, and the URL it was
-got from.
+read from a remote, from that remote, and its `path` names the top of that repository; one with
+a `url` at the top of that repository, from its store in the cache (`sources.remote`). A `path`
+stays in its own repository: it goes neither above its top nor through a gitlink. Each file is
+loaded (`load`) and checked by the contract (`contract`); one that breaks a parse or schema
+rule, or `UNSUPPORTED_SPEC_VERSION`, isn't a valid document, its declarations aren't followed
+and its analysis is undetermined. Inside an analysis read at a commit, each diagnostic's
+location carries the commit, and the URL it was got from.
 
 Each declaration keeps what it reached, or why it reached nothing. Every address of every valid
 file is then resolved through its chain of declarations to an element, an analysis's
@@ -34,7 +35,7 @@ from astra._internal.documents.document import Analysis, AnalysisDeclaration
 from astra._internal.documents.grammar import Address, parse_address, parse_reference
 from astra._internal.documents.load import Document, ParseError, load_yaml
 from astra._internal.sources import paths
-from astra._internal.sources.reader import CommitReader, Reader, read_at
+from astra._internal.sources.reader import CommitReader, Reader, in_gitlink, read_at
 from astra._internal.sources.remote import Remotes
 from astra.model.diagnostic import Diagnostic, Location
 
@@ -54,15 +55,21 @@ class Identity:
         folder = self.folder or "."
         return folder if self.commit is None else f"{folder} at {self.commit}"
 
+    @property
+    def top(self) -> Identity:
+        """The analysis at the top of the repository this one is read in, at its commit."""
+        return Identity("", self.commit)
+
 
 Outcome = Literal["reached", "invalid", "outside", "missing", "absent", "unreachable"]
 """What a declaration reached:
 
 - `reached`: an analysis whose `astra.yaml` is a valid document;
 - `invalid`: an analysis whose file isn't one, so undetermined;
-- `outside`: nothing, since its `path` goes above the top (`DECLARATION_OUTSIDE_REPOSITORY`);
-- `missing`: nothing, since its folder holds no `astra.yaml` file, reached through no symlink
-  (`MISSING_DECLARED_ANALYSIS`);
+- `outside`: nothing, since its `path` goes above the top, or into another repository through a
+  gitlink (`DECLARATION_OUTSIDE_REPOSITORY`);
+- `missing`: nothing, since its folder holds no `astra.yaml` file, reached through no symlink,
+  or, with a `commit`, isn't the top of its repository (`MISSING_DECLARED_ANALYSIS`);
 - `absent`: nothing, since the repository that holds the declaring file hasn't its `commit`
   (`COMMIT_NOT_FOUND`);
 - `unreachable`: nothing, since a commit its analysis is read from can't be got from its
@@ -294,7 +301,8 @@ def _follow(
     """What a declaration of `owner`'s file reaches, and where that analysis is read: by `path`
     alone, as `owner` is read; with a `commit`, the `path` at that commit, in the repository that
     holds the declaring file or, in a file read from a remote, from that remote; with a `url`,
-    the top of that repository at its commit."""
+    the top of that repository at its commit. With a `commit`, a `path` that names a folder other
+    than the top stops before any git call. A folder in a gitlink is in another repository."""
 
     def stop(
         outcome: Outcome, folder: str | None, unreachable: tuple[str, str] | None = None
@@ -311,9 +319,13 @@ def _follow(
         reader: Reader = CommitReader(repo, commit, declared.url, remotes)
     elif commit is not None:
         assert declared.path is not None  # INVALID_DECLARATION_SOURCE is the schema's
+        folder = paths.join(owner.identity.folder, declared.path)
+        if folder is None:
+            return stop("outside", None)
+        if folder != "":  # only the analysis at the top is declared with a commit
+            return stop("missing", folder)
         holder = owner.reader.repo
         assert holder is not None  # NOT_IN_REPOSITORY
-        folder = paths.join(owner.identity.folder, declared.path)
         if owner.url is None:  # a file not read from a remote: its own repository's commit
             if not holder.has_commit(commit):
                 return stop("absent", folder)
@@ -328,6 +340,8 @@ def _follow(
         folder, reader = paths.join(owner.identity.folder, declared.path), owner.reader
     if folder is None:
         return stop("outside", None)
+    if in_gitlink(reader, folder):
+        return stop("outside", folder)
     entry = reader.stat(posixpath.join(folder, "astra.yaml"))
     if entry is None or entry.kind != "file":
         return stop("missing", folder)

@@ -32,17 +32,18 @@ OTHER = api.Environment("urn:example:environment2")
 FROM_COMMIT = """\
 spec_version: "0.1.0"
 analyses:
-  lib: {path: lib, commit: "%s"}
+  %s
 outputs:
   result:
     type: table
     format: csv
-    inputs: [lib.once]
+    inputs: [%s]
     recipe:
       command: python make.py {inputs} '{output}'
 """
-"""A root that reads `lib`'s `once`, built once, `lib` read at a commit that holds its
-records."""
+"""A root that reads `lib`'s `once`, built once: given a declaration (`id:` and a flow map), of
+`lib` by `path` alone, or of the root's own top at a commit that holds their records, which
+declares `lib`; and the address of `once`."""
 
 
 def astra(*args: str) -> Result:
@@ -315,14 +316,15 @@ def test_a_result_of_an_analysis_from_a_commit_has_its_one_version(tmp_path: Pat
     """Its records are read at the declared commit, which is its one version, and
     `get` reads at a revision of the repository that holds it."""
     files = {
-        "astra.yaml": FROM_COMMIT.replace(', commit: "%s"', ""),
+        "astra.yaml": FROM_COMMIT % ("lib: {path: lib}", "lib.once"),
         "lib/astra.yaml": TABLES,
         "lib/data/table.csv": "1\n",
     }
     top = repository(tmp_path, files)
     build(top)
     holding = commit(top)
-    repository(top, {"astra.yaml": FROM_COMMIT % holding})
+    old = f"old: {{path: ., commit: '{holding}'}}"
+    repository(top, {"astra.yaml": FROM_COMMIT % (old, "old.lib.once")})
     kept = history(top)
     (version,) = kept.timeline("once")
     assert (version.commit, version.place.record) == (holding, "lib/.astra/records/once.json")

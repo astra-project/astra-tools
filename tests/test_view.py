@@ -131,7 +131,7 @@ universes:
 FROM_COMMIT = """\
 spec_version: "0.1.0"
 analyses:
-  lib: {path: lib, commit: "%s"}
+  old: {path: ., commit: "%s"}
 decisions:
   method:
     options: {a: {}, b: {}}
@@ -139,7 +139,7 @@ outputs:
   result:
     type: table
     format: csv
-    inputs: [lib.once]
+    inputs: [old.lib.once]
     decisions: [method]
     recipe:
       command: python make.py {inputs} '{decisions.method}' '{output}'
@@ -147,7 +147,8 @@ universes:
   u1:
     decisions: {method: a}
 """
-"""A root that reads `lib`, at a commit, only as `lib` builds it: its `once`, built once."""
+"""A root that reads `lib`, at a commit, only as `lib` builds it: its `once`, built once, through
+`old`, the root's own top at that commit, which declares `lib`."""
 
 
 def astra(*args: str) -> Result:
@@ -231,9 +232,13 @@ def test_astra_view_shows_no_command_for_what_isnt_built_from_the_working_tree_a
     tmp_path: Path,
 ) -> None:
     """`result#u1` reads `lib`'s own result, from the commit `lib` is read at, by the id
-    `lib:once`, which a runner reads at that commit and doesn't build: it has no command to
+    `old.lib:once`, which a runner reads at that commit and doesn't build: it has no command to
     show."""
-    files = {"astra.yaml": MINIMAL, "lib/astra.yaml": TABLES, "lib/data/table.csv": "1\n"}
+    files = {
+        "astra.yaml": MINIMAL + "analyses: {lib: {path: lib}}\n",
+        "lib/astra.yaml": TABLES,
+        "lib/data/table.csv": "1\n",
+    }
     top = repository(tmp_path, files)
     commit = git(top, "rev-parse", "HEAD").strip()
     repository(top, {"astra.yaml": FROM_COMMIT % commit})
@@ -243,7 +248,7 @@ def test_astra_view_shows_no_command_for_what_isnt_built_from_the_working_tree_a
         "universe u1",
         "  decisions.method = a",
         "result#u1  results/u1/result.csv",
-        "  lib.once reads lib:once",
+        "  old.lib.once reads old.lib:once",
     ]
 
 

@@ -356,10 +356,12 @@ def test_a_sub_analysiss_universe_at_a_commit_is_reported_at_that_commit(
     tmp_path: Path,
 ) -> None:
     """Analyses from a commit are judged by the rule too: the universe is reported in the
-    sub-analysis's file at that commit, and nothing in the root's file."""
-    top = repository(tmp_path, {"astra.yaml": PLAIN, "study/astra.yaml": DECIDING})
+    sub-analysis's file at that commit, reached through the root's own top there, and nothing in
+    the root's file."""
+    files = {"astra.yaml": declaring("{study: {path: study}}", PLAIN), "study/astra.yaml": DECIDING}
+    top = repository(tmp_path, files)
     first = head(top)
-    root = declaring(f"{{old: {{path: study, commit: '{first}'}}}}", PLAIN)
+    root = declaring(f"{{old: {{path: ., commit: '{first}'}}}}", PLAIN)
     report = api.validate(repository(top, {"astra.yaml": root}))
     assert in_sub_analysis(report) == [("study/astra.yaml", "/universes", "v1", first)]
     assert [d.code for d in report.diagnostics if d.location.commit is None] == []

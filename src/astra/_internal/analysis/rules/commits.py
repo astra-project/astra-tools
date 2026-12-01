@@ -42,7 +42,9 @@ def check(context: Context) -> Iterator[Diagnostic]:
                 yield context.diagnostic("COMMIT_NOT_FOUND", message, at)
                 continue
             got = declaration.unreachable is None or declaration.unreachable[1] != declared.commit
-            if declared.path is not None and got:  # its own commit was got
+            # its own commit was got, for the top of the repository: a declaration of a folder
+            # below or above it is wrong whatever its commit, and isn't read at it
+            if declared.path is not None and got and declaration.folder == "":
                 yield from _ancestor(context, member, declaration)
             unreachable = _unreachable(stack, declaration)
             for url, commit in unreachable if editable else ():

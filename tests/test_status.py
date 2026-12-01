@@ -705,7 +705,7 @@ def test_evidence_citing_a_result_by_either_name_gets_that_results_status(pair: 
 FROM_COMMIT = """\
 spec_version: "0.1.0"
 analyses:
-  lib: %s
+  %s
 outputs:
   result:
     type: table
@@ -717,10 +717,11 @@ findings:
   insight1:
     claim: lib's once is cited, and read by nothing.
     evidence:
-      - artifact: lib.once
+      - artifact: %s
 """
-"""A root that reads something of `lib`, and cites `lib`'s `once`: given `lib`'s declaration
-(a flow map), at a commit that holds its records, and what `result` reads of it."""
+"""A root that reads something of `lib`, and cites `lib`'s `once`: given a declaration (`id:`
+and a flow map), of `lib` or of the root's own top, which declares `lib`, at a commit that
+holds its records; what `result` reads of `lib`; and the address of `lib`'s `once`."""
 
 
 def test_results_of_an_analysis_from_a_commit_are_read_through_their_records(
@@ -734,7 +735,7 @@ def test_results_of_an_analysis_from_a_commit_are_read_through_their_records(
     build(remote)
     holding = git(repository(remote, {}), "rev-parse", "HEAD").strip()
     url = remote.as_uri()
-    text = FROM_COMMIT % (f"{{url: '{url}', commit: '{holding}'}}", "lib.out#v1")
+    text = FROM_COMMIT % (f"lib: {{url: '{url}', commit: '{holding}'}}", "lib.out#v1", "lib.once")
     top = repository(tmp_path / "top", {"astra.yaml": text})
     report = api.status(top)
     assert statuses(report) == {
@@ -765,7 +766,7 @@ CHAINED = LIB.replace(
 )
 """`lib`, with no universes, whose `twice` reads its `once`."""
 
-READS_TWICE = FROM_COMMIT.split("findings:")[0] % ("{path: lib}", "lib.twice")
+READS_TWICE = FROM_COMMIT.split("findings:")[0] % ("lib: {path: lib}", "lib.twice")
 """A root that reads `lib`'s `twice` in the working tree, so that `lib`'s results are built
 and recorded there."""
 
@@ -783,14 +784,15 @@ def test_a_result_of_an_analysis_from_a_commit_that_a_planned_result_reads_has_i
     for own in (".astra", "results"):  # the root's own, read nowhere
         shutil.rmtree(top / own)
     holding = git(repository(top, {}), "rev-parse", "HEAD").strip()
-    root = FROM_COMMIT.split("findings:")[0] % (f"{{path: lib, commit: '{holding}'}}", "lib.twice")
+    old = f"old: {{path: ., commit: '{holding}'}}"
+    root = FROM_COMMIT.split("findings:")[0] % (old, "old.lib.twice")
     report = api.status(repository(top, {"astra.yaml": root}))
     assert statuses(report) == {
-        "lib:twice": ("unchanged", "present"),
-        "lib:once": ("unchanged", "absent"),
+        "old.lib:twice": ("unchanged", "present"),
+        "old.lib:once": ("unchanged", "absent"),
         "result": ("missing", "absent"),
     }
-    (broken,) = report.statuses["lib:once"].why
+    (broken,) = report.statuses["old.lib:once"].why
     assert (broken.code, broken.location.file, broken.location.commit) == (
         "ABSENT_RESULT",
         "lib/results/once.json",
@@ -808,15 +810,15 @@ def test_a_result_of_an_analysis_from_a_commit_is_stale_where_its_commit_changed
     build(top)
     edited = CHAINED.replace("python make.py {inputs}", "python3 make.py {inputs}")
     holding = git(repository(top, {"lib/astra.yaml": edited}), "rev-parse", "HEAD").strip()
-    root = FROM_COMMIT % (f"{{path: lib, commit: '{holding}'}}", "lib.twice")
-    repository(top, {"astra.yaml": root})
+    old = f"old: {{path: ., commit: '{holding}'}}"
+    repository(top, {"astra.yaml": FROM_COMMIT % (old, "old.lib.twice", "old.lib.once")})
     build(top)
     report = api.status(top)
-    assert statuses(report)["lib:twice"] == ("stale", "present")
-    assert errors(report.statuses["lib:twice"]) == ["STALE_RESULT"]
-    assert statuses(report)["lib:once"] == ("unchanged", "present")
+    assert statuses(report)["old.lib:twice"] == ("stale", "present")
+    assert errors(report.statuses["old.lib:twice"]) == ["STALE_RESULT"]
+    assert statuses(report)["old.lib:once"] == ("unchanged", "present")
     found = report.statuses["result"]
-    assert (found.state, found.why, found.stale_inputs) == ("stale", (), ("lib.twice",))
+    assert (found.state, found.why, found.stale_inputs) == ("stale", (), ("old.lib.twice",))
 
 
 # --- An analysis that breaks a MUST has no statuses ---
