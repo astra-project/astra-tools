@@ -1,6 +1,67 @@
 {
-  "head": "46f00eace8490c978e3b0590b7ec9ab466c52a52",
+  "head": "c12ab8f0384128cb654a74fbdca58b9342804386",
   "statuses": {
+    "present": {
+      "state": "unchanged",
+      "bytes": {
+        "state": "present"
+      },
+      "record": {
+        "address": "present",
+        "content_hash": "sha256:73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac",
+        "size": 2,
+        "generated_by": {
+          "commit": "1b61001818edd36afcb4785e998646eeaa5c5921",
+          "environment": {
+            "iri": "urn:example:fixture"
+          },
+          "runner": {
+            "id": "report-fixture",
+            "version": "1"
+          },
+          "inputs": []
+        },
+        "spec_version": "0.1.0"
+      },
+      "why": [],
+      "stale_inputs": []
+    },
+    "stale": {
+      "state": "stale",
+      "bytes": {
+        "state": "present"
+      },
+      "record": {
+        "address": "stale",
+        "content_hash": "sha256:73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac",
+        "size": 2,
+        "generated_by": {
+          "commit": "1b61001818edd36afcb4785e998646eeaa5c5921",
+          "environment": {
+            "iri": "urn:example:fixture"
+          },
+          "runner": {
+            "id": "report-fixture",
+            "version": "1"
+          },
+          "inputs": []
+        },
+        "spec_version": "0.1.0"
+      },
+      "why": [
+        {
+          "code": "STALE_RESULT",
+          "level": "error",
+          "message": "its recipe's command isn't the one it had at 1b61001818ed",
+          "location": {
+            "file": ".astra/records/stale.txt.json",
+            "pointer": ""
+          },
+          "related": []
+        }
+      ],
+      "stale_inputs": []
+    },
     "absent": {
       "state": "unchanged",
       "bytes": {
@@ -11,7 +72,7 @@
         "content_hash": "sha256:73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac",
         "size": 2,
         "generated_by": {
-          "commit": "119262c4b0dfa3e5d943b0889f91cfb16bf40293",
+          "commit": "1b61001818edd36afcb4785e998646eeaa5c5921",
           "environment": {
             "iri": "urn:example:fixture"
           },
@@ -46,39 +107,14 @@
         {
           "code": "MISSING_RECORD",
           "level": "error",
-          "message": "no record is at .astra/records/missing.json: build `missing`, and record it there",
+          "message": "no record is at .astra/records/missing.txt.json: build `missing`, and record it there",
           "location": {
-            "file": ".astra/records/missing.json",
+            "file": ".astra/records/missing.txt.json",
             "pointer": ""
           },
           "related": []
         }
       ],
-      "stale_inputs": []
-    },
-    "present": {
-      "state": "unchanged",
-      "bytes": {
-        "state": "present"
-      },
-      "record": {
-        "address": "present",
-        "content_hash": "sha256:73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac",
-        "size": 2,
-        "generated_by": {
-          "commit": "119262c4b0dfa3e5d943b0889f91cfb16bf40293",
-          "environment": {
-            "iri": "urn:example:fixture"
-          },
-          "runner": {
-            "id": "report-fixture",
-            "version": "1"
-          },
-          "inputs": []
-        },
-        "spec_version": "0.1.0"
-      },
-      "why": [],
       "stale_inputs": []
     },
     "pipeline#baseline": {
@@ -90,45 +126,9 @@
         {
           "code": "MISSING_RECORD",
           "level": "error",
-          "message": "no record is at .astra/records/baseline/pipeline.json: build `pipeline#baseline`, and record it there",
+          "message": "no record is at .astra/records/baseline/pipeline.txt.json: build `pipeline#baseline`, and record it there",
           "location": {
-            "file": ".astra/records/baseline/pipeline.json",
-            "pointer": ""
-          },
-          "related": []
-        }
-      ],
-      "stale_inputs": []
-    },
-    "stale": {
-      "state": "stale",
-      "bytes": {
-        "state": "present"
-      },
-      "record": {
-        "address": "stale",
-        "content_hash": "sha256:73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac",
-        "size": 2,
-        "generated_by": {
-          "commit": "119262c4b0dfa3e5d943b0889f91cfb16bf40293",
-          "environment": {
-            "iri": "urn:example:fixture"
-          },
-          "runner": {
-            "id": "report-fixture",
-            "version": "1"
-          },
-          "inputs": []
-        },
-        "spec_version": "0.1.0"
-      },
-      "why": [
-        {
-          "code": "STALE_RESULT",
-          "level": "error",
-          "message": "its recipe's command isn't the one it had at 119262c4b0df",
-          "location": {
-            "file": ".astra/records/stale.json",
+            "file": ".astra/records/baseline/pipeline.txt.json",
             "pointer": ""
           },
           "related": []
@@ -146,7 +146,7 @@
         "content_hash": "sha256:73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac",
         "size": 2,
         "generated_by": {
-          "commit": "119262c4b0dfa3e5d943b0889f91cfb16bf40293",
+          "commit": "1b61001818edd36afcb4785e998646eeaa5c5921",
           "environment": {
             "iri": "urn:example:fixture"
           },
@@ -178,9 +178,9 @@
         {
           "code": "MISSING_RECORD",
           "level": "error",
-          "message": "no record is at .astra/records/summary.json: build `summary`, and record it there",
+          "message": "no record is at .astra/records/summary.txt.json: build `summary`, and record it there",
           "location": {
-            "file": ".astra/records/summary.json",
+            "file": ".astra/records/summary.txt.json",
             "pointer": ""
           },
           "related": []
@@ -202,7 +202,7 @@
           "location": {
             "file": "astra.yaml",
             "pointer": "/findings/branches/evidence/0/artifact",
-            "line": 51,
+            "line": 56,
             "column": 19
           },
           "related": []
@@ -221,7 +221,7 @@
           "location": {
             "file": "astra.yaml",
             "pointer": "/findings/branches/evidence/1/artifact",
-            "line": 52,
+            "line": 57,
             "column": 19
           },
           "related": []
@@ -233,6 +233,25 @@
       "index": 2,
       "state": "unchanged",
       "why": []
+    },
+    {
+      "insight": "findings.branches",
+      "index": 3,
+      "state": "missing",
+      "why": [
+        {
+          "code": "STALE_EVIDENCE",
+          "level": "error",
+          "message": "the evidence cites no result: `idle` has none",
+          "location": {
+            "file": "astra.yaml",
+            "pointer": "/findings/branches/evidence/3/artifact",
+            "line": 59,
+            "column": 19
+          },
+          "related": []
+        }
+      ]
     }
   ],
   "inputs": {},

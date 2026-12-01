@@ -13,6 +13,8 @@ Pure functions of a Stack, each of which `rules.Context` computes once:
 - `Meaning`: the case each switch takes in each universe (Elements *takes*), whether each element
   has a result there, which never turns on driving (Results *has a result*), why one hasn't
   (`Cause`), and what a reference reads through the case each switch takes (`Through`);
+- `identified`: the results the specification identifies, each after what it reads (Results
+  *identity*); `place`, where one is kept, beside its recipe (Results *place*, *default place*);
 - `run`: with one analysis driving, what it reaches from its planning roots, with a result or
   not, the universe each address it follows is read in, what it plans, and the decisions each
   universe uses, may use (where a switch is undetermined) and uses on some branch (Results
@@ -435,13 +437,13 @@ class Planned:
 
 @dataclass(frozen=True)
 class Place:
-    """Where one name of a planned result puts it (Results *place*): each path from the top of
-    the tree its owner is read in, in the owner's folder."""
+    """Where a result is kept (Results *place*): each path from the top of the tree it is read
+    in."""
 
-    name: str
-    address: str  # the name, then `#` and the universe's own id for a result built in one
-    record: str  # .astra/records/{universe}/{name}.json, or .astra/records/{name}.json
-    bytes: str  # the default place: results/{universe}/{name}.{format}, or results/{name}.{format}
+    name: str  # its output's id, or, for a planned result, one of its names
+    address: str  # the name, then `#` and the universe's own id for results per universe
+    record: str  # the place of its record
+    bytes: str  # the default place of its bytes
 
 
 def places(stack: Stack, result: Planned) -> tuple[Place, ...]:
@@ -680,6 +682,86 @@ def _both(one: bool | None, other: bool | None) -> bool | None:
     if one is False or other is False:
         return False
     return None if one is None or other is None else True
+
+
+# --- the results the specification identifies ---
+
+
+@dataclass(frozen=True)
+class Identified:
+    """A result the specification identifies (Results *identity*): its output's, in a universe
+    of the top of the tree its output is read in, or, for an output with one result, once."""
+
+    output: Element
+    universe: Element | None  # None for an output with one result
+
+    @property
+    def owner(self) -> Identity:
+        """The analysis it belongs to: its universe's, a top, or, for one result, its
+        output's."""
+        return self.output.analysis if self.universe is None else self.universe.analysis
+
+
+def identified(
+    stack: Stack,
+    meaning: Meaning,
+    written: Mapping[Element, tuple[Resolution, ...]],
+    pinned: Mapping[Resolution, Element | None],
+    per_universe: frozenset[Element],
+) -> tuple[Identified, ...]:
+    """The results the specification identifies, each after every result it reads (Results
+    *results per universe*, *has a result*, *results from a commit*): each output of the
+    working tree, in each of the top's universes where it has a result, or once; and the results
+    from a commit that those read, and that the working tree's evidence cites, each with what it
+    reads in turn. A result reads, through a switch, only the case it takes there."""
+    tops = own_universes(stack, stack.root.top)
+    found: dict[Identified, None] = {}
+
+    def add(output: Element, universe: Element | None) -> None:
+        result = Identified(output, universe)
+        if result in found or meaning.has_result(output, universe) is not True:
+            return  # found already, or no result there: none on a cycle
+        for entry in written[output]:
+            if entry.field == "inputs":
+                through = meaning.through(entry, universe)
+                if through is not None and through.target.kind == "output":
+                    add(through.target, through.universe)
+        found[result] = None
+
+    tree = stack.root.commit  # the working tree's
+    working = [member for member, _ in stack.determined() if member.identity.commit == tree]
+    for member in working:
+        for id_ in stack.analysis(member.identity).outputs:
+            output = Element(member.identity, "output", id_)
+            for universe in tops if output in per_universe else [None]:
+                add(output, universe)
+    for entry in stack.resolutions:
+        if entry.field != "artifact" or entry.file.commit != tree:
+            continue
+        unpinned = entry.pin is None and entry.element in per_universe
+        for universe in tops if unpinned else [pinned.get(entry)]:
+            through = meaning.through(entry, universe)
+            if through is not None:
+                add(through.target, through.universe)
+    return tuple(found)
+
+
+def place(stack: Stack, result: Identified) -> Place:
+    """`result`'s place (Results *address*, *place*, *default place*), in the folder of its
+    output's analysis: its address, the output's id, pinned at its universe for results per
+    universe; the place of its record, `.astra/records/{universe}/{id}.{format}.json`; and the
+    default place of its bytes, `results/{universe}/{id}.{format}`. For one result, neither has
+    `{universe}/`."""
+    output = result.output
+    format_ = stack.analysis(output.analysis).outputs[output.id].format
+    universe = () if result.universe is None else (result.universe.id,)
+    folder = output.analysis.folder
+    return Place(
+        output.id,
+        "#".join((output.id, *universe)),
+        posixpath.join(folder, ".astra", "records", *universe, f"{output.id}.{format_}.json"),
+        posixpath.join(folder, "results", *universe, f"{output.id}.{format_}"),
+    )
 
 
 @dataclass(frozen=True)

@@ -169,7 +169,7 @@ rules decide what is in it.
 
 The model holds each universe's effective selection, each result's effective inputs,
 and its rendered command. It also retains authored output dependencies and switch cases
-so consumers can inspect branches with no planned results. Universe inheritance and
+so consumers can inspect branches with no results. Universe inheritance and
 recipe templates are not retained. What a file writes for people to read stays as written:
 labels, descriptions, rationales, claims, quotes.
 
@@ -185,9 +185,10 @@ universe's `selection`) nor the folder its recipe runs in (its output's analysis
 - An analysis's **key** is its canonical address: the shortest chain of declarations that
   reaches it from the driving analysis, the first in alphabetical order among equals, and `""`
   for the driving analysis itself.
-- A result's **id** is its address, as its record gives it (`fit#baseline`), after the key of
-  the analysis it belongs to and a colon where that isn't the driving analysis
-  (`stage:fit#v1`).
+- A result's **id** is its address from the analysis it belongs to (`fit#baseline`,
+  `stage.fit#baseline`), after the key of that analysis and a colon where it isn't the driving
+  analysis (`stage:fit`, `upstream:fit#v1`). A result per universe belongs to the analysis
+  whose universe it is in, and one result to its output's analysis.
 - Every **path** is a path from the driving analysis's folder, with `/` between folders and `.`
   for that folder itself. A file of an analysis read at a commit is in that commit's tree, from
   the top of the repository it is read in. A diagnostic's location isn't such a path: it names
@@ -229,7 +230,7 @@ classDiagram
   ResolvedAnalysis *-- "1..*" Analysis : analyses
   ResolvedAnalysis *-- "*" Result : results
   ResolvedAnalysis *-- "*" Diagnostic : notes
-  Result *-- "1..*" Place : places
+  Result *-- "1" Place : places
   Result *-- "*" Source : inputs
   Result *-- "0..1" Commit : commit
   Result o-- "1" Output : output
@@ -348,8 +349,9 @@ classDiagram
 | `notes` | list of [`Diagnostic`](#diagnostic) | What an author may want to tidy, which breaks no rule |
 | `schema_version` | `str` | Always `astra-tools.resolved-analysis.v1`; the JSON report format |
 
-The notes are `UNPLANNED_OUTPUT` and `NOT_BUILT`, at the level `note`, and the runner rule
-`CODE_OUTSIDE_ANALYSIS`, a warning.
+The notes are `UNPLANNED_OUTPUT`, an output of the working tree with no result in any universe,
+and `NOT_BUILT`, an output with no result in a universe, as a switch has no case there, both at
+the level `note`, and the runner rule `CODE_OUTSIDE_ANALYSIS`, a warning.
 
 `head` names the commit, not the files: the analysis is read in the working tree, so where a
 file is edited and not committed, two readings at the same `head` can differ. A
@@ -446,7 +448,7 @@ A separate authored graph node, never a planned result or a concrete output.
 ### `EvidenceBinding`
 
 One evaluation of artifact evidence, which cites an output: `output` is always set, and is
-optional only for older reports. A target can exist without a planned result. `cites` remains the ordered unique
+optional only for older reports. A target can exist without a result. `cites` remains the ordered unique
 list of result IDs in these bindings. A pinned artifact has one binding in its pinned
 universe; consumers must retain that binding regardless of their current selection.
 
@@ -455,7 +457,7 @@ universe; consumers must retain that binding regardless of their current selecti
 | `universe` | `str`, optional | Evaluation universe, or the artifact's pin; absent for universe-independent evidence |
 | `output` | `str`, optional | Effective canonical output ref |
 | `target_universe` | `str`, optional | Effective output universe after following pins; absent for once-built outputs |
-| `result` | `str`, optional | Planned result ID, if any |
+| `result` | `str`, optional | The id of the target's result, where it has one |
 
 ```mermaid
 classDiagram
@@ -524,9 +526,8 @@ What a claim rests on: a work, by its `doi`, or the results of an output, in `ci
 | `bindings` | list of [`EvidenceBinding`](#evidencebinding), optional | Artifact evaluations before aggregating `cites`; absent for DOI evidence and older reports |
 
 `artifact` preserves the authored address and any `#universe` pin. It remains present when
-`cites` is empty, so a reader can identify what the author cited even where no result is
-planned. It
-is an authored address, not a canonical ref. Evidence citing a DOI has no `artifact`.
+`cites` is empty, so a reader can identify what the author cited even where it has no result.
+It is an authored address, not a canonical ref. Evidence citing a DOI has no `artifact`.
 
 ### `TextQuoteSelector`
 
@@ -549,12 +550,12 @@ A place in a work or an output, as a fragment identifier.
 
 ### `Universe`
 
-A universe of an analysis, with the option it selects for each decision it uses.
+A universe of an analysis, with the option it selects for each decision.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `ref` | `str` | |
-| `selection` | map of `str` to `str` | A decision's ref, and the id of the option selected: exactly the decisions the universe uses |
+| `selection` | map of `str` to `str` | A decision's ref, and the id of the option selected, for each decision, as the specification gives them |
 | `label` | `str`, optional | |
 | `description` | `str`, optional | |
 | `tags` | list of `str` | |
@@ -563,16 +564,16 @@ A universe of an analysis, with the option it selects for each decision it uses.
 
 A result: one output, in one universe or once.
 
-The results are those of the outputs the driving analysis builds, each in every universe that
-builds it, and the results those read, in whatever analysis they belong to. The specification
-says the analysis *plans* these. An output with no result, such as one of a declared analysis
-that nothing reads, is named in the notes.
+The results are the analysis's results as the specification gives them: each output of the
+working tree, in each universe of the driving analysis where it has a result, or once; and the
+results from a commit that those read, or that the working tree's evidence cites. An output of
+the working tree with no result in any universe is named in the notes.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | `str` | |
 | `output` | `str` | Its output, by ref |
-| `places` | list of [`Place`](#place) | Where it is kept: one place, unless its analysis is driven through two chains of declarations |
+| `places` | list of [`Place`](#place) | Where it is kept: one place, in the folder of its output's analysis |
 | `universe` | `str`, optional | Its universe, by ref; none for an output built once |
 | `inputs` | list of [`Source`](#source) | One for each entry of its output's `inputs`, in order |
 | `command` | `str`, optional | Its recipe's command as it runs, in the folder of its output's analysis, with each path relative to that folder |
@@ -587,11 +588,13 @@ at that commit, and `write_records` refuses it.
 
 ### `Place`
 
-Where one name of a result is kept.
+Where a result is kept: in the folder of its output's analysis, its record at
+`.astra/records/{universe}/{id}.{format}.json` and its bytes at `results/{universe}/{id}.{format}`,
+where `{id}` is its output's id, each without `{universe}/` for an output with one result.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `address` | `str` | The name, then `#` and the universe's id for a result built in one |
+| `address` | `str` | Its output's id, then `#` and the universe's id for a result per universe |
 | `record_path` | `str` | Where its record goes |
 | `file_path` | `str` | The result's file, where its bytes go. A stand-in may be there in their place: its [`Status`](#status) says |
 
@@ -707,7 +710,7 @@ universes:
       "places": [
         {
           "address": "fit#baseline",
-          "record_path": ".astra/records/baseline/fit.json",
+          "record_path": ".astra/records/baseline/fit.json.json",
           "file_path": "results/baseline/fit.json"
         }
       ],
@@ -732,9 +735,9 @@ A status report says how the results of an analysis stand: one status for each r
 resolved analysis, with the records and bytes that are in the working tree. It holds none of
 the analysis itself. Each status is under its result's id, and `resolve` gives the result.
 
-A result is `unchanged` where it has a record at each of its places and nothing it is made from
-has changed since the commit the record names; `stale` where something has; and `missing` where
-a place has no record that is the result's own.
+A result is `unchanged` where it has a record at its place and nothing it is made from has
+changed since the commit the record names; `stale` where something has; and `missing` where its
+place has no record that is the result's own.
 
 Separately, the report says where the [bytes](#bytes) of each result and of each input are:
 `present` where reading the file gives its content, and `absent` otherwise. A result's state
@@ -789,13 +792,13 @@ classDiagram
 
 ### `Status`
 
-A result's status: the worst of its places'.
+A result's status.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `state` | `str` | `unchanged`, `stale` or `missing` |
 | `bytes` | [`Bytes`](#bytes), optional | Where its bytes are; none for a result of an analysis read at a commit that no recipe reads |
-| `record` | [`ProvenanceRecord`](#provenancerecord), optional | Its record, where every place holds one that is the result's: the first place's |
+| `record` | [`ProvenanceRecord`](#provenancerecord), optional | Its record, where its place holds one that is the result's |
 | `why` | list of [`Diagnostic`](#diagnostic) | Each rule the result itself breaks |
 | `stale_inputs` | list of `str` | Each entry of its output's `inputs` that reads a result that isn't unchanged, or one made again since with other bytes than the record gives |
 
@@ -875,8 +878,8 @@ For the analysis above, before anything is built, `status` gives:
         {
           "code": "MISSING_RECORD",
           "level": "error",
-          "message": "no record is at .astra/records/baseline/fit.json: build `fit#baseline`, and record it there",
-          "location": {"file": ".astra/records/baseline/fit.json", "pointer": ""},
+          "message": "no record is at .astra/records/baseline/fit.json.json: build `fit#baseline`, and record it there",
+          "location": {"file": ".astra/records/baseline/fit.json.json", "pointer": ""},
           "related": []
         }
       ],

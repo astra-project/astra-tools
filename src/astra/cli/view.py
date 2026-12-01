@@ -17,10 +17,10 @@ def command(universe: str, path: Path | None) -> None:
 
     The analysis is the one at the top of the git repository that holds PATH, the current
     folder by default; a note says so where PATH is below the top. The option UNIVERSE selects
-    for each decision it uses is shown, then each result planned in it: its id, where its bytes
-    go, what each entry of its output's inputs reads there, through any switch, and its command
-    as it runs. Exits 1 where the analysis breaks a MUST, which is shown as `astra validate` shows
-    it, and 2 where it can't be read or has no universe UNIVERSE.
+    for each decision is shown, then each of its results: its id, where its bytes go, what each
+    entry of its output's inputs reads there, through any switch, and its command as it runs.
+    Exits 1 where the analysis breaks a MUST, which is shown as `astra validate` shows it, and 2
+    where it can't be read or has no universe UNIVERSE.
     """
     analysis = read(path, as_json=False, err=False).analysis
     own = {each.ref.rpartition(".")[2]: each for each in analysis.analyses[0].universes}

@@ -5,7 +5,7 @@ The commands that read an analysis read the one at the top of the git repository
 the folder they are given, and say so in a note where that folder is below the top (`note`).
 
 Exit codes: 0; 1 when `validate` finds an error or no `astra.yaml` under the current folder,
-`status` a planned result that isn't `unchanged`, `info`, `view`, `status` and `history` an
+`status` a result that isn't `unchanged`, `info`, `view`, `status` and `history` an
 analysis that breaks a `MUST`, `history` nothing in git of what it is asked for, or a `paper`
 command a paper or a quote that isn't there; 2 for a usage error, a broken environment or an
 internal error.

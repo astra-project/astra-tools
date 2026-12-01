@@ -19,11 +19,13 @@ or nondeterministic timestamp is normalized away. Human diagnostic wording is
 included to make drift reviewable; an independent implementation need only match
 diagnostic codes, levels and locations unless it also promises identical wording.
 
-- `driven`: two root universes, a driven stage, a result of the stage built once that
-  both analyses read, and a tracked input. Every record is missing.
-- `switch-status`: switches and a pinned input, inherited selections, evidence of
-  an output with a result in each universe, a pinned output and an output built once; records that are unchanged,
-  stale directly or through an input, or missing; bytes that are present or absent.
+- `sub-analysis`: two universes at the top, a sub-analysis whose results are kept in its
+  folder, one of them a single result that both analyses read, and a tracked input. Every
+  record is missing.
+- `switch-status`: switches and a pinned input, inherited selections, evidence of an output
+  with a result in each universe, a pinned output, an output with one result and an output
+  with none; records that are unchanged, stale directly or through an input, or missing; bytes
+  that are present or absent.
   The stale recipe is edited after records are committed, so `head` alone does not
   fingerprint working files.
 

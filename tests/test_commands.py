@@ -71,8 +71,8 @@ VALID = ROOT.replace("  missing: {path: nothere}\n", "")
 def test_info_shows_the_analysis_in_brief(tmp_path: Path) -> None:
     """The driving analysis's label and counts, then its inputs, outputs, decisions and
     universes, each universe with what it selects; then each analysis it declares. A switch is
-    no output of the resolved analysis, so none is shown; it shows in what is planned, as
-    `output1` is built only where the switch takes it."""
+    no output of the resolved analysis, so none is shown, and `output1` has its results
+    whichever case it takes; so does `subanalysis`'s, which nothing reads."""
     files = {"astra.yaml": MINIMAL, "subanalysis/astra.yaml": SUBANALYSIS, "data/input1.csv": "1\n"}
     top = repository(tmp_path, files)
     switch = "switches:\n  switch1:\n    decision: decision1\n    cases: {a: output1, b: input1}\n"
@@ -84,16 +84,17 @@ def test_info_shows_the_analysis_in_brief(tmp_path: Path) -> None:
     assert lines[:2] == ["Example analysis", "Spec version: 0.1.0"]
     assert "Inputs: 1 | Outputs: 1 | Decisions: 1 | Universes: 2" in lines
     assert "Layout: 1 sub-analysis in subanalysis/" in lines
-    assert "Planned results: 1" in lines
+    assert "Planned results: 4" in lines
     shown = " ".join(result.stdout.split())
     for part in ("Inputs:", "Outputs:", "Decisions:", "Universes:"):
         assert f"\n{part}\n" in result.stdout
     assert "input1 │ data/input1.csv" in shown
     assert "output1 │ metric │ json" in shown and "switch1" not in shown
     assert "decision1:" in shown and "Analysis: subanalysis" in shown
-    # The effective selection: `u2` is derived from `u1`, and selects `b` itself.
-    assert "  u1: decisions.decision1 = a" in lines
-    assert "  u2: decisions.decision1 = b" in lines
+    # The effective selection, of every decision: `u2` is derived from `u1`, and selects `b`
+    # itself.
+    assert "  u1: decisions.decision1 = a, subanalysis.decisions.decision1 = a" in lines
+    assert "  u2: decisions.decision1 = b, subanalysis.decisions.decision1 = a" in lines
 
 
 def test_info_shows_each_other_analysis_of_the_stack_after_the_driving_one(tmp_path: Path) -> None:

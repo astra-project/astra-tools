@@ -14,7 +14,15 @@ from types import MappingProxyType
 
 from astra._internal.analysis import universes
 from astra._internal.analysis.stack import Element, Identity, Pointer, Resolution, Stack
-from astra._internal.analysis.universes import Building, Chain, Run, Selection, built, own_universes
+from astra._internal.analysis.universes import (
+    Building,
+    Chain,
+    Identified,
+    Run,
+    Selection,
+    built,
+    own_universes,
+)
 from astra._internal.documents.catalogue import Catalogue
 from astra.model.diagnostic import Diagnostic, Location
 
@@ -84,6 +92,14 @@ class Context:
         (Elements *takes*, Results *has a result*)."""
         return universes.Meaning(
             self.stack, self.written, self.selections, self.pins, self.per_universe, self.cycles
+        )
+
+    @cached_property
+    def results(self) -> tuple[Identified, ...]:
+        """The results the specification identifies, each after every result it reads (Results
+        *identity*)."""
+        return universes.identified(
+            self.stack, self.meaning, self.written, self.pins, self.per_universe
         )
 
     @cached_property

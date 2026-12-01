@@ -26,7 +26,7 @@ def command(file: Path | None, decisions: bool, inputs: bool, outputs: bool, as_
     The analysis is the one at the top of the git repository that holds the current folder, or
     FILE, an astra.yaml or a folder, where it is given; a note says so where that folder is
     below the top. Its label and description, then its inputs, outputs, decisions and
-    universes, each universe with the option it selects for each decision it uses; with -d, -i
+    universes, each universe with the option it selects for each decision; with -d, -i
     or -o, only the parts asked for. Each other analysis of its stack follows, the same way:
     the ones it declares, directly or not, in its working tree or at a commit. With --json, the
     analysis is printed as it resolves, as `astra.api.resolve` gives it.

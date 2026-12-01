@@ -7,7 +7,7 @@ atomically, with sorted keys, two-space indentation and a final line break.
 
 What a record says is a runner's to find out, and true of its run (`FALSE_RECORD`): the bytes
 its recipe made and read, the commit it ran from, the environment it ran in. Nothing here hashes
-a file or reads a checkout. `write_records` writes what the runner found at every place of the
+a file or reads a checkout. `write_records` writes what the runner found at the place of the
 result it built (`UNRECORDED_RESULT`), and refuses a record a checker would then call invalid.
 """
 
@@ -92,11 +92,12 @@ def write_records(
     generated_by: Generation,
 ) -> None:
     """Record `result`, a result of the analysis at the top of the git repository that holds
-    the folder `folder`, any folder of its working tree, as a run made it: at each of its
-    places, a record with that place's address, the hash and size of the bytes the recipe made,
-    and the run, `generated_by`. Each is JSON with sorted keys, two-space indentation and a
-    final line break, written to a temporary file in the same folder, its folders made if need
-    be, then moved into place by `os.replace`.
+    the folder `folder`, any folder of its working tree, as a run made it: at its place, in the
+    folder of its output's analysis (each of `Result.places`, of which `resolve` gives one), a
+    record with the place's address, the hash and size of the bytes the recipe made, and the
+    run, `generated_by`. It is JSON with sorted keys, two-space indentation and a final line
+    break, written to a temporary file in the same folder, its folders made if need be, then
+    moved into place by `os.replace`.
 
     Raises ValueError, and writes nothing, where `result` is a result from a commit
     (`Result.commit`), which is never built and whose places aren't in the working tree; and

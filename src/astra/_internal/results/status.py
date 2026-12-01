@@ -1,7 +1,8 @@
-"""status(): each planned result's status, and the status of the evidence that cites one.
+"""status(): the status of each result the specification identifies, and of the evidence that
+cites one.
 
-A checker reads records only through planned results, which the resolved analysis gives
-(`resolve.resolve`), each after what it reads. At each place of a result:
+A checker reads records only through the results the resolved analysis gives
+(`resolve.resolve`), each after what it reads. At a result's place:
 
 - the record: none is there (`MISSING_RECORD`); it breaks a parse or schema rule, by the record
   schema its minor version picks (`INVALID_RECORD`); its `address` isn't the place's
@@ -19,19 +20,19 @@ A checker reads records only through planned results, which the resolved analysi
   that are neither there nor stood in for there, where it has a valid record: a stand-in for
   the recorded bytes, such as a large-file pointer that isn't fetched, breaks nothing.
 
-A result has one status, the worst of its places'. What is wrong with the result itself is in
-`Status.why`, a diagnostic for each rule it breaks; that it reads a result that isn't unchanged,
-or one made again since with other bytes, is in `Status.stale_inputs`, by entry, and is no
-diagnostic of its own, as the reason is the other result's. So a result that is `stale` with no
-error in `why` is stale only through what it reads: it is unchanged again once each of those is
-built with the bytes its record gives for the entry (Results *made from*), which a runner that
-builds them can tell without a second check.
+What is wrong with the result itself is in `Status.why`, a diagnostic for each rule it breaks;
+that it reads a result that isn't unchanged, or one made again since with other bytes, is in
+`Status.stale_inputs`, by entry, and is no diagnostic of its own, as the reason is the other
+result's. So a result that is `stale` with no error in `why` is stale only through what it
+reads: it is unchanged again once each of those is built with the bytes its record gives for
+the entry (Results *made from*), which a runner that builds them can tell without a second
+check.
 
-A result of an analysis from a commit is read through its record at the declared commit, in the
-analysis it belongs to, and the hashes of the results it reads are taken from their records;
-only one that a planned result reads gets a bytes status. Evidence gets the status of the
-results it cites (`STALE_EVIDENCE`): the root's, and each item of a declared analysis's evidence
-that cites a planned result. Each input's bytes are reported as a result's are, by its ref.
+A result from a commit is read through its record at the declared commit, and the hashes of
+the results it reads are taken from their records; only one that a recipe reads gets a bytes
+status. Evidence gets the status of the results it cites (`STALE_EVIDENCE`): that of the working
+tree, and that of an analysis declared with a `commit` only where it cites a result. Each
+input's bytes are reported as a result's are, by its ref.
 """
 
 from __future__ import annotations
@@ -42,7 +43,7 @@ from dataclasses import dataclass
 from astra._internal.analysis.resolve import Resolved, input_path, reads, selected
 from astra._internal.analysis.rules.context import Context
 from astra._internal.analysis.stack import Element, Identity, Member, bind
-from astra._internal.analysis.universes import Place, Planned, Selection, Step, Through, places
+from astra._internal.analysis.universes import Identified, Place, Selection, Step, Through, place
 from astra._internal.documents.catalogue import Catalogue
 from astra._internal.documents.contract import Contract
 from astra._internal.results import hashing
@@ -75,52 +76,35 @@ _WORST: tuple[State, ...] = ("missing", "stale", "unchanged")
 
 
 def status(resolved: Resolved, remotes: Remotes | None = None) -> StatusReport:
-    """The status of every planned result of `resolved`, and of the root's evidence and each
-    item of a declared analysis's evidence that cites a planned result, its records and bytes
-    read in the working tree. Commits are got from remotes through `remotes`."""
+    """The status of every result of `resolved`, and of each evidence of the working tree and
+    each of an analysis declared with a `commit` that cites a result, its records and bytes read
+    in the working tree. Commits are got from remotes through `remotes`."""
     context, analysis = resolved.context, resolved.analysis
     checker = _Checker(context, Contract.load(context.catalogue), remotes or Remotes())
-    # Of the results from a commit, only those a planned result reads get a bytes status, and
-    # so ABSENT_RESULT.
+    # Of the results from a commit, only those a recipe reads get a bytes status, and so
+    # ABSENT_RESULT.
     read = {source.result for result in analysis.results for source in result.inputs}
     statuses: dict[str, Status] = {}
-    for result, planned in zip(analysis.results, resolved.planned.values(), strict=True):
-        has_bytes = planned.owner.commit is None or result.id in read
-        statuses[result.id] = _worst_of(
-            [
-                checker.place(result, planned, place, statuses, has_bytes)
-                for place in places(context.stack, planned)
-            ]
+    for result, identified in zip(analysis.results, resolved.identified.values(), strict=True):
+        has_bytes = identified.owner.commit is None or result.id in read
+        statuses[result.id] = checker.place(
+            result, identified, place(context.stack, identified), statuses, has_bytes
         )
     return StatusReport(
         analysis.head, statuses, tuple(_evidence(resolved, statuses)), checker.inputs(resolved)
     )
 
 
-def _worst_of(each: list[Status]) -> Status:
-    """A result's status, from its status at each of its places: its bytes are those of the
-    first place that lacks them, where one does."""
-    held = [status.bytes for status in each if status.bytes is not None]
-    absent = [found for found in held if found.state == "absent"]
-    return Status(
-        _worst(status.state for status in each),
-        next(iter(absent or held), None),
-        each[0].record if all(status.record is not None for status in each) else None,
-        tuple(diagnostic for status in each for diagnostic in status.why),
-        tuple(dict.fromkeys(entry for status in each for entry in status.stale_inputs)),
-    )
-
-
 def _evidence(resolved: Resolved, statuses: Mapping[str, Status]) -> Iterator[EvidenceStatus]:
-    """The status of each evidence that cites an output: the root's, and each item of a declared
-    analysis's that cites a planned result, as a check covers no other."""
+    """The status of each evidence that cites an output: each of the working tree, and each of
+    an analysis declared with a `commit` that cites a result, as a check covers no other."""
     context = resolved.context
     identities = {key: identity for identity, key in resolved.keys.items()}
     for analysis in resolved.analysis.analyses:
         for insight in (*analysis.prior_insights, *analysis.findings):
             for index, evidence in enumerate(insight.evidence):
                 cites = evidence.cites
-                if cites is None or (analysis.key and not cites):
+                if cites is None or (analysis.commit is not None and not cites):
                     continue
                 state = _worst(statuses[id_].state for id_ in cites)
                 if state == "unchanged":
@@ -134,7 +118,7 @@ def _evidence(resolved: Resolved, statuses: Mapping[str, Status]) -> Iterator[Ev
                     f"cites {', '.join(f'`{cited}`' for cited in cites)}: "
                     f"{'it is' if len(cites) == 1 else 'one of them is'} {state}"
                     if cites
-                    else "cites no result: none is planned for it in a universe of the root"
+                    else f"cites no result: `{evidence.artifact}` has none"
                 )
                 broken = context.diagnostic("STALE_EVIDENCE", f"the evidence {what}", at)
                 yield EvidenceStatus(insight.ref, index, state, (broken,))
@@ -167,14 +151,14 @@ class _Checker:
     def place(
         self,
         result: Result,
-        planned: Planned,
+        identified: Identified,
         place: Place,
         statuses: Mapping[str, Status],
         has_bytes: bool,
     ) -> Status:
-        """The status of `result`, the planned result `planned`, at `place`, from those of the
+        """The status of `result`, the result `identified`, at `place`, from those of the
         results it reads (`statuses`)."""
-        member = self.stack.analyses[planned.owner]
+        member = self.stack.analyses[identified.output.analysis]
         at = _location(member, place.record)
         found = read_record(member.reader, place.record, self.contract)
         why: list[Diagnostic] = []
@@ -199,14 +183,14 @@ class _Checker:
                     f"`{place.address}`'s: a record is the record only of the result it names"
                 )
                 why.append(self.catalogue.diagnostic("MISPLACED_RECORD", message, at))
-            then = self._then(planned, place, found)
+            then = self._then(identified, place, found)
             changes: list[str] = []
             if isinstance(then, str):  # stale, since what it is compared with is gone
                 changes = [then]
             else:
                 why.extend(self._inputs(found, then, at))
                 if not why:
-                    changes, stale = self._changes(result, planned, found, then, statuses)
+                    changes, stale = self._changes(result, identified, found, then, statuses)
             if not why:
                 why.extend(
                     self.catalogue.diagnostic("STALE_RESULT", message, at) for message in changes
@@ -218,13 +202,13 @@ class _Checker:
             why.extend(absent)
         return Status(state, bytes_, record, tuple(why), tuple(stale))
 
-    def _then(self, planned: Planned, place: Place, record: ProvenanceRecord) -> _Then | str:
-        """`planned` as the commit `record` names has it: the stack bound there from the top of
+    def _then(self, identified: Identified, place: Place, record: ProvenanceRecord) -> _Then | str:
+        """`identified` as the commit `record` names has it: the stack bound there from the top of
         its repository, its output there, by its analysis's folder and its id, and the effective
         selection there of its universe, the top's; or why that can't be read, which leaves it
         `stale`."""
         commit = record.generated_by.commit
-        member = self.stack.analyses[planned.owner]
+        member = self.stack.analyses[identified.output.analysis]
         repo = member.reader.repo
         assert repo is not None  # NOT_IN_REPOSITORY
         if (repo, commit) not in self._bound:
@@ -233,13 +217,13 @@ class _Checker:
         if isinstance(context, str):
             return context
         top = context.stack.root
-        analysis = Identity(planned.output.analysis.folder, top.commit)
-        output = Element(analysis, "output", planned.output.id)
+        analysis = Identity(identified.output.analysis.folder, top.commit)
+        output = Element(analysis, "output", identified.output.id)
         if output not in context.written:  # every output of a valid file there
             return f"at {commit[:12]}, the record's commit, `{place.name}` is no output: rebuild it"
         universe, selection = None, None
-        if planned.universe is not None:
-            universe = Element(top, "universe", planned.universe.id)
+        if identified.universe is not None:
+            universe = Element(top, "universe", identified.universe.id)
             selection = context.selections.get(universe)
         return _Then(context, output, universe, selection)
 
@@ -283,7 +267,7 @@ class _Checker:
     def _changes(
         self,
         result: Result,
-        planned: Planned,
+        identified: Identified,
         record: ProvenanceRecord,
         then: _Then,
         statuses: Mapping[str, Status],
@@ -296,7 +280,7 @@ class _Checker:
         result that isn't unchanged, or one made again since with other bytes than the record
         gives for the entry."""
         commit = record.generated_by.commit[:12]
-        now = self.stack.analysis(planned.output.analysis).outputs[planned.output.id]
+        now = self.stack.analysis(identified.output.analysis).outputs[identified.output.id]
         was = then.context.stack.analysis(then.output.analysis).outputs[then.output.id]
         changes: list[str] = []
         stale: list[str] = []
@@ -315,13 +299,14 @@ class _Checker:
             )
         if now.format != was.format:
             changes.append(f"its format is `{now.format}`, where it was `{was.format}` at {commit}")
-        selection = None if planned.universe is None else self.context.selections[planned.universe]
+        universe = identified.universe
+        selection = None if universe is None else self.context.selections[universe]
         before = selected(then.context.written[then.output], then.selection)
-        for written, option in selected(self.context.written[planned.output], selection).items():
+        for written, option in selected(self.context.written[identified.output], selection).items():
             if written in before and before[written] != option:
-                assert planned.universe is not None  # an output built once lists no decisions
+                assert universe is not None  # an output with one result lists no decisions
                 changes.append(
-                    f"`{written}` selects {_option(option)} in `{planned.universe.id}`, where it "
+                    f"`{written}` selects {_option(option)} in `{universe.id}`, where it "
                     f"selected {_option(before[written])} at {commit}"
                 )
         recorded = {item.entry: item for item in record.generated_by.inputs}
@@ -331,7 +316,7 @@ class _Checker:
             if entry.field == "inputs"
         }
         for (entry, through), source in zip(
-            reads(self.context, planned), result.inputs, strict=True
+            reads(self.context, identified), result.inputs, strict=True
         ):
             item = recorded.get(source.entry)
             if item is None:  # an entry its output didn't list at that commit: a change above

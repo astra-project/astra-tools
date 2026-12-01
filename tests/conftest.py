@@ -166,7 +166,7 @@ def build(
                 else:
                     remotes = Remotes()
                     history = History(read(top, remotes), remotes)
-                    found = digest_bytes(history.get(upstream.places[0].address, at.id))
+                    found = digest_bytes(history.get(upstream.id, at.id))
             read_.append(api.RecordedInput(source.entry, found.content_hash, found.size))
         hashed = digest_bytes(data)
         run = api.Generation(commit, ENVIRONMENT, RUNNER, tuple(read_))

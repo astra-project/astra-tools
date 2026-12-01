@@ -1,6 +1,6 @@
 """An analysis in one of its universes, as text: the option the universe selects for each
-decision it uses, then each result planned in it, with where its bytes go, what each entry of
-its output's `inputs` reads and its command as it runs."""
+decision, then each of its results, with where its bytes go, what each entry of its output's
+`inputs` reads and its command as it runs."""
 
 from __future__ import annotations
 

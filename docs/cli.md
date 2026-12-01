@@ -189,8 +189,8 @@ astra info [-f FILE | --file FILE] [-d] [-i] [-o] [--json]
 ```
 
 Shows the analysis in brief: its label and description, how many inputs, outputs, decisions,
-universes and planned results it has, then its inputs, outputs, decisions and universes, each
-universe with the option it selects for each decision it uses. Each other analysis of the stack
+universes and results it has, then its inputs, outputs, decisions and universes, each
+universe with the option it selects for each decision. Each other analysis of the stack
 follows, the same way, under its key and its file.
 
 The analysis is the one at the top of the repository that holds the current folder, or the
@@ -246,8 +246,8 @@ astra view UNIVERSE [PATH]
 ```
 
 Shows the analysis as it is in UNIVERSE, one of its universes: the option the universe selects
-for each decision it uses, then each result planned in it, with its id, where its bytes go, what
-each entry of its output's `inputs` reads there, through any switch, and its command as it runs.
+for each decision, then each of its results, with its id, where its bytes go, what each entry
+of its output's `inputs` reads there, through any switch, and its command as it runs.
 Exits 2 where the analysis has no universe UNIVERSE.
 
 ```console
@@ -283,8 +283,8 @@ rule it breaks. Then each evidence that cites an output gets the status of what 
 
 ```console
 $ astra status
-fit#baseline  missing  absent  .astra/records/baseline/fit.json
-  error MISSING_RECORD no record is at .astra/records/baseline/fit.json: build `fit#baseline`, and record it there
+fit#baseline  missing  absent  .astra/records/baseline/fit.json.json
+  error MISSING_RECORD no record is at .astra/records/baseline/fit.json.json: build `fit#baseline`, and record it there
 1 result(s), 0 unchanged, 0 stale, 1 missing; 1 absent
 ```
 
@@ -312,17 +312,18 @@ astra history find (--hash H | --environment IRI) [PATH]
 astra history get ADDR@REV [PATH]
 ```
 
-Reads a result's records over time, from git. ADDR is a result's address, as its record gives it
-(`fit#baseline`, `summary`); `astra status` lists them. A record's versions are its file at each
-commit along HEAD's history that changed it, in the repository that holds the analysis the
-result belongs to. Exits 1 where what is asked for isn't in git, and 2 where ADDR names no
-planned result or REV names no commit.
+Reads a result's records over time, from git. ADDR is a result's id (`fit#baseline`,
+`stage:summary`), as `astra status` lists them, or its address, as its record gives it, where no
+other result has that address (`summary`). A record's versions are its file at each commit along
+HEAD's history that changed it, in the repository that holds the analysis the result belongs
+to. Exits 1 where what is asked for isn't in git, and 2 where ADDR names no result or REV names
+no commit.
 
 | Command | What it shows |
 |---|---|
 | `timeline ADDR` | Each version of the result's record, newest first: the commit that changed it, and the hash, size, commit, end and environment it gives |
-| `lineage ADDR` | What the result was made from, as its record at HEAD gives it, down to the input files. With `--used-by`, the planned results whose records at HEAD list it instead |
-| `find` | The versions of planned results' records whose bytes have the hash `--hash` gives (`sha256:<hex>`), or whose environment is the IRI `--environment` gives |
+| `lineage ADDR` | What the result was made from, as its record at HEAD gives it, down to the input files. With `--used-by`, the results whose records at HEAD list it instead |
+| `find` | The versions of the results' records whose bytes have the hash `--hash` gives (`sha256:<hex>`), or whose environment is the IRI `--environment` gives |
 | `get ADDR@REV` | The bytes the result had at the commit REV names (a commit, a branch, a tag), checked against its record there, written to standard output |
 
 ## `astra spec`

@@ -31,6 +31,11 @@ outputs:
     format: txt
     inputs: [pipeline#baseline]
     recipe: {command: "cat {inputs.pipeline#baseline} > {output}"}
+  idle:
+    type: data
+    format: txt
+    inputs: [dormant]
+    recipe: {command: "cat {inputs.dormant} > {output}"}
 switches:
   chosen:
     decision: route
@@ -46,8 +51,9 @@ universes:
     decisions: {route: b}
 findings:
   branches:
-    claim: Evidence can cite an output's result in each universe, a pinned result, or one result.
+    claim: Evidence can cite an output's result in each universe, a pinned result, one result, or none.
     evidence:
       - artifact: pipeline
       - artifact: pipeline#alternate
       - artifact: present
+      - artifact: idle

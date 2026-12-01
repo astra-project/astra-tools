@@ -16,7 +16,7 @@ they raise ([Errors](#errors)).
 | [`resolve`](#resolve) | Says what an analysis means | [`ResolvedAnalysis`](data-model.md#resolvedanalysis) |
 | [`status`](#status) | Says how each of its results stands: whether its record still holds | [`StatusReport`](data-model.md#statusreport) |
 | [`init_analysis`](#init_analysis) | Makes a folder an analysis, where it isn't one | nothing |
-| [`write_records`](#write_records) | Writes a result's record at each of its places | nothing |
+| [`write_records`](#write_records) | Writes a result's record at its place | nothing |
 | [`paper`](#paper) | Looks a paper up in the paper cache | [`Paper`](data-model.md#paper), or `None` |
 | [`add_paper`](#add_paper) | Puts a paper in the paper cache | [`Paper`](data-model.md#paper) |
 | [`verify_quote`](#verify_quote) | Seeks a quote in a cached paper | [`QuoteStatus`](data-model.md#quotestatus) |
@@ -70,7 +70,7 @@ def resolve(path=None, *, offline=False, commits=None) -> ResolvedAnalysis
 ```
 
 The analysis, resolved: every analysis of its stack with what it declares, each universe's
-selection, and its results, each with its places, what it reads and its command as it runs. It
+selection, and its results, each with its place, what it reads and its command as it runs. It
 also gives `head`, the commit the repository is on. Every rule of the specification is already applied, so a reader follows ids and applies
 none itself.
 
@@ -185,17 +185,17 @@ analysis, `content_hash` and `size` the hash
 (`sha256:<hex>`) and size of the bytes the recipe made, and `generated_by` the run, a
 [`Generation`](data-model.md#generation).
 
-A [`ProvenanceRecord`](data-model.md#provenancerecord) is written at each of the result's
-places, with that place's address. Each is JSON with sorted keys, written to a temporary file
-and moved into place.
+A [`ProvenanceRecord`](data-model.md#provenancerecord) is written at the result's place, in
+the folder of its output's analysis, with the place's address. It is JSON with sorted keys,
+written to a temporary file and moved into place.
 
 What a record says is the runner's to find out, and true of its run: this function hashes no
 file and reads no checkout.
 
 Raises `ValueError`, and writes nothing, where:
 
-- `result` is a result from a commit (it has a `commit`): it is never built, and its places
-  aren't in the working tree;
+- `result` is a result from a commit (it has a `commit`): it is never built, and its place
+  isn't in the working tree;
 - the record would be invalid: `generated_by` hasn't one item of `inputs` for each entry the
   result's output lists, or a field hasn't the form the record schema asks for.
 
@@ -339,7 +339,7 @@ After it, `astra status` reads the record back:
 
 ```console
 $ astra status
-fit#baseline  unchanged  present  .astra/records/baseline/fit.json
+fit#baseline  unchanged  present  .astra/records/baseline/fit.json.json
   made in urn:example:python-3.13 by example-runner 0.1.0
 1 result(s), 1 unchanged, 0 stale, 0 missing; 0 absent
 ```

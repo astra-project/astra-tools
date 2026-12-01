@@ -1,10 +1,10 @@
 """`astra view`: an analysis as it is in one of its universes, shown from its resolved model
-(`api.resolve`): the option the universe selects for each decision it uses, then each result
-planned in it, with where its bytes go, what each entry of its output's `inputs` reads there
-and its command as it runs.
+(`api.resolve`): the option the universe selects for each decision, then each of its results,
+with where its bytes go, what each entry of its output's `inputs` reads there and its command
+as it runs.
 
-The stack is the worked example, with a `subanalysis` the root's universes drive, and an
-`other` from another repository, read pinned to its own `v1`.
+The stack is the worked example, with a `subanalysis` whose decision the root's universes set,
+and an `other` from another repository, read pinned to its own `v1`.
 """
 
 from __future__ import annotations
@@ -166,25 +166,25 @@ def top(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def test_astra_view_shows_the_analysis_in_one_universe(top: Path) -> None:
-    """The option `u1` selects for each decision it uses, by the decision's ref, the root's and
-    `subanalysis`'s; none of `other`'s `d` and `e`, which no universe of the root uses, as the
-    root reads `other` only pinned to its own `v1`. Then each result planned in `u1`, each after
-    what it reads: the root's result of `subanalysis`'s `output1`, whose recipe runs in
-    `subanalysis`'s folder, and the root's `output1`, with what each entry of its `inputs` reads
-    there, an input by its ref and a result by its id. `output2`, built once, and `other`'s
-    results in `v1` are planned in no universe of the root's."""
+    """The option `u1` selects for each decision, by the decision's ref, the root's and
+    `subanalysis`'s; none of `other`'s `d` and `e`, which `other`'s own universes set, as it is
+    read at a commit. Then each of `u1`'s results, each after what it reads: the root's result
+    of `subanalysis`'s `output1`, whose recipe runs in `subanalysis`'s folder and writes its
+    result there, and the root's `output1`, with what each entry of its `inputs` reads there, an
+    input by its ref and a result by its id. `output2`, with one result, and `other`'s results
+    in `v1` are in no universe of the root's."""
     result = astra("view", "u1", str(top))
     assert result.exit_code == 0, result.output
     assert result.stdout.splitlines() == [
         "universe u1",
         "  decisions.decision1 = a",
         "  subanalysis.decisions.decision1 = a",
-        "subanalysis.output1#u1  results/u1/subanalysis.output1.json",
-        "  $ python make.py 'a' '../results/u1/subanalysis.output1.json'",
+        "subanalysis.output1#u1  subanalysis/results/u1/output1.json",
+        "  $ python make.py 'a' 'results/u1/output1.json'",
         "output1#u1  results/u1/output1.json",
         "  input1 reads inputs.input1",
         "  subanalysis.output1 reads subanalysis.output1#u1",
-        "  $ python src/output1.py 'data/input1.csv' 'results/u1/subanalysis.output1.json' 'a' "
+        "  $ python src/output1.py 'data/input1.csv' 'subanalysis/results/u1/output1.json' 'a' "
         "'results/u1/output1.json'",
     ]
 
@@ -202,7 +202,7 @@ def test_astra_view_in_another_universe(top: Path) -> None:
     ids = [line.split("  ")[0] for line in lines[3:] if not line.startswith(" ")]
     assert ids == ["subanalysis.output1#u2", "output1#u2"]
     assert "  subanalysis.output1 reads subanalysis.output1#u2" in lines
-    assert "  $ python make.py 'b' '../results/u2/subanalysis.output1.json'" in lines
+    assert "  $ python make.py 'b' 'results/u2/output1.json'" in lines
 
 
 def test_astra_view_shows_what_an_entry_reads_through_a_switch(tmp_path: Path) -> None:

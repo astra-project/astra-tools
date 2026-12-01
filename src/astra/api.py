@@ -6,12 +6,12 @@ recipe, and each answered in plain data that writes as JSON (`astra.model`):
 - `validate`: is it valid (`ValidationReport`);
 - `resolve`: what does it mean, with every rule of the specification already applied
   (`ResolvedAnalysis`): its analyses and what they declare, each universe's selection, and its
-  planned results, each with its places, what it reads and its command as it runs;
+  results, each with its place, what it reads and its command as it runs;
 - `status`: how do its results stand (`StatusReport`): for each result of the resolved
   analysis, whether its record still holds. It is what the specification's checker answers.
 
 What a tool writes: `init_analysis`, an empty analysis where a folder has none, and
-`write_records`, a result's record at each of its places.
+`write_records`, a result's record at its place.
 
 And, apart from any analysis, the papers that evidence cites: `paper` looks one up in the paper
 cache, `add_paper` puts one there and `verify_quote` seeks a quote in one. These aren't
