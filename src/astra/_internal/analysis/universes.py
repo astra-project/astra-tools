@@ -1,5 +1,5 @@
-"""What each universe selects, what each switch takes, what has a result, and what is reached,
-planned and used in it, and what is driven (Elements, Results).
+"""What each universe selects, what each switch takes and what has a result (Elements,
+Results).
 
 Pure functions of a Stack, each of which `rules.Context` computes once:
 
@@ -11,20 +11,10 @@ Pure functions of a Stack, each of which `rules.Context` computes once:
 - `depends` and `cycles`: what each output and switch reads directly, through `inputs` and
   `cases`, and those that read themselves (Rules `OUTPUT_CYCLE`);
 - `Meaning`: the case each switch takes in each universe (Elements *takes*), whether each element
-  has a result there, which never turns on driving (Results *has a result*), why one hasn't
+  has a result there (Results *has a result*), why one hasn't
   (`Cause`), and what a reference reads through the case each switch takes (`Through`);
 - `identified`: the results the specification identifies, each after what it reads (Results
-  *identity*); `place`, where one is kept, beside its recipe (Results *place*, *default place*);
-- `run`: with one analysis driving, what it reaches from its planning roots, with a result or
-  not, the universe each address it follows is read in, what it plans, and the decisions each
-  universe uses, may use (where a switch is undetermined) and uses on some branch (Results
-  *plans*, *reaches*, *uses*, *uses on some branch*);
-- `driven` and `unsettled`: the chains of declarations each analysis's universes drive, given the
-  decisions they use (Elements *drives*), and those whose driving is undetermined; `built`,
-  the analyses built in its universes, whose decisions they set;
-- `building`: of the root's run, the universes built, and the planned results whose analysis is
-  built in their universe, each with its names (Results *name*); `places`, where each name of
-  a planned result puts its record and its bytes (Results *place*, *default place*).
+  *identity*); `place`, where one is kept, beside its recipe (Results *place*, *default place*).
 
 A universe is named by its analysis and its id: an `Element` of kind `universe`.
 """
@@ -32,11 +22,11 @@ A universe is named by its analysis and its id: an `Element` of kind `universe`.
 from __future__ import annotations
 
 import posixpath
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from astra._internal.analysis.stack import Declaration, Element, Identity, Kind, Resolution, Stack
+from astra._internal.analysis.stack import Declaration, Element, Identity, Resolution, Stack
 from astra._internal.documents import document
 
 Chain = tuple[Declaration, ...]
@@ -87,9 +77,8 @@ def own_universes(stack: Stack, analysis: Identity) -> tuple[Element, ...]:
 def selections(
     stack: Stack, written: Mapping[Element, tuple[Resolution, ...]]
 ) -> Mapping[Element, Selection | None]:
-    """The effective selection of every universe of every analysis of the stack, a driven
-    analysis's own included, from the keys each sets itself (`written`); None for a universe
-    that has none."""
+    """The effective selection of every universe of every analysis of the stack, from the keys
+    each sets itself (`written`); None for a universe that has none."""
     found: dict[Element, Selection | None] = {}
     for member, analysis in stack.determined():
         for id_ in analysis.universes:
@@ -165,159 +154,6 @@ def written(stack: Stack) -> Mapping[Element, tuple[Resolution, ...]]:
         if resolution.owner in found:
             found[resolution.owner].append(resolution)
     return MappingProxyType({element: tuple(entries) for element, entries in found.items()})
-
-
-# --- driving ---
-
-
-def looping(key: Resolution) -> tuple[int, int] | None:
-    """The place in `key.chain` of the first declaration that leads back to an analysis already
-    on the key's chain, the universe's analysis included, and the place on the
-    chain of the analysis it leads back to (0 for the universe's own, `n` for the one the `n`th
-    declaration reaches); None where none does, judged up to the first declaration that doesn't
-    resolve or whose analysis is undetermined."""
-    on_chain: list[Identity | None] = [key.file]
-    for index, declaration in enumerate(key.chain):
-        if declaration.reached in on_chain:
-            return index, on_chain.index(declaration.reached)
-        if declaration.outcome != "reached":
-            return None
-        on_chain.append(declaration.reached)
-    return None
-
-
-def unlooped(key: Resolution) -> str:
-    """`key` with every stretch of declarations that leads back cut out: `stage.d` for
-    `stage.again.d`, where `stage` declares `again: {path: .}`."""
-    ids = (declaration.id for declaration in cut_loops(key.file, key.chain))
-    return ".".join((*ids, *key.address.segments[len(key.chain) :]))
-
-
-def cut_loops(start: Identity, chain: Chain) -> Chain:
-    """`chain`, from `start`'s file, with every stretch of declarations that leads back to an
-    analysis already on it, `start` included, cut out."""
-    on_chain: list[Identity | None] = [start]
-    kept: list[Declaration] = []
-    for declaration in chain:
-        if declaration.reached in on_chain:
-            back = on_chain.index(declaration.reached)
-            del on_chain[back + 1 :], kept[back:]
-        else:
-            on_chain.append(declaration.reached)
-            kept.append(declaration)
-    return tuple(kept)
-
-
-Used = Mapping[Identity, frozenset[Element]]
-"""For each analysis driving, the decisions some universe of its own uses (Results *uses*)."""
-
-
-def driven(
-    stack: Stack, used: Used, maybe: Used | None = None
-) -> Mapping[Identity, tuple[Chain, ...]]:
-    """The chains of declarations from each analysis's file that its universes drive (Elements
-    *chain*), each driven on its own:
-
-    - each chain a key goes through, but for a key that loops. Every key of an effective
-      selection is one that a universe sets itself, and every key a universe sets is in its
-      effective selection or, for a universe with none, counts in its place: so the keys that
-      drive are those of the universes' own `decisions`;
-    - and a driven chain, the empty one of the analysis's own file included, followed by a
-      declaration with no `commit`, leading back to no analysis already on it, of an analysis
-      with no decisions, or none that a universe of the driving analysis uses (`used`) or may
-      use (`maybe`, where that is undetermined: see `unsettled`).
-
-    An undetermined analysis's declarations aren't known, so none are driven.
-    """
-    found: dict[Identity, tuple[Chain, ...]] = {}
-    for member, _ in stack.determined():
-        identity = member.identity
-        counted = used.get(identity, frozenset()) | (maybe or {}).get(identity, frozenset())
-        found[identity] = tuple(_chains(stack, identity, counted))
-    return MappingProxyType(found)
-
-
-def _chains(stack: Stack, driver: Identity, counted: frozenset[Element]) -> dict[Chain, None]:
-    """The chains `driver`'s universes drive, extending through an analysis none of whose
-    decisions is in `counted`."""
-    chains: dict[Chain, None] = {}
-    for key in stack.resolutions:
-        if key.field == "selection" and key.file == driver and looping(key) is None:
-            # through the declarations it resolves, whatever its last id names
-            for end in range(1, len(key.chain) + 1):
-                chains[key.chain[:end]] = None
-    todo: list[Chain] = [(), *chains]
-    while todo:
-        chain = todo.pop(0)
-        for declaration in _extending(stack, driver, chain):
-            longer = (*chain, declaration)
-            if not _uses_any(stack, declaration, counted) and longer not in chains:
-                chains[longer] = None
-                todo.append(longer)
-    return chains
-
-
-def _extending(stack: Stack, driver: Identity, chain: Chain) -> Iterable[Declaration]:
-    """The declarations that may extend `chain`: those of the analysis it ends at that reach an
-    analysis, with no `commit`, and lead back to none already on it. So only a key drives through
-    a declaration with a `commit`, a `url` one included: such a declaration's analysis is only
-    read, never driven (Elements *drives*), and such a key breaks a rule of its own."""
-    folder = chain[-1].reached if chain else driver
-    if folder is None or (chain and chain[-1].outcome != "reached"):
-        return ()
-    on_chain = (driver, *(declaration.reached for declaration in chain))
-    return [
-        declaration
-        for declaration in stack.analyses[folder].declarations.values()
-        if declaration.outcome == "reached"
-        and declaration.declared.commit is None
-        and declaration.reached not in on_chain
-    ]
-
-
-def _uses_any(stack: Stack, declaration: Declaration, decisions: frozenset[Element]) -> bool:
-    """Whether one of `decisions` is a decision of the analysis `declaration` reaches, or may be:
-    an undetermined one's aren't known."""
-    reached = declaration.reached
-    analysis = None if reached is None else stack.analyses[reached].analysis
-    if reached is None or analysis is None:
-        return True
-    return any(Element(reached, "decision", id_) in decisions for id_ in analysis.decisions)
-
-
-def unsettled(stack: Stack, used: Used, maybe: Used) -> Mapping[Identity, frozenset[Chain]]:
-    """For each analysis driving, the chains whose driving is undetermined: a driven chain
-    followed by a declaration with no `commit`, leading back to nothing on it, of an analysis
-    that no key drives, none of whose decisions a universe of the driving analysis uses, and one
-    of whose decisions one may use. They aren't driven (`driven`)."""
-    chains = driven(stack, used, maybe)
-    found: dict[Identity, frozenset[Chain]] = {}
-    for member, _ in stack.determined():
-        identity = member.identity
-        definite = used.get(identity, frozenset())
-        possible = maybe.get(identity, frozenset())
-        found[identity] = frozenset(
-            (*chain, declaration)
-            for chain in ((), *chains[identity])
-            for declaration in _extending(stack, identity, chain)
-            if (*chain, declaration) not in chains[identity]
-            and not _uses_any(stack, declaration, definite)
-            and _uses_any(stack, declaration, possible)
-        )
-    return MappingProxyType(found)
-
-
-def built(chains: tuple[Chain, ...], driver: Identity) -> Mapping[Identity, tuple[Chain, ...]]:
-    """The analyses built in a universe of `driver`, whose decisions every one of its
-    universes sets, each with the chains that reach it: the driver itself, by the empty chain,
-    and each analysis reached through a declaration its universes drive, by each such chain of
-    `chains`, in their order. An undetermined analysis is left out."""
-    found: dict[Identity, list[Chain]] = {driver: [()]}
-    for chain in chains:
-        last = chain[-1]
-        if last.outcome == "reached" and last.reached is not None:
-            found.setdefault(last.reached, []).append(chain)
-    return MappingProxyType({identity: tuple(reaching) for identity, reaching in found.items()})
 
 
 # --- pins ---
@@ -407,60 +243,15 @@ def cycles(depends: Depends) -> frozenset[Element]:
     return frozenset(found)
 
 
-# --- the universes built, and the planned results ---
-
-
-@dataclass(frozen=True)
-class Planned:
-    """A planned result: its output's, in the universe it is built in or, for an output built
-    once, once; and, for each of its names, the driven declarations to the output's analysis
-    from the analysis it belongs to, the universe's (Results *name*)."""
-
-    output: Element
-    universe: Element | None  # None for an output built once
-    chains: tuple[Chain, ...]
-
-    @property
-    def names(self) -> tuple[str, ...]:
-        """Its names: the output's id after the ids of each chain's declarations."""
-        return tuple(
-            ".".join((*(declaration.id for declaration in chain), self.output.id))
-            for chain in self.chains
-        )
-
-    @property
-    def owner(self) -> Identity:
-        """The analysis it belongs to: the universe's, whichever file pins it, or, for an
-        output built once, its output's."""
-        return self.output.analysis if self.universe is None else self.universe.analysis
-
-
 @dataclass(frozen=True)
 class Place:
     """Where a result is kept (Results *place*): each path from the top of the tree it is read
     in."""
 
-    name: str  # its output's id, or, for a planned result, one of its names
+    name: str  # its output's id
     address: str  # the name, then `#` and the universe's own id for results per universe
     record: str  # the place of its record
     bytes: str  # the default place of its bytes
-
-
-def places(stack: Stack, result: Planned) -> tuple[Place, ...]:
-    """`result`'s places, one for each of its names, in their order."""
-    format_ = stack.analysis(result.output.analysis).outputs[result.output.id].format
-    assert format_ is not None  # a result's output isn't a switch
-    universe = () if result.universe is None else (result.universe.id,)
-    folder = result.owner.folder
-    return tuple(
-        Place(
-            name,
-            "#".join((name, *universe)),
-            posixpath.join(folder, ".astra", "records", *universe, f"{name}.json"),
-            posixpath.join(folder, "results", *universe, f"{name}.{format_}"),
-        )
-        for name in result.names
-    )
 
 
 def read_in(
@@ -536,8 +327,7 @@ class Meaning:
     built once, always have one; an output built per universe has one where everything it reads
     without a pin has one; a switch has one where it takes a case that is pinned, or that names
     what has one where it reads it. A pin never takes its reader's result away:
-    `PIN_NOT_IDENTIFIED` judges it where it is written. It never consults driving, which
-    `building` does. One for each `rules.Context`."""
+    `PIN_NOT_IDENTIFIED` judges it where it is written. One for each `rules.Context`."""
 
     def __init__(
         self,
@@ -678,7 +468,7 @@ class Meaning:
 
 
 def _both(one: bool | None, other: bool | None) -> bool | None:
-    """Kleene's and, for what has a result or is planned: False over None, None over True."""
+    """Kleene's and, for what has a result: False over None, None over True."""
     if one is False or other is False:
         return False
     return None if one is None or other is None else True
@@ -762,337 +552,3 @@ def place(stack: Stack, result: Identified) -> Place:
         posixpath.join(folder, ".astra", "records", *universe, f"{output.id}.{format_}.json"),
         posixpath.join(folder, "results", *universe, f"{output.id}.{format_}"),
     )
-
-
-@dataclass(frozen=True)
-class Run:
-    """What one analysis, driving, reaches, plans and uses (Results *plans*, *reaches*, *uses*,
-    *uses on some branch*)."""
-
-    driver: Identity
-    reached: Mapping[At, None]
-    """Each output and switch reached from the driver's planning roots, with a result there or
-    not, by the universe it is reached in, None for an output built once, in the order reached."""
-    planned: Mapping[At, bool | None]
-    """Each output reached that is planned, in the order reached: True, or None where its
-    planning is undetermined."""
-    reads: tuple[tuple[Resolution, Element | None], ...]
-    """Each address the reach follows, with the universe it is read in: each entry of a reached
-    output's `decisions`, and a reached switch's `decision`, in its universe; and each entry of a
-    reached output's `inputs`, the case each reached switch takes, and each of the driver's
-    `artifact`s, that names an output or a switch, in the universe it reads it in (`read_in`),
-    None for an output built once. A pin that names no universe reads nothing."""
-    used: Mapping[Element, frozenset[Element]]
-    """For each universe something is reached in, the decisions it uses: those that results
-    planned there list, and those that switches reached there switch on (Results *uses*)."""
-    maybe: Mapping[Element, frozenset[Element]]
-    """For each universe, the decisions whose use there is undetermined, as it turns on a switch
-    that is undetermined there, and that it doesn't otherwise use."""
-    branches: Mapping[Element, frozenset[Element]]
-    """For each of the driver's universes, the decisions it uses on some branch, before a key's
-    inheritors are counted (Results *uses on some branch*): those listed, or switched on, by what
-    the driver reaches there with every case of every switch followed."""
-    blind: frozenset[Identity]
-    """The analyses whose universes' keys `UNUSED_DECISION` doesn't judge, since that reach met
-    an address, or a pin, that names nothing."""
-
-
-def run(
-    stack: Stack,
-    meaning: Meaning,
-    written: Mapping[Element, tuple[Resolution, ...]],
-    selections: Mapping[Element, Selection | None],
-    pinned: Mapping[Resolution, Element | None],
-    per_universe: frozenset[Element],
-    cycles: frozenset[Element],
-    driver: Identity,
-) -> Run:
-    """What `driver` reaches, plans and uses (Results *plans*, *reaches*, *uses*), from what
-    `meaning` says is taken and has a result, the addresses each element writes (`written`), the
-    effective selections, the universe each pin names (`pins`), the outputs built per universe
-    and the outputs and switches on a cycle.
-
-    Its planning roots are its own outputs other than switches that no case of its own names,
-    its own switches that no entry of its own `inputs` and no case of its own names, and what
-    its evidence cites: an output built once, and evidence citing one, once; other pinned
-    evidence in the universe its pin names; any other in each of its universes. From an output
-    reached, every entry of its `inputs` that names an output or a switch reaches it, in the
-    universe it reads it in (`read_in`), whether either has a result there or not; from a
-    switch, only the case it takes. Nothing is followed from an element on a cycle, nor in a
-    universe with no effective selection. Reach never consults what has a result, nor driving.
-
-    A root is planned where it has a result, and so is what a planned output or switch reads:
-    each one's status, where it is reached through others, is the best of each reader's and its
-    own (`_both`), True over None. With no result (False), it isn't planned."""
-    own = own_universes(stack, driver)
-    reached: dict[At, None] = {}
-    reads: dict[tuple[Resolution, Element | None], None] = {}
-    edges: dict[At, list[tuple[At, Resolution]]] = {}
-    undetermined: list[At] = []
-    roots: list[At] = []
-    todo: list[At] = []
-
-    def reach(element: Element, universe: Element | None) -> At:
-        if (element, universe) not in reached:
-            reached[element, universe] = None
-            todo.append((element, universe))
-        return element, universe
-
-    def follow(entry: Resolution, universe: Element | None) -> At | None:
-        """What an entry of `inputs`, a case or evidence reads: None for an input or nothing."""
-        element = entry.element
-        if element is None or element.kind == "input":
-            return None
-        if entry.field == "case" and entry.pin is not None and pinned[entry] is None:
-            return None  # the switch is undetermined
-        at = read_in(entry, universe, pinned, per_universe)
-        if (element.kind == "switch" or element in per_universe) and at is None:
-            return None  # a pin that names no universe
-        reads[entry, at] = None
-        return reach(element, at)
-
-    for element in _roots(stack, driver):
-        for universe in own if _each(element, per_universe) else [None]:
-            roots.append(reach(element, universe))
-    starts = list(roots)  # the roots but for what evidence cites, which `_branches` follows
-    for entry in _cited(stack, driver):
-        for universe in own if entry.pin is None and _each(entry.element, per_universe) else [None]:
-            cited = follow(entry, universe)
-            if cited is not None:
-                roots.append(cited)
-    while todo:
-        element, universe = todo.pop(0)
-        if element in cycles:
-            undetermined.append((element, universe))
-            continue
-        if universe is not None and selections.get(universe) is None:
-            continue
-        if element.kind == "switch":
-            reads[stack.switches[element].decision, universe] = None
-            taken = meaning.taken(element, universe)
-            if taken is None:
-                undetermined.append((element, universe))
-            elif taken.case is not None:
-                read = follow(taken.case, universe)
-                if read is not None:
-                    edges.setdefault((element, universe), []).append((read, taken.case))
-            continue
-        for entry in written[element]:
-            if entry.field == "decisions":
-                reads[entry, universe] = None
-            elif entry.field == "inputs":
-                read = follow(entry, universe)
-                if read is not None:
-                    edges.setdefault((element, universe), []).append((read, entry))
-
-    status: dict[At, bool | None] = {}
-    improved: list[At] = []
-
-    def plan(key: At, found: bool | None) -> None:
-        if found is False or (key in status and (status[key] is True or found is None)):
-            return
-        status[key] = found
-        improved.append(key)
-
-    for root in roots:
-        plan(root, meaning.has_result(*root))
-    while improved:
-        key = improved.pop(0)
-        for read, _ in edges.get(key, ()):
-            plan(read, _both(status[key], meaning.has_result(*read)))
-    planned = {key: status[key] for key in reached if key in status and key[0].kind == "output"}
-
-    used: dict[Element, set[Element]] = {}
-    maybe: dict[Element, set[Element]] = {}
-    for (element, universe), found in planned.items():
-        if universe is not None:
-            into = used if found is True else maybe
-            into.setdefault(universe, set()).update(_listed(written, element))
-    for element, universe in reached:
-        if element.kind == "switch" and universe is not None and element not in cycles:
-            used.setdefault(universe, set()).update(_switched_on(stack, element))
-    for point in undetermined:
-        beyond, _ = _branches(stack, written, pinned, per_universe, [point])
-        for universe, decisions in beyond.items():
-            if universe is not None:
-                maybe.setdefault(universe, set()).update(decisions)
-
-    static, blind = _branches(
-        stack, written, pinned, per_universe, starts, driver, _cited(stack, driver), own
-    )
-    return Run(
-        driver,
-        MappingProxyType(reached),
-        MappingProxyType(planned),
-        tuple(reads),
-        _frozen(used),
-        _frozen({u: found - used.get(u, set()) for u, found in maybe.items()}),
-        MappingProxyType({u: frozenset(static.get(u, ())) for u in own}),
-        frozenset(blind),
-    )
-
-
-def _each(element: Element | None, per_universe: frozenset[Element]) -> bool:
-    """Whether a root, or what evidence cites without a pin, is reached in each of the driver's
-    universes, rather than once: a switch, or an output built per universe."""
-    return element is not None and (element.kind == "switch" or element in per_universe)
-
-
-def _roots(stack: Stack, driver: Identity) -> list[Element]:
-    """`driver`'s own planning roots but for what its evidence cites (Results *plans*): its
-    outputs other than switches that no case of its own names, and its switches that no entry of
-    its own `inputs` and no case of its own names."""
-    named: set[Element] = set()
-    read: set[Element] = set()
-    for entry in stack.resolutions:
-        if entry.file == driver and entry.element is not None:
-            if entry.field == "case":
-                named.add(entry.element)
-            elif entry.field == "inputs":
-                read.add(entry.element)
-    analysis = stack.analysis(driver)
-    kinds: tuple[tuple[Kind, Mapping[str, object]], ...] = (
-        ("output", analysis.outputs),
-        ("switch", analysis.switches),
-    )
-    found: list[Element] = []
-    for kind, ids in kinds:
-        for id_ in ids:
-            element = Element(driver, kind, id_)
-            if element not in named and (kind == "output" or element not in read):
-                found.append(element)
-    return found
-
-
-def _cited(stack: Stack, driver: Identity) -> list[Resolution]:
-    """`driver`'s evidence's `artifact`s, in its file's order."""
-    return [
-        entry for entry in stack.resolutions if entry.field == "artifact" and entry.file == driver
-    ]
-
-
-def _listed(written: Mapping[Element, tuple[Resolution, ...]], output: Element) -> set[Element]:
-    """The decisions an output lists, that its `decisions` name."""
-    return {
-        entry.element
-        for entry in written[output]
-        if entry.field == "decisions" and entry.element is not None
-    }
-
-
-def _switched_on(stack: Stack, switch: Element) -> set[Element]:
-    """The decision a switch switches on, if its `decision` names one."""
-    decision = stack.switches[switch].decision.element
-    return set() if decision is None else {decision}
-
-
-def _frozen(found: Mapping[Element, set[Element]]) -> Mapping[Element, frozenset[Element]]:
-    return MappingProxyType({key: frozenset(value) for key, value in found.items()})
-
-
-def _branches(
-    stack: Stack,
-    written: Mapping[Element, tuple[Resolution, ...]],
-    pinned: Mapping[Resolution, Element | None],
-    per_universe: frozenset[Element],
-    starts: list[At],
-    driver: Identity | None = None,
-    cited: list[Resolution] | None = None,
-    own: tuple[Element, ...] = (),
-) -> tuple[dict[Element | None, set[Element]], set[Identity]]:
-    """What is reached from `starts`, and from `cited` evidence, with every case of every switch
-    followed, a case on an excluded option or keyed by no option too, whatever is taken or has
-    a result, and through cycles (Results *uses on some branch*): for each universe, the decisions
-    listed or switched on by what is reached there, a pinned read counting for its pin's
-    universe. And, for `driver`, the analyses whose keys `UNUSED_DECISION` can't judge: `driver`
-    where this meets an address that names nothing, and, where a pin names no universe, the
-    analysis holding it and the one whose element it names."""
-    found: dict[Element | None, set[Element]] = {}
-    blind: set[Identity] = set()
-    seen: set[At] = set()
-    todo: list[At] = []
-
-    def nothing() -> None:
-        if driver is not None:
-            blind.add(driver)
-
-    def follow(entry: Resolution, universe: Element | None) -> None:
-        element = entry.element
-        if element is None:
-            nothing()
-            return
-        if entry.pin is not None and pinned[entry] is None:
-            if driver is not None:
-                blind.update((driver, entry.file, element.analysis))
-            return
-        if element.kind == "input":
-            return
-        at = read_in(entry, universe, pinned, per_universe)
-        if (element.kind == "switch" or element in per_universe) and at is None:
-            return
-        todo.append((element, at))
-
-    todo.extend(starts)
-    for entry in cited or ():
-        unpinned = entry.pin is None and _each(entry.element, per_universe)
-        for universe in own if unpinned else [None]:
-            follow(entry, universe)
-    while todo:
-        key = todo.pop()
-        if key in seen:
-            continue
-        seen.add(key)
-        element, universe = key
-        if element.kind == "switch":
-            resolved = stack.switches[element]
-            if resolved.decision.element is None:
-                nothing()
-            found.setdefault(universe, set()).update(_switched_on(stack, element))
-            for case in resolved.cases.values():
-                follow(case, universe)
-            continue
-        for entry in written[element]:
-            if entry.field == "decisions":
-                if entry.element is None:
-                    nothing()
-                else:
-                    found.setdefault(universe, set()).add(entry.element)
-            elif entry.field == "inputs":
-                follow(entry, universe)
-    return found, blind
-
-
-@dataclass(frozen=True)
-class Building:
-    """What building the root builds."""
-
-    universes: Mapping[Element, Mapping[Identity, tuple[Chain, ...]]]
-    """Each universe built, the root's first, then each other its run reads in, with the analyses
-    built in it: its driver, the analysis whose universe it is, by the empty chain, then each its
-    driver's universes drive, by the chains that reach it (`built`)."""
-    planned: Mapping[At, Planned]
-    """Each planned result, by its output and universe, in the order reached."""
-    reads: tuple[tuple[Resolution, Element | None], ...]
-    """Each address the root's run follows, with the universe it is read in (`Run.reads`)."""
-    run: Run
-    """The root's run."""
-
-
-def building(stack: Stack, run: Run, chains: Mapping[Identity, tuple[Chain, ...]]) -> Building:
-    """What building the root, `run`'s driver, builds, from the chains each analysis's universes
-    drive (`driven`): its own universes, and each other universe its run reads in, each with the
-    analyses built in it (`built`); and a result for each output `run` plans (True) where it is
-    built once, or where its analysis is built in its universe. Any other output planned has no
-    result: its planning is undetermined."""
-    universes: dict[Element, Mapping[Identity, tuple[Chain, ...]]] = {}
-    own = own_universes(stack, run.driver)
-    for each in (*own, *(at for _, at in run.reads if at is not None)):
-        if each not in universes:
-            universes[each] = built(chains[each.analysis], each.analysis)
-    planned: dict[At, Planned] = {}
-    for (output, universe), status in run.planned.items():
-        # a result built once is its output's analysis's; none where its analysis isn't built
-        named = ((),) if universe is None else universes[universe].get(output.analysis)
-        if status is True and named is not None:
-            planned[output, universe] = Planned(output, universe, named)
-    return Building(MappingProxyType(universes), MappingProxyType(planned), run.reads, run)

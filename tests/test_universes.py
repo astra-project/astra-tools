@@ -20,10 +20,8 @@ import pytest
 
 from astra import api
 from astra._internal.analysis import rules
-from astra._internal.analysis.rules.context import Context
 from astra._internal.analysis.stack import Element, Identity, bind
 from astra._internal.analysis.universes import Selection, selections, written
-from astra._internal.documents.catalogue import Catalogue
 from astra._internal.sources.git import Repository
 from astra._internal.sources.reader import WorktreeReader
 from tests.conftest import head, repository
@@ -275,13 +273,10 @@ universes:
 and are the only ones through `subanalysis` and `again`, two declarations of one folder."""
 
 
-def test_a_universe_with_no_effective_selection_checks_and_drives_by_its_own_keys(
-    tmp_path: Path,
-) -> None:
+def test_a_universe_with_no_effective_selection_checks_its_own_keys(tmp_path: Path) -> None:
     """`unknown` has no effective selection, but UNKNOWN_OPTION
     (`decision2: z`) and DUPLICATE_ELEMENT (`again.decision1` spells `subanalysis.decision1`) are
-    still checked on its own `decisions`; and driving counts them, so the root's universes drive
-    `subanalysis` and `again`. `u1` leaves `subanalysis`'s `decision1` unset, and
+    still checked on its own `decisions`. `u1` leaves `subanalysis`'s `decision1` unset, and
     MISSING_DECISION spells it by the first of its shortest addresses, `again.decision1`."""
     top = repository(tmp_path, {**FILES, "astra.yaml": NO_SELECTION})
     report = api.validate(top)
@@ -294,13 +289,6 @@ def test_a_universe_with_no_effective_selection_checks_and_drives_by_its_own_key
     assert "selects nothing for `again.decision1`" in next(
         d.message for d in report.diagnostics if d.code == "MISSING_DECISION"
     )
-    stack = bind(WorktreeReader(top, Repository(top)), "")[0]
-    assert stack is not None
-    driven = Context(stack, Catalogue.load()).driven
-    assert {tuple(d.id for d in chain) for chain in driven[ROOT_ID]} == {
-        ("subanalysis",),
-        ("again",),
-    }
 
 
 # --- A sub-analysis's universes: UNIVERSES_IN_SUB_ANALYSIS ---

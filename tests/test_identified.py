@@ -111,6 +111,12 @@ def test_every_output_of_the_working_tree_and_what_it_reads_at_a_commit(pinning:
     assert owners["subanalysis", "output1", "u1"] == Identity("")
 
 
+def test_a_stack_read_in_its_own_universes_and_anothers_validates(pinning: Path) -> None:
+    """Every pin of `output5` names a universe where what it reads has a result, and the root's
+    universes set `inner`'s decision."""
+    assert api.validate(pinning).diagnostics == ()
+
+
 STAGE_GAP = """\
 spec_version: "0.1.0"
 decisions:
