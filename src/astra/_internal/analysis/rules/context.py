@@ -191,9 +191,16 @@ class Context:
     # --- when a rule isn't checked ---
 
     def names_nothing(self, resolution: Resolution) -> bool:
-        """An address that doesn't resolve, or that goes through a declaration whose analysis is
-        undetermined, names nothing, and no rule is checked on what it would name."""
-        return resolution.element is None
+        """An address that doesn't resolve, that goes through a declaration whose analysis is
+        undetermined, or that, without a pin, names a switch or an output with results per
+        universe through a declaration with a `commit` (Rules `UNRESOLVED_ADDRESS`), names
+        nothing, and no rule is checked on what it would name."""
+        element = resolution.element
+        if element is None:
+            return True
+        if resolution.pin is not None or all(d.declared.commit is None for d in resolution.chain):
+            return False
+        return element.kind == "switch" or element in self.per_universe
 
     def on_cycle(self, element: Element | None) -> bool:
         """Whether `element` is an output or a switch on a cycle, on whose results' places, and

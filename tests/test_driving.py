@@ -350,9 +350,10 @@ def keying(analyses: str, keys: str = "", outputs: str = "") -> str:
 
 def test_no_decision_of_an_analysis_declared_with_a_commit_is_missing(tmp_path: Path) -> None:
     """The root reads `old.stage.out` unpinned, which uses `d` and `e` of `stage`, a sub-analysis
-    of the root's own top at a commit: an analysis declared with a `commit` is only read, and
-    isn't driven under the specification, so the root's universe isn't asked to set either
-    decision, and no MISSING_DECISION follows."""
+    of the root's own top at a commit. That read breaks `UNRESOLVED_ADDRESS`, as `out` has
+    results per universe; and an analysis declared with a `commit` is only read, and isn't
+    driven under the specification, so the root's universe isn't asked to set either decision,
+    and no MISSING_DECISION follows."""
     both = DECIDED.replace("decisions:\n  d:\n", "decisions:\n  e:\n    options: {a: {}}\n  d:\n")
     both = both.replace("    decisions: [d]\n", "    decisions: [d, e]\n")
     files = {"astra.yaml": declaring("{stage: {path: stage}}"), "stage/astra.yaml": both}
@@ -360,7 +361,9 @@ def test_no_decision_of_an_analysis_declared_with_a_commit_is_missing(tmp_path: 
     root = keying(f"{{old: {{path: ., commit: '{head(top)}'}}}}")
     root = root.replace("    decisions: [", "    inputs: [old.stage.out]\n    decisions: [", 1)
     report = api.validate(repository(top, {"astra.yaml": root}))
-    assert [d.code for d in report.diagnostics] == [], [d.message for d in report.diagnostics]
+    assert [(d.code, d.location.pointer) for d in report.diagnostics] == [
+        ("UNRESOLVED_ADDRESS", "/outputs/result/inputs/0")
+    ]
 
 
 # --- Pins ---

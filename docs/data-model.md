@@ -445,8 +445,8 @@ A separate authored graph node, never a planned result or a concrete output.
 
 ### `EvidenceBinding`
 
-One evaluation of artifact evidence. An omitted `output` means no concrete target was
-selected. A target can exist without a planned result. `cites` remains the ordered unique
+One evaluation of artifact evidence, which cites an output: `output` is always set, and is
+optional only for older reports. A target can exist without a planned result. `cites` remains the ordered unique
 list of result IDs in these bindings. A pinned artifact has one binding in its pinned
 universe; consumers must retain that binding regardless of their current selection.
 
@@ -523,8 +523,9 @@ What a claim rests on: a work, by its `doi`, or the results of an output, in `ci
 | `artifact` | `str`, optional | The artifact address as authored, scoped to the analysis containing the insight |
 | `bindings` | list of [`EvidenceBinding`](#evidencebinding), optional | Artifact evaluations before aggregating `cites`; absent for DOI evidence and older reports |
 
-`artifact` preserves a switch address and any `#universe` pin. It remains present when `cites`
-is empty, so a reader can identify what the author cited even where no result is planned. It
+`artifact` preserves the authored address and any `#universe` pin. It remains present when
+`cites` is empty, so a reader can identify what the author cited even where no result is
+planned. It
 is an authored address, not a canonical ref. Evidence citing a DOI has no `artifact`.
 
 ### `TextQuoteSelector`

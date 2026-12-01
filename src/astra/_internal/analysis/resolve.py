@@ -397,21 +397,18 @@ class _Builder:
         element = entry.element
         assert element is not None
         universes: tuple[Element | None, ...] = (self.context.pins.get(entry),)
-        if entry.pin is None and (element.kind == "switch" or element in self.context.per_universe):
+        if entry.pin is None and element in self.context.per_universe:
             universes = own_universes(self.stack, self.stack.root)
         found = []
         for universe in universes:
             through = self.context.meaning.through(entry, universe)
+            assert through is not None  # an `artifact` of a valid stack names an output
             found.append(
                 EvidenceBinding(
                     self.ref(universe) if universe is not None else None,
-                    self.ref(through.target) if through is not None else None,
-                    self.ref(through.universe)
-                    if through is not None and through.universe is not None
-                    else None,
-                    self.ids.get((through.target, through.universe))
-                    if through is not None
-                    else None,
+                    self.ref(through.target),
+                    self.ref(through.universe) if through.universe is not None else None,
+                    self.ids.get((through.target, through.universe)),
                 )
             )
         return tuple(found)

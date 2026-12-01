@@ -11,29 +11,9 @@ _EVERY_DECISION = (
     "a universe sets every decision of the analysis`)"
 )
 
-_KEY_THROUGH_COMMIT = (
-    "it expects UNRESOLVED_ADDRESS for a universe key through a declaration with a `commit`, which "
-    "this branch doesn't check yet (commit 14, `Validator: nothing lists, switches on or sets a "
-    "decision through a commit`)"
-)
-
 CASES: dict[str, str] = {
     "044-missing-decision-through-a-sub-analysis": _EVERY_DECISION,
     "089-decision-no-output-lists-left-unset": _EVERY_DECISION,
-    "098-unpinned-per-universe-read-through-a-commit": (
-        "it expects UNRESOLVED_ADDRESS for an address without a pin, through a declaration with a "
-        "`commit`, that names an output with a result per universe, which this branch doesn't "
-        "check yet (commit 14, `Validator: nothing lists, switches on or sets a decision through "
-        "a commit`)"
-    ),
-    "119-evidence-cites-a-switch": (
-        "it expects UNRESOLVED_ADDRESS for an `artifact` that names a switch, which this branch "
-        "still takes where each of its cases names an output (commit 14, `Validator: nothing "
-        "lists, switches on or sets a decision through a commit`)"
-    ),
-    "132-key-through-a-remote": _KEY_THROUGH_COMMIT,
-    "133-key-through-an-earlier-commit": _KEY_THROUGH_COMMIT,
-    "134-key-through-a-sub-analysis-to-its-remote": _KEY_THROUGH_COMMIT,
     "139-sub-analysis-pins-a-universe-of-the-top": (
         "a sub-analysis pins a universe of the analysis at the top of its repository, which this "
         "branch looks for only in the sub-analysis's file and its element's analysis, and so "

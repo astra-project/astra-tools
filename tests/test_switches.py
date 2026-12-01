@@ -428,39 +428,23 @@ findings:
             [("/switches/s/cases/a", None)],
         ),
         (
-            switches(switch("s", "decision1", "{a: input1, b: output1}")) + FINDING % "s",
+            switches(switch("s", "decision1", "{a: output1, c: output1}")) + FINDING % "s",
             [("/findings/finding1/evidence/0/artifact", None)],
-        ),
-        (
-            switches(
-                switch("s", "decision1", "{a: input1, b: output1}"),
-                switch("t", "decision1", "{a: s, b: output1}"),
-            )
-            + FINDING % "t",
-            [("/findings/finding1/evidence/0/artifact", None)],
-        ),
-        (
-            switches(switch("s", "decision1", "{a: nothing, b: input1}")) + FINDING % "s",
-            [("/switches/s/cases/a", None)],
         ),
     ],
     ids=[
         "switch-names-nothing",
         "switch-names-an-output",
         "case-names-nothing",
-        "evidence-on-a-switch-with-a-case-on-an-input",
-        "evidence-on-a-switch-nesting-one-with-a-case-on-an-input",
-        "evidence-on-a-switch-whose-case-names-nothing",
+        "evidence-on-a-switch",
     ],
 )
 def test_unresolved_address_at_a_switch(
     tmp_path: Path, added: str, expected: list[tuple[str, str | None]]
 ) -> None:
     """Rules, `UNRESOLVED_ADDRESS`: a switch's `decision` names a decision, and no output; each of
-    its `cases` an input or an output (a switch is one); and an `artifact` naming a switch needs
-    each of its cases, through nested switches, to name an output other than a switch. Where a
-    case names nothing, that is what is reported, and the evidence citing the switch isn't
-    judged."""
+    its `cases` an input or an output (a switch is one); and an `artifact` names an output, never
+    a switch."""
     report = validated(tmp_path, {"astra.yaml": NAMES + added, "data/input1.csv": "1\n"})
     assert found(report) == ordered(
         ("UNRESOLVED_ADDRESS", "astra.yaml", pointer, key) for pointer, key in expected
@@ -471,14 +455,13 @@ def test_unresolved_address_at_a_switch(
     "added",
     [
         output("reader", "[s]") + switches(switch("s", "decision1", "{a: input1, b: output1}")),
-        switches(switch("s", "decision1", "{a: output1, c: output1}")) + FINDING % "s",
+        output("reader", "[s]") + switches(switch("s", "decision1", "{a: output1, c: output1}")),
     ],
-    ids=["an-output-reads-a-switch-with-a-case-on-an-input", "evidence-on-a-switch-of-outputs"],
+    ids=["an-output-reads-a-switch-with-a-case-on-an-input", "a-switch-of-outputs"],
 )
 def test_switches_naming_what_they_may_keep_unresolved_address(tmp_path: Path, added: str) -> None:
     """Elements: a case names an input, an output or a switch; options may share a case, and a
-    case may name an excluded option (`c`). Evidence may cite a switch whose cases name
-    outputs."""
+    case may name an excluded option (`c`)."""
     report = validated(tmp_path, {"astra.yaml": NAMES + added, "data/input1.csv": "1\n"})
     assert found(report) == []
 
@@ -742,6 +725,12 @@ outputs:
     inputs: [gate#u1]
     recipe:
       command: python make.py '{inputs.gate#u1}' '{output}'
+  gated:
+    type: metric
+    format: json
+    inputs: [gate]
+    recipe:
+      command: python make.py '{inputs.gate}' '{output}'
 switches:
   gate:
     decision: decision1
@@ -756,12 +745,12 @@ universes:
     decisions: {decision1: b}
 findings:
   finding1:
-    claim: The gate is cited where it is pinned.
+    claim: What the gate lets through is cited where it is pinned.
     evidence:
-      - artifact: gate#u1
+      - artifact: gated#u1
 """
-"""`gate` is pinned to `u1`, where it has no case for `decision1`'s `a`, by an `inputs` entry,
-a case and an `artifact`."""
+"""`gate` is pinned to `u1`, where it has no case for `decision1`'s `a`, by an `inputs` entry and
+a case, and so is `gated`, which reads it without a pin, by an `artifact`."""
 
 
 def test_a_pin_to_a_universe_where_its_target_isnt_built_breaks_pin_not_built(
@@ -786,7 +775,7 @@ def test_a_pin_to_a_universe_where_its_target_isnt_built_breaks_pin_not_built(
 
 
 def test_a_pin_to_a_universe_where_its_target_is_built_keeps_pin_not_built(tmp_path: Path) -> None:
-    text = PINNED.replace("gate#u1", "gate#u2")
+    text = PINNED.replace("#u1", "#u2")
     assert found(validated(tmp_path, {"astra.yaml": text})) == []
 
 

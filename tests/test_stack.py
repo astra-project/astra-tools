@@ -315,7 +315,7 @@ findings:
         ("selection", "decision1", "decision1", "a", "decision"),
         ("selection", "sub.decision1", "sub.decision1", "b", "decision"),
         ("artifact", "output1", None, None, "output"),
-        ("artifact", "switch1", None, None, "switch"),
+        ("artifact", "switch1", None, None, None),
     ]
 
 

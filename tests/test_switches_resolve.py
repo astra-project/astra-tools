@@ -510,7 +510,7 @@ findings:
   finding1:
     claim: The reader reads the case the switch takes.
     evidence:
-      - artifact: sw
+      - artifact: reader
 """
 """`a` and `b` share `sw`'s case `base`; `reader` reads `base` in `u1` and `other` in `u2`."""
 
@@ -537,19 +537,6 @@ def broken(report: api.StatusReport, id_: str) -> list[tuple[str, str]]:
 
 def messages(report: api.StatusReport, id_: str) -> list[str]:
     return [diagnostic.message for diagnostic in report.statuses[id_].why]
-
-
-def cited(
-    resolved: api.ResolvedAnalysis, report: api.StatusReport
-) -> dict[str, tuple[tuple[str, ...] | None, str]]:
-    """Each evidence of the driving analysis's findings that cites an output: the insight it
-    backs, the results it cites, as the model gives them, and its status."""
-    cites = {
-        (finding.ref, index): evidence.cites
-        for finding in resolved.analyses[0].findings
-        for index, evidence in enumerate(finding.evidence)
-    }
-    return {e.insight: (cites[e.insight, e.index], e.state) for e in report.evidence}
 
 
 @pytest.fixture(scope="module")
@@ -639,57 +626,12 @@ def test_a_result_read_through_a_switch_that_isnt_unchanged_makes_its_reader_sta
     assert astra("status", str(checked)).exit_code == 1
 
 
-def test_evidence_citing_a_switch_cites_the_case_it_takes_in_each_universe(
-    checked: Path,
-) -> None:
-    """Results *Evidence*: citing a switch without a pin, it cites the result in each of the
-    driving analysis's universes of the case the switch takes there, and gets the worst of
-    their statuses."""
-    report = api.status(checked)
-    resolved = api.resolve(checked)
-    assert resolved.analyses[0].findings[0].evidence[0].artifact == "sw"
-    assert cited(resolved, report) == {"findings.finding1": (("base", "other"), "unchanged")}
-    (checked / ".astra" / "records" / "other.json").unlink()
-    report = api.status(checked)
-    assert cited(api.resolve(checked), report) == {
-        "findings.finding1": (("base", "other"), "missing")
-    }
-    (evidence,) = report.evidence
-    assert [(d.code, d.level, d.location.file, d.location.pointer) for d in evidence.why] == [
-        ("STALE_EVIDENCE", "error", "astra.yaml", "/findings/finding1/evidence/0/artifact")
-    ]
-
-
-def test_evidence_citing_a_switch_that_takes_nothing_is_missing(checked: Path) -> None:
-    """Results *Evidence*: none means `missing`. `gap` has a case for `b` only, which no
-    universe selects."""
-    gap = "  gap:\n    decision: decision1\n    cases: {b: base}\n"
-    text = variant(CHECKED, ("switches:\n", "switches:\n" + gap)) + (
-        "  finding2:\n    claim: The gap is cited.\n    evidence:\n      - artifact: gap\n"
-    )
-    (checked / "astra.yaml").write_text(text, "utf-8")
-    report = api.status(checked)
-    resolved = api.resolve(checked)
-    evidence = resolved.analyses[0].findings[1].evidence[0]
-    assert (evidence.artifact, evidence.cites) == ("gap", ())
-    assert resolved.to_json()["analyses"][0]["findings"][1]["evidence"][0] == {
-        "artifact": "gap",
-        "cites": [],
-        "bindings": [{"universe": "universes.u1"}, {"universe": "universes.u2"}],
-    }
-    assert cited(resolved, report) == {
-        "findings.finding1": (("base", "other"), "unchanged"),
-        "findings.finding2": ((), "missing"),
-    }
-    assert statuses(report) == UNCHANGED
-
-
-def test_evidence_bindings_keep_once_built_cases_and_authored_graph(tmp_path: Path) -> None:
+def test_evidence_bindings_and_authored_graph(tmp_path: Path) -> None:
     analysis = api.resolve(repository(tmp_path, {"astra.yaml": CHECKED}))
     root = analysis.analyses[0]
     assert root.findings[0].evidence[0].bindings == (
-        api.EvidenceBinding("universes.u1", "outputs.base", result="base"),
-        api.EvidenceBinding("universes.u2", "outputs.other", result="other"),
+        api.EvidenceBinding("universes.u1", "outputs.reader", "universes.u1", "reader#u1"),
+        api.EvidenceBinding("universes.u2", "outputs.reader", "universes.u2", "reader#u2"),
     )
     assert root.switches == (
         api.Switch(
@@ -712,12 +654,12 @@ def test_bindings_and_authored_edges_survive_without_planned_results(tmp_path: P
     assert analysis.results == ()
     child = analysis.analyses[1]
     assert child.switches and child.outputs[-1].inputs
-    # A pinned switch is evaluated in its own universe even when the root plans nothing.
-    pinned = {"astra.yaml": CHECKED.replace("artifact: sw", "artifact: sw#u1")}
+    # A pinned artifact is evaluated in its own universe even when the root plans nothing.
+    pinned = {"astra.yaml": CHECKED.replace("artifact: reader", "artifact: reader#u1")}
     (tmp_path / "root/astra.yaml").write_text(root % by_url(tmp_path / "child", pinned))
     child = api.resolve(tmp_path / "root").analyses[1]
     assert child.findings[0].evidence[0].bindings == (
-        api.EvidenceBinding("child.universes.u1", "child.outputs.base"),
+        api.EvidenceBinding("child.universes.u1", "child.outputs.reader", "child.universes.u1"),
     )
 
 

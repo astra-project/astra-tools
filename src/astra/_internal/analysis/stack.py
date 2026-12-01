@@ -15,7 +15,8 @@ location carries the commit, and the URL it was got from.
 
 Each declaration keeps what it reached, or why it reached nothing. Every address of every valid
 file is then resolved through its chain of declarations to an element, an analysis's
-identity, a kind and an id, or to nothing. A switch is an element of its own kind, and its
+identity, a kind and an id, or to nothing. An address of a decision through a declaration
+with a `commit` resolves to nothing. A switch is an element of its own kind, and its
 addresses, its `decision` and its cases by option, are also kept by switch (`Stack.switches`;
 Elements *switch*). Binding reports nothing about addresses or declarations: the rules do
 (`rules`).
@@ -108,7 +109,7 @@ class Member:
 Kind = Literal["input", "output", "switch", "decision", "universe"]
 """An element's kind. A switch is an entry of `switches` (Elements *switch*), never of kind
 `output`: what wants a result, a record or a place meets no switch, and each field that takes an
-output takes a switch too (`TAKES`)."""
+output but `artifact` takes a switch too (`TAKES`)."""
 
 
 @dataclass(frozen=True)
@@ -140,7 +141,7 @@ TAKES: Mapping[Field, tuple[Kind, ...]] = MappingProxyType(
         "decision": ("decision",),
         "case": ("input", "output", "switch"),
         "selection": ("decision",),
-        "artifact": ("output", "switch"),
+        "artifact": ("output",),
     }
 )
 """The kinds of element each field's address resolves to (Rules `UNRESOLVED_ADDRESS`). An
@@ -417,7 +418,8 @@ def _resolve(
 ) -> tuple[tuple[Declaration, ...], Element | None, bool]:
     """The chain of declarations `address` goes through from `file`, the element it resolves
     to, and whether it goes through an undetermined analysis. An id that is an element of more
-    than one of `kinds` resolves to none."""
+    than one of `kinds` resolves to none, and so does a decision through a declaration with a
+    `commit`, whatever that declaration reaches."""
     chain: list[Declaration] = []
     current = file
     for id_ in address.declarations:
@@ -428,6 +430,8 @@ def _resolve(
         if declaration.outcome != "reached" or declaration.reached is None:
             return tuple(chain), None, True
         current = declaration.reached
+    if "decision" in kinds and any(d.declared.commit is not None for d in chain):
+        return tuple(chain), None, False
     analysis = members[current].analysis
     assert analysis is not None  # a declaration that reaches an invalid file is `invalid`
     found = [kind for kind in kinds if address.id in _elements(analysis, kind)]

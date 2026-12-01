@@ -150,11 +150,12 @@ class FragmentSelector:
 
 @dataclass(frozen=True)
 class EvidenceBinding:
-    """One evaluation of artifact evidence. No output means a switch took no case.
+    """One evaluation of artifact evidence, which cites an output: `output` is always set (it
+    stays optional in the type for older reports).
 
     `universe` is the evaluation context (or the authored pin); absent means independent
-    of the selected universe. `target_universe` is the effective output's universe after
-    following switches and pins; absent for an output built once. A target need not be planned.
+    of the selected universe. `target_universe` is the output's universe after following its
+    pin; absent for an output built once. A target need not be planned.
     """
 
     universe: str | None = None
