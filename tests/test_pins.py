@@ -4,7 +4,7 @@ once. `PIN_NOT_IDENTIFIED` is tested with switches.
 The stacks are the worked example with an `output3` built once, an `output4` built per universe,
 and `output6`, which reads `output4` unpinned and pinned to `u2`, and pins an input; and a
 root beside `subanalysis`, a remote with universes of its own, with a pin for each way to name
-no universe.
+no universe; and a pin into a universe of `subanalysis` that leaves its `inner`'s decision unset.
 """
 
 from __future__ import annotations
@@ -229,3 +229,38 @@ def test_a_pin_that_names_no_universe_breaks_unknown_pin_universe(pinning: Path)
     assert messages[1] == (
         "the top of this repository, `.`, has no universe `v1`: pin one of its universes"
     )
+
+
+INNER = """\
+spec_version: "0.1.0"
+decisions:
+  d:
+    options: {x: {}, y: {}}
+outputs:
+  out:
+    type: metric
+    format: json
+    decisions: [d]
+    recipe:
+      command: python make.py '{decisions.d}' '{output}'
+"""
+"""`inner`, a sub-analysis of `subanalysis`, whose `out` lists its decision `d`."""
+
+
+def test_a_universe_a_pin_names_that_leaves_a_decision_unset_breaks_only_missing_decision(
+    tmp_path: Path,
+) -> None:
+    """`subanalysis`'s universes leave `inner.d` unset, which `subanalysis.inner.out#v1` reads:
+    `MISSING_DECISION` reports each universe, and the pin, whose target has a result in `v1`,
+    breaks no rule of its own."""
+    files = {"astra.yaml": "analyses: {inner: {path: inner}}\n" + SUBANALYSIS}
+    files |= {"inner/astra.yaml": INNER, "data/input1.csv": "2\n"}
+    subanalysis = by_url(tmp_path / "subanalysis", files)
+    root = (
+        f'spec_version: "0.1.0"\nanalyses:\n  subanalysis: {subanalysis}\noutputs:\n'
+        "  output5:\n    type: table\n    format: csv\n"
+        "    inputs: [subanalysis.inner.out#v1]\n"
+        "    recipe:\n      command: python make.py '{output}'\n"
+    )
+    report = api.validate(repository(tmp_path / "root", {"astra.yaml": root}))
+    assert [d.code for d in report.diagnostics] == ["MISSING_DECISION", "MISSING_DECISION"]

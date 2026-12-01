@@ -80,8 +80,8 @@ class Context:
 
     @cached_property
     def meaning(self) -> universes.Meaning:
-        """What each switch takes, and whether each element is built, in each universe (Elements
-        *takes*, Results *built*)."""
+        """What each switch takes, and whether each element has a result, in each universe
+        (Elements *takes*, Results *has a result*)."""
         return universes.Meaning(
             self.stack, self.written, self.selections, self.pins, self.per_universe, self.cycles
         )
@@ -152,14 +152,10 @@ class Context:
         run = self.runs.get(universe.analysis)
         return frozenset() if run is None else run.used.get(universe, frozenset())
 
-    def maybe(self, universe: Element) -> frozenset[Element]:
-        """The decisions whose use in `universe`, with its own analysis driving, is undetermined."""
-        run = self.runs.get(universe.analysis)
-        return frozenset() if run is None else run.maybe.get(universe, frozenset())
-
-    def built(self, element: Element, universe: Element | None) -> bool | None:
-        """Whether `element` is built in `universe` (Results *built*; `Meaning.built`)."""
-        return self.meaning.built(element, universe)
+    def has_result(self, element: Element, universe: Element | None) -> bool | None:
+        """Whether `element` has a result in `universe` (Results *has a result*;
+        `Meaning.has_result`)."""
+        return self.meaning.has_result(element, universe)
 
     def unsettled_in(self, universe: Element) -> frozenset[Identity]:
         """The analyses that a universe's analysis's universes reach only through a chain whose

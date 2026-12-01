@@ -666,12 +666,12 @@ findings:
 a case, and so is `gated`, which reads it without a pin, by an `artifact`."""
 
 
-def test_a_pin_to_a_universe_where_its_target_isnt_built_breaks_pin_not_built(
+def test_a_pin_to_a_universe_where_its_target_has_no_result_breaks_pin_not_identified(
     tmp_path: Path,
 ) -> None:
-    """Rules, `PIN_NOT_IDENTIFIED`: every pinned output, a switch too, is built in the universe it
-    is pinned to; pins in `inputs`, in `cases` and in `artifact`. Each is reported at the pin, and
-    says which switch has no case there."""
+    """Rules, `PIN_NOT_IDENTIFIED`: every pinned output, a switch too, has a result in the
+    universe it is pinned to; pins in `inputs`, in `cases` and in `artifact`. Each is reported at
+    the pin, and says which switch has no case there."""
     report = validated(tmp_path, {"astra.yaml": PINNED})
     assert found(report) == ordered(
         ("PIN_NOT_IDENTIFIED", "astra.yaml", pointer, None)
@@ -683,17 +683,48 @@ def test_a_pin_to_a_universe_where_its_target_isnt_built_breaks_pin_not_built(
     )
     for diagnostic in report.diagnostics:
         assert diagnostic.level == "error"
-        assert "isn't built" in diagnostic.message
         assert "has no case" in diagnostic.message
+    messages = {d.location.pointer: d.message for d in report.diagnostics}
+    assert messages["/findings/finding1/evidence/0/artifact"] == (
+        "`gated#u1` has no result: `gate` has no case for `a` in `u1`; pin a universe where it "
+        "has one"
+    )
 
 
-def test_a_pin_to_a_universe_where_its_target_is_built_keeps_pin_not_built(tmp_path: Path) -> None:
+def test_a_pin_to_a_universe_where_its_target_has_a_result_keeps_pin_not_identified(
+    tmp_path: Path,
+) -> None:
     text = PINNED.replace("#u1", "#u2")
     assert found(validated(tmp_path, {"astra.yaml": text})) == []
 
 
+def test_a_taken_pinned_case_gives_a_switch_its_result(tmp_path: Path) -> None:
+    """Results *has a result*: in `u1`, `relay` takes `gate#u1`, a pinned case, so it has a
+    result there whatever `gate` has, and so has `relayed`, which reads it without a pin. Only
+    the pinned case is reported, where it is written; the pin `relayed#u1` isn't."""
+    text = variant(
+        PINNED,
+        ("switches:\n", output("relayed", "[relay]") + "switches:\n"),
+        (
+            "      - artifact: gated#u1\n",
+            "      - artifact: gated#u1\n      - artifact: relayed#u1\n",
+        ),
+    )
+    top = repository(tmp_path, {"astra.yaml": text})
+    report = api.validate(top)
+    assert ("PIN_NOT_IDENTIFIED", "astra.yaml", "/switches/relay/cases/a", None) in found(report)
+    assert all(not d.location.pointer.endswith("evidence/1/artifact") for d in report.diagnostics)
+    stack = bind(*worktree(top))[0]
+    assert stack is not None
+    meaning = Context(stack, Catalogue.load()).meaning
+    u1 = Element(ROOT, "universe", "u1")
+    assert meaning.has_result(Element(ROOT, "switch", "gate"), u1) is False
+    assert meaning.has_result(Element(ROOT, "switch", "relay"), u1) is True
+    assert meaning.has_result(Element(ROOT, "output", "relayed"), u1) is True
+
+
 def test_a_pin_to_an_undetermined_switch_is_reported_by_its_cause(tmp_path: Path) -> None:
-    """`u3` leaves `gate`'s decision unset, so whether `gate` is built there is undetermined,
+    """`u3` leaves `gate`'s decision unset, so whether `gate` has a result there is undetermined,
     and `PIN_NOT_IDENTIFIED` isn't judged; the pin reaches `gate` in `u3`, which so uses
     `decision1`: `MISSING_DECISION`."""
     text = """\

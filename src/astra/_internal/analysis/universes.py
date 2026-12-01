@@ -1,5 +1,5 @@
-"""What each universe selects, what each switch takes, what is built, reached, planned and used
-in it, and what is driven (Elements, Results).
+"""What each universe selects, what each switch takes, what has a result, and what is reached,
+planned and used in it, and what is driven (Elements, Results).
 
 Pure functions of a Stack, each of which `rules.Context` computes once:
 
@@ -11,13 +11,12 @@ Pure functions of a Stack, each of which `rules.Context` computes once:
 - `depends` and `cycles`: what each output and switch reads directly, through `inputs` and
   `cases`, and those that read themselves (Rules `OUTPUT_CYCLE`);
 - `Meaning`: the case each switch takes in each universe (Elements *takes*), whether each element
-  is built there, which never turns on driving (Results *built*), why one isn't (`Cause`), and
-  what a reference reads through the case each switch takes (`Through`);
-- `run`: with one analysis driving, what it reaches from its planning roots, built or not, the
-  universe each address it follows is read in, the pins it follows into other analyses'
-  universes, what it plans, and the decisions each universe uses, may use (where a switch is
-  undetermined) and uses on some branch (Results *plans*, *reaches*, *uses*,
-  *uses on some branch*);
+  has a result there, which never turns on driving (Results *has a result*), why one hasn't
+  (`Cause`), and what a reference reads through the case each switch takes (`Through`);
+- `run`: with one analysis driving, what it reaches from its planning roots, with a result or
+  not, the universe each address it follows is read in, what it plans, and the decisions each
+  universe uses, may use (where a switch is undetermined) and uses on some branch (Results
+  *plans*, *reaches*, *uses*, *uses on some branch*);
 - `driven` and `unsettled`: the chains of declarations each analysis's universes drive, given the
   decisions they use (Elements *drives*), and those whose driving is undetermined; `built`,
   the analyses built in its universes, whose decisions they set;
@@ -521,7 +520,7 @@ class Through:
 
 @dataclass(frozen=True)
 class Cause:
-    """Why an element isn't built in a universe: a switch on the way has no case there for the
+    """Why an element has no result in a universe: a switch on the way has no case there for the
     option its decision selects (Elements *switch*)."""
 
     switch: Element
@@ -530,13 +529,13 @@ class Cause:
 
 
 class Meaning:
-    """What each switch takes in each universe (Elements *takes*), and whether each element is
-    built there (Results *built*), each answer computed once. An input, and an output built
-    once, always are; an output built per universe is where everything it reads without a pin
-    is; a switch is where it takes a case, and what the case names is built where it reads it. A
-    pinned entry of `inputs` never makes its reader not built (`PIN_NOT_IDENTIFIED` judges it). It
-    never consults driving: an output can be built in a universe that doesn't build its
-    analysis, and then has no result there. One for each `rules.Context`."""
+    """What each switch takes in each universe (Elements *takes*), and whether each element has
+    a result there (Results *has a result*), each answer computed once. An input, and an output
+    built once, always have one; an output built per universe has one where everything it reads
+    without a pin has one; a switch has one where it takes a case that is pinned, or that names
+    what has one where it reads it. A pin never takes its reader's result away:
+    `PIN_NOT_IDENTIFIED` judges it where it is written. It never consults driving, which
+    `building` does. One for each `rules.Context`."""
 
     def __init__(
         self,
@@ -554,7 +553,7 @@ class Meaning:
         self._per_universe = per_universe
         self._cycles = cycles
         self._taken: dict[At, Taken | None] = {}
-        self._built: dict[At, bool | None] = {}
+        self._results: dict[At, bool | None] = {}
 
     def taken(self, switch: Element, universe: Element | None) -> Taken | None:
         """What `switch` takes in `universe`. None where that is undetermined: the switch is on a
@@ -587,17 +586,17 @@ class Meaning:
             return None
         return Taken(option, case)
 
-    def built(self, element: Element, universe: Element | None) -> bool | None:
-        """Whether `element`, an input, an output or a switch, is built in `universe` (None:
+    def has_result(self, element: Element, universe: Element | None) -> bool | None:
+        """Whether `element`, an input, an output or a switch, has a result in `universe` (None:
         once). None where that is undetermined: for an element on a cycle; for an output built
         per universe, or a switch, in a universe with no effective selection; for a switch
-        undetermined there; and for one that reads, without a pin, what names nothing or what is
-        undetermined."""
+        undetermined there, or whose case taken there is pinned to no universe; and for one that
+        reads, without a pin, what names nothing or what is undetermined."""
         key = (element, universe)
-        if key not in self._built:
-            self._built[key] = None  # what reads itself is on a cycle, and undetermined
-            self._built[key] = self._judged(element, universe)
-        return self._built[key]
+        if key not in self._results:
+            self._results[key] = None  # what reads itself is on a cycle, and undetermined
+            self._results[key] = self._judged(element, universe)
+        return self._results[key]
 
     def _judged(self, element: Element, universe: Element | None) -> bool | None:
         if element in self._cycles:
@@ -612,6 +611,8 @@ class Meaning:
             taken = self.taken(element, universe)
             if taken is None or taken.case is None:
                 return None if taken is None else False
+            if taken.case.pin is not None:  # it counts: `PIN_NOT_IDENTIFIED` judges its pin
+                return None if self._pinned[taken.case] is None else True
             return self._reads(taken.case, universe)
         found: bool | None = True
         for entry in self._written[element]:
@@ -620,20 +621,20 @@ class Meaning:
         return found
 
     def _reads(self, entry: Resolution, universe: Element) -> bool | None:
-        """Whether what `entry`, an entry of `inputs` or a case, names is built where it reads
-        it from `universe`."""
+        """Whether what `entry`, an entry of `inputs` or a case without a pin, names has a
+        result where it reads it from `universe`."""
         element = entry.element
-        if element is None or (entry.pin is not None and self._pinned[entry] is None):
+        if element is None:
             return None
-        return self.built(element, read_in(entry, universe, self._pinned, self._per_universe))
+        return self.has_result(element, read_in(entry, universe, self._pinned, self._per_universe))
 
     def cause(self, element: Element, universe: Element | None) -> Cause | None:
-        """Why `element` isn't built in `universe`: the first switch, on the way through what it
-        reads without a pin, that has no case there for the option its decision selects. None
-        where it is built, or that is undetermined."""
-        if self.built(element, universe) is not False:
+        """Why `element` has no result in `universe`: the first switch, on the way through what
+        it reads without a pin, that has no case there for the option its decision selects. None
+        where it has one, or that is undetermined."""
+        if self.has_result(element, universe) is not False:
             return None
-        assert universe is not None  # only what is built per universe can be not built
+        assert universe is not None  # only what is built per universe can have none
         if element.kind == "switch":
             taken = self.taken(element, universe)
             assert taken is not None
@@ -675,22 +676,10 @@ class Meaning:
 
 
 def _both(one: bool | None, other: bool | None) -> bool | None:
-    """Kleene's and, for what is built or planned: False over None, None over True."""
+    """Kleene's and, for what has a result or is planned: False over None, None over True."""
     if one is False or other is False:
         return False
     return None if one is None or other is None else True
-
-
-@dataclass(frozen=True)
-class PinRead:
-    """A pin that a run follows into a universe of another analysis than its driver (Rules
-    `PIN_NOT_IDENTIFIED`): the reference, the universe it names, and the decisions that what is
-    reached through it uses there, an output those it lists and a switch the one it switches on,
-    through what each reads without a pin and the case each switch takes."""
-
-    entry: Resolution
-    universe: Element
-    uses: frozenset[Element]
 
 
 @dataclass(frozen=True)
@@ -700,8 +689,8 @@ class Run:
 
     driver: Identity
     reached: Mapping[At, None]
-    """Each output and switch reached from the driver's planning roots, built there or not, by
-    the universe it is reached in, None for an output built once, in the order reached."""
+    """Each output and switch reached from the driver's planning roots, with a result there or
+    not, by the universe it is reached in, None for an output built once, in the order reached."""
     planned: Mapping[At, bool | None]
     """Each output reached that is planned, in the order reached: True, or None where its
     planning is undetermined."""
@@ -711,8 +700,6 @@ class Run:
     reached output's `inputs`, the case each reached switch takes, and each of the driver's
     `artifact`s, that names an output or a switch, in the universe it reads it in (`read_in`),
     None for an output built once. A pin that names no universe reads nothing."""
-    pins: tuple[PinRead, ...]
-    """Each pin the reach follows into a universe of another analysis, in the order followed."""
     used: Mapping[Element, frozenset[Element]]
     """For each universe something is reached in, the decisions it uses: those that results
     planned there list, and those that switches reached there switch on (Results *uses*)."""
@@ -739,7 +726,7 @@ def run(
     driver: Identity,
 ) -> Run:
     """What `driver` reaches, plans and uses (Results *plans*, *reaches*, *uses*), from what
-    `meaning` says is taken and built, the addresses each element writes (`written`), the
+    `meaning` says is taken and has a result, the addresses each element writes (`written`), the
     effective selections, the universe each pin names (`pins`), the outputs built per universe
     and the outputs and switches on a cycle.
 
@@ -748,18 +735,17 @@ def run(
     its evidence cites: an output built once, and evidence citing one, once; other pinned
     evidence in the universe its pin names; any other in each of its universes. From an output
     reached, every entry of its `inputs` that names an output or a switch reaches it, in the
-    universe it reads it in (`read_in`), whether either is built there or not; from a switch,
-    only the case it takes. Nothing is followed from an element on a cycle, nor in a universe
-    with no effective selection. Reach never consults what is built, nor driving.
+    universe it reads it in (`read_in`), whether either has a result there or not; from a
+    switch, only the case it takes. Nothing is followed from an element on a cycle, nor in a
+    universe with no effective selection. Reach never consults what has a result, nor driving.
 
-    A root is planned where it is built, and so is what a planned output or switch reads: each
-    one's status, where it is reached through others, is the best of each reader's and its own
-    (`_both`), True over None. Not built (False), it isn't planned."""
+    A root is planned where it has a result, and so is what a planned output or switch reads:
+    each one's status, where it is reached through others, is the best of each reader's and its
+    own (`_both`), True over None. With no result (False), it isn't planned."""
     own = own_universes(stack, driver)
     reached: dict[At, None] = {}
     reads: dict[tuple[Resolution, Element | None], None] = {}
     edges: dict[At, list[tuple[At, Resolution]]] = {}
-    pinning: dict[tuple[Resolution, Element], None] = {}
     undetermined: list[At] = []
     roots: list[At] = []
     todo: list[At] = []
@@ -781,8 +767,6 @@ def run(
         if (element.kind == "switch" or element in per_universe) and at is None:
             return None  # a pin that names no universe
         reads[entry, at] = None
-        if entry.pin is not None and at is not None and at.analysis != driver:
-            pinning[entry, at] = None
         return reach(element, at)
 
     for element in _roots(stack, driver):
@@ -829,11 +813,11 @@ def run(
         improved.append(key)
 
     for root in roots:
-        plan(root, meaning.built(*root))
+        plan(root, meaning.has_result(*root))
     while improved:
         key = improved.pop(0)
         for read, _ in edges.get(key, ()):
-            plan(read, _both(status[key], meaning.built(*read)))
+            plan(read, _both(status[key], meaning.has_result(*read)))
     planned = {key: status[key] for key in reached if key in status and key[0].kind == "output"}
 
     used: dict[Element, set[Element]] = {}
@@ -851,11 +835,6 @@ def run(
             if universe is not None:
                 maybe.setdefault(universe, set()).update(decisions)
 
-    pins_read = tuple(
-        PinRead(entry, universe, _through_pin(stack, written, edges, (entry.element, universe)))
-        for entry, universe in pinning
-        if entry.element is not None
-    )
     static, blind = _branches(
         stack, written, pinned, per_universe, starts, driver, _cited(stack, driver), own
     )
@@ -864,7 +843,6 @@ def run(
         MappingProxyType(reached),
         MappingProxyType(planned),
         tuple(reads),
-        pins_read,
         _frozen(used),
         _frozen({u: found - used.get(u, set()) for u, found in maybe.items()}),
         MappingProxyType({u: frozenset(static.get(u, ())) for u in own}),
@@ -930,30 +908,6 @@ def _frozen(found: Mapping[Element, set[Element]]) -> Mapping[Element, frozenset
     return MappingProxyType({key: frozenset(value) for key, value in found.items()})
 
 
-def _through_pin(
-    stack: Stack,
-    written: Mapping[Element, tuple[Resolution, ...]],
-    edges: Mapping[At, list[tuple[At, Resolution]]],
-    start: At,
-) -> frozenset[Element]:
-    """The decisions that what a run reaches from `start`, through what each reads without a pin
-    and the case each switch takes, uses: an output those it lists, a switch the one it switches
-    on (Rules `PIN_NOT_IDENTIFIED`)."""
-    found: set[Element] = set()
-    seen: set[At] = set()
-    todo = [start]
-    while todo:
-        key = todo.pop()
-        if key in seen:
-            continue
-        seen.add(key)
-        element = key[0]
-        found |= _switched_on(stack, element) if element.kind == "switch" else set()
-        found |= _listed(written, element) if element.kind == "output" else set()
-        todo.extend(read for read, entry in edges.get(key, ()) if entry.pin is None)
-    return frozenset(found)
-
-
 def _branches(
     stack: Stack,
     written: Mapping[Element, tuple[Resolution, ...]],
@@ -965,8 +919,8 @@ def _branches(
     own: tuple[Element, ...] = (),
 ) -> tuple[dict[Element | None, set[Element]], set[Identity]]:
     """What is reached from `starts`, and from `cited` evidence, with every case of every switch
-    followed, a case on an excluded option or keyed by no option too, whatever is taken or
-    built, and through cycles (Results *uses on some branch*): for each universe, the decisions
+    followed, a case on an excluded option or keyed by no option too, whatever is taken or has
+    a result, and through cycles (Results *uses on some branch*): for each universe, the decisions
     listed or switched on by what is reached there, a pinned read counting for its pin's
     universe. And, for `driver`, the analyses whose keys `UNUSED_DECISION` can't judge: `driver`
     where this meets an address that names nothing, and, where a pin names no universe, the
