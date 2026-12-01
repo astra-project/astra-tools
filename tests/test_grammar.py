@@ -1,17 +1,11 @@
-"""The forms of a name: an address, a reference with its pin, and an option reference; and of a
-recipe's command, a template that `fill` fills in."""
+"""The forms of a name: an address, and a reference with its pin; and of a recipe's command, a
+template that `fill` fills in."""
 
 from __future__ import annotations
 
 import pytest
 
-from astra._internal.documents.grammar import (
-    Address,
-    fill,
-    parse_address,
-    parse_option_reference,
-    parse_reference,
-)
+from astra._internal.documents.grammar import Address, fill, parse_address, parse_reference
 
 
 def test_an_address_is_its_declarations_then_its_element() -> None:
@@ -28,12 +22,6 @@ def test_a_reference_may_end_in_a_pin() -> None:
     reference = parse_reference("subanalysis.output1#u1")
     assert (reference.address, reference.pin) == (Address(("subanalysis", "output1")), "u1")
     assert parse_reference("output1").pin is None
-
-
-def test_the_last_segment_of_an_option_reference_is_the_option() -> None:
-    """The option `a` of `subanalysis`'s `decision1` is `subanalysis.decision1.a`."""
-    reference = parse_option_reference("subanalysis.decision1.a")
-    assert (reference.decision, reference.option) == (Address(("subanalysis", "decision1")), "a")
 
 
 def test_fill_replaces_each_placeholder_with_what_it_is_given() -> None:

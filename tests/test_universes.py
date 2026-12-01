@@ -1,11 +1,10 @@
-"""Universes: effective selections, and `UNKNOWN_DERIVED_FROM`, `DERIVED_FROM_CYCLE`,
-`MISSING_REQUIRED_OPTION`, `INCOMPATIBLE_OPTIONS` and `EXCLUDED_OPTION_SELECTED`, and what is
-still checked for a universe with no effective selection; and `UNIVERSES_IN_SUB_ANALYSIS`, on
-small stacks of their own.
+"""Universes: effective selections, and `UNKNOWN_DERIVED_FROM`, `DERIVED_FROM_CYCLE` and
+`EXCLUDED_OPTION_SELECTED`, and what is still checked for a universe with no effective
+selection; and `UNIVERSES_IN_SUB_ANALYSIS`, on small stacks of their own.
 
 The stacks share the root's two decisions and `subanalysis`, which the root's universes drive.
 The keeping one has `u1`, `u2` and `u3`; the breaking one, a universe for each way to break a
-rule. astra-spec's `examples/iris` gives `incompatible_with`.
+rule.
 """
 
 from __future__ import annotations
@@ -24,7 +23,6 @@ from astra._internal.documents.catalogue import Catalogue
 from astra._internal.sources.git import Repository
 from astra._internal.sources.reader import WorktreeReader
 from tests.conftest import head, repository
-from tests.spec import SPEC
 
 SUBANALYSIS = """\
 spec_version: "0.1.0"
@@ -56,8 +54,7 @@ decisions:
     rationale: Both are reasonable, and they may give different results.
     options:
       a: {}
-      b:
-        requires: [decision2.b]
+      b: {}
   decision2:
     options:
       a: {}
@@ -81,7 +78,7 @@ universes:
     derived_from: u1
     decisions: {decision1: b, decision2: b}
 """
-"""Two decisions, with a `requires` and an excluded option; `u1`, and `u2` derived from it."""
+"""Two decisions, one with an excluded option; `u1`, and `u2` derived from it."""
 
 KEPT = (
     ROOT
@@ -95,13 +92,11 @@ KEPT = (
 BROKEN = (
     ROOT
     + """\
-  requires:
-    decisions: {decision1: b, decision2: a, subanalysis.decision1: a}
-  inherits:
-    derived_from: requires
-    decisions: {subanalysis.decision1: b}
   excluded:
     decisions: {decision1: a, decision2: c, subanalysis.decision1: a}
+  inherits:
+    derived_from: excluded
+    decisions: {subanalysis.decision1: b}
   unknown:
     derived_from: u9
     decisions: {decision1: a, decision9: a}
@@ -194,7 +189,7 @@ def test_the_effective_selections_resolve_derived_from(kept: Path) -> None:
 
 
 def test_the_kept_universes_break_no_rule_on_selections(kept: Path) -> None:
-    """u2 selects `decision2: b`, which `decision1.b` requires."""
+    """`u1`, `u2` and `u3` select no excluded option, whether they set it or inherit it."""
     assert found(api.validate(kept)) == []
 
 
@@ -202,12 +197,11 @@ def test_the_kept_universes_break_no_rule_on_selections(kept: Path) -> None:
 
 
 def test_each_rule_on_selections_is_broken(broken_report: api.ValidationReport) -> None:
-    """A selection whose `requires` isn't selected, set or inherited; an excluded option; a
-    `derived_from` naming no universe or an import; and each universe on a loop."""
+    """An excluded option, set or inherited; a `derived_from` naming no universe or an import;
+    and each universe on a loop."""
     assert [f for f in found(broken_report) if f[0] != "MISSING_DECISION"] == [
-        ("MISSING_REQUIRED_OPTION", "/universes/requires/decisions", "decision1"),
-        ("MISSING_REQUIRED_OPTION", "/universes/inherits/derived_from", None),
         ("EXCLUDED_OPTION_SELECTED", "/universes/excluded/decisions", "decision2"),
+        ("EXCLUDED_OPTION_SELECTED", "/universes/inherits/derived_from", None),
         ("UNKNOWN_DERIVED_FROM", "/universes/unknown/derived_from", None),
         ("UNKNOWN_DERIVED_FROM", "/universes/from_import/derived_from", None),
         ("DERIVED_FROM_CYCLE", "/universes/loop1/derived_from", None),
@@ -220,17 +214,16 @@ def test_each_rule_on_selections_is_broken(broken_report: api.ValidationReport) 
 def test_an_inherited_selection_is_reported_at_derived_from(
     broken_report: api.ValidationReport,
 ) -> None:
-    """`inherits` inherits `decision1: b` from `requires`; the places where that key
-    and its `requires` are written are related."""
+    """`inherits` inherits `decision2: c` from `excluded`; the place where that key is written
+    is related."""
     (diagnostic,) = [
         d for d in broken_report.diagnostics if d.location.pointer.startswith("/universes/inherits")
     ]
-    assert (diagnostic.location.line, diagnostic.location.column) == (36, 19)
+    assert (diagnostic.location.line, diagnostic.location.column) == (35, 19)
     assert [(r.pointer, r.key) for r in diagnostic.related] == [
-        ("/universes/requires/decisions", "decision1"),
-        ("/decisions/decision1/options/b/requires/0", None),
+        ("/universes/excluded/decisions", "decision2")
     ]
-    assert "inherits `decision1: b` from `requires`" in diagnostic.message
+    assert "inherits `decision2: c` from `excluded`" in diagnostic.message
 
 
 def test_a_universe_with_no_effective_selection_has_its_own_decisions_checked(
@@ -309,40 +302,6 @@ def test_a_universe_with_no_effective_selection_checks_and_drives_by_its_own_key
         ("subanalysis",),
         ("again",),
     }
-
-
-# --- Constraints, in astra-spec's examples/iris ---
-
-IRIS_UNIVERSES = """\
-  mixed:
-    decisions:
-      scaling: minmax
-      model: svm
-      test_size: small
-      random_seed: seed_42
-  svm_minmax:
-    derived_from: svm_focused
-    decisions:
-      scaling: minmax
-"""
-
-
-def test_the_iris_examples_constraints(tmp_path: Path) -> None:
-    """`minmax` is incompatible with `model.svm`, and `svm` requires `scaling.standard`,
-    which `svm_focused` inherits from `baseline` and keeps; `svm_minmax` sets `minmax` itself
-    and inherits `svm`."""
-    text = (SPEC / "examples" / "iris" / "astra.yaml").read_text(encoding="utf-8")
-    report = api.validate(repository(tmp_path, {"astra.yaml": text + IRIS_UNIVERSES}))
-    assert found(report) == [
-        ("INCOMPATIBLE_OPTIONS", "/universes/mixed/decisions", "scaling"),
-        ("MISSING_REQUIRED_OPTION", "/universes/mixed/decisions", "model"),
-        ("MISSING_REQUIRED_OPTION", "/universes/svm_minmax/derived_from", None),
-        ("INCOMPATIBLE_OPTIONS", "/universes/svm_minmax/decisions", "scaling"),
-    ]
-    incompatible = report.diagnostics[0]
-    assert [r.pointer for r in incompatible.related] == [
-        "/decisions/scaling/options/minmax/incompatible_with/0"
-    ]
 
 
 # --- A sub-analysis's universes: UNIVERSES_IN_SUB_ANALYSIS ---

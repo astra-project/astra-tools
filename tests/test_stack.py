@@ -238,9 +238,8 @@ def test_an_address_that_names_nothing_resolves_to_nothing(tmp_path: Path) -> No
 
 def test_every_address_field_is_resolved(tmp_path: Path) -> None:
     """Each field `UNRESOLVED_ADDRESS` judges: Output.inputs, Output.decisions, a switch's
-    `switch` and its cases, each keyed by an option and maybe pinned (Elements *switch*),
-    Option.requires and Option.incompatible_with, the keys of Universe.decisions,
-    Evidence.artifact, and an import's analysis and universe."""
+    `switch` and its cases, each keyed by an option and maybe pinned (Elements *switch*), the
+    keys of Universe.decisions, Evidence.artifact, and an import's analysis and universe."""
     text = """\
 spec_version: "0.1.0"
 analyses:
@@ -249,11 +248,7 @@ inputs:
   input1: {path: data/input1.csv}
 decisions:
   decision1:
-    options:
-      a: {requires: [sub.decision1.a]}
-      b: {incompatible_with: [decision2.a]}
-  decision2:
-    options: {a: {}}
+    options: {a: {}, b: {}}
 outputs:
   output1:
     type: metric
@@ -288,8 +283,6 @@ findings:
         ("switch", "sub.decision1", None, None, "decision"),
         ("case", "input1", None, "a", "input"),
         ("case", "sub.output1#v1", None, "b", "output"),
-        ("requires", "sub.decision1.a", None, "a", "decision"),
-        ("incompatible_with", "decision2.a", None, "a", "decision"),
         ("selection", "decision1", "decision1", "a", "decision"),
         ("selection", "sub.decision1", "sub.decision1", "b", "decision"),
         ("import", "sub.v1", None, None, "universe"),

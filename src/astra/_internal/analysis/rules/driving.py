@@ -26,8 +26,7 @@ is, built there or not, through the case each switch takes, and at a switch's ow
 where it is undetermined; but not in a universe with no effective selection, nor through a
 chain whose driving is undetermined. A switch read is judged at the
 address that reads it, whatever case it takes, and the case it takes at the case, in the
-switch's file. Constraints use nothing. The last holds over the root's planned results
-(`universes.building`).
+switch's file. The last holds over the root's planned results (`universes.building`).
 """
 
 from __future__ import annotations

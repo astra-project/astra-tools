@@ -6,9 +6,8 @@ rules decide what is in it.
 It holds what the rules give, not what they start from. Where an `astra.yaml` writes something
 only for a rule to act on, the model holds the outcome and drops the instruction: an effective
 selection and no `derived_from`, the file each entry of an output's `inputs` reads and no
-switch, a rendered command and no template, and no constraint between options, as only a valid
-analysis resolves. What a file writes to be read by people stays as written: labels,
-descriptions, rationales, claims, quotes.
+switch, and a rendered command and no template. What a file writes to be read by people stays as
+written: labels, descriptions, rationales, claims, quotes.
 
 It holds each fact once. A derived fact is here only if working it out takes a rule of the
 specification: where a result's record and bytes go, what each entry reads, the command as it

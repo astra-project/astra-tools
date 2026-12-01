@@ -34,10 +34,6 @@ outputs:
 READING = OUTPUT.replace("    recipe:", "    inputs: [input1]\n    recipe:")
 """`result`, reading `input1`."""
 
-LISTING = OUTPUT.replace("    recipe:", "    decisions: [decision1, decision2]\n    recipe:")
-"""`result`, made with `decision1` and `decision2`, which every universe then uses (Results
-*uses*)."""
-
 DECISIONS = """\
 decisions:
   decision1:
@@ -135,32 +131,6 @@ outputs:
     "DERIVED_FROM_CYCLE": Case(
         DECISIONS + "universes:\n  u1: {derived_from: u2}\n  u2: {derived_from: u1}\n",
         "/universes/u1/derived_from",
-    ),
-    "MISSING_REQUIRED_OPTION": Case(
-        """\
-decisions:
-  decision1:
-    options: {a: {}, b: {requires: [decision2.b]}}
-  decision2:
-    options: {a: {}, b: {}}
-universes:
-  u1: {decisions: {decision1: b, decision2: a}}
-"""
-        + LISTING,
-        "/universes/u1/decisions",
-    ),
-    "INCOMPATIBLE_OPTIONS": Case(
-        """\
-decisions:
-  decision1:
-    options: {a: {incompatible_with: [decision2.a]}, b: {}}
-  decision2:
-    options: {a: {}, b: {}}
-universes:
-  u1: {decisions: {decision1: a, decision2: a}}
-"""
-        + LISTING,
-        "/universes/u1/decisions",
     ),
     "EXCLUDED_OPTION_SELECTED": Case(
         """\

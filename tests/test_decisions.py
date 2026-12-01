@@ -1,6 +1,6 @@
-"""Decisions and options: `UNKNOWN_OPTION`, in option references, universes' own selections
-and the keys of a switch's `cases`; on a key that loops too, but not under a name that names
-nothing or through an undetermined analysis."""
+"""Decisions and options: `UNKNOWN_OPTION`, in universes' own selections and the keys of a
+switch's `cases`; on a key that loops too, but not under a name that names nothing or through an
+undetermined analysis."""
 
 from __future__ import annotations
 
@@ -34,9 +34,7 @@ analyses:
 decisions:
   decision1:
     options:
-      a:
-        requires: [decision2.z]
-        incompatible_with: [sub.decision1.z, decision9.z, bad.decision1.z]
+      a: {}
       b: {}
   decision2:
     options: {a: {}, b: {}}
@@ -77,12 +75,9 @@ def unknown(report: api.ValidationReport) -> list[str]:
 
 
 def test_an_option_its_decision_lacks_breaks_unknown_option(broken: api.ValidationReport) -> None:
-    """In a constraint, through a declaration too; and in a universe's own selection, derived
-    or not, reported at the option selected. The key `self.decision1` loops, and still names its
-    decision."""
+    """In a universe's own selection, derived or not, through a declaration too, reported at the
+    option selected. The key `self.decision1` loops, and still names its decision."""
     assert unknown(broken) == [
-        "/decisions/decision1/options/a/requires/0",
-        "/decisions/decision1/options/a/incompatible_with/0",
         "/outputs/switch1/cases",
         "/universes/u1/decisions/decision1",
         "/universes/u1/decisions/sub.decision1",
@@ -93,7 +88,7 @@ def test_an_option_its_decision_lacks_breaks_unknown_option(broken: api.Validati
     selection = found["/universes/u1/decisions/sub.decision1"]
     assert (selection.level, selection.location.line, selection.location.column) == (
         "error",
-        32,
+        30,
         46,
     )
     assert "`a`, `b`" in selection.message
@@ -107,7 +102,7 @@ def test_a_key_of_cases_its_switchs_decision_lacks_breaks_it(broken: api.Validat
         for d in broken.diagnostics
         if d.code == "UNKNOWN_OPTION" and d.location.pointer == "/outputs/switch1/cases"
     ]
-    assert (case.location.key, case.location.line, case.location.column) == ("z", 23, 25)
+    assert (case.location.key, case.location.line, case.location.column) == ("z", 21, 25)
     assert "`switch1` switches on `sub.decision1`, which has no option `z`" in case.message
     assert "`a`, `b`" in case.message
 
@@ -116,10 +111,9 @@ def test_nothing_under_an_address_that_names_nothing_is_checked(
     broken: api.ValidationReport,
 ) -> None:
     """`decision9` names nothing, so `decision9: c` isn't checked for its option, nor is a key of
-    the cases of a switch on it; nor is `bad.decision1.z`, through an undetermined analysis, nor
+    the cases of a switch on it; nor is `bad.decision1: z`, through an undetermined analysis, nor
     a key under `switch: bad.decision1`."""
     assert not any("decision9" in pointer or "bad" in pointer for pointer in unknown(broken))
-    assert "/decisions/decision1/options/a/incompatible_with/1" not in unknown(broken)
     assert "/outputs/switch9/cases" not in unknown(broken)
 
 
@@ -132,9 +126,7 @@ decisions:
     rationale: Both are reasonable, and they may give different results.
     options:
       a: {}
-      b:
-        requires: [decision2.b]
-        incompatible_with: [sub.decision1.a]
+      b: {}
   decision2:
     options:
       a: {}
@@ -160,7 +152,7 @@ universes:
     derived_from: u1
     decisions: {decision1: b, decision2: b}
 """
-"""Decisions with constraints and an excluded option, and universes, one derived from another."""
+"""Decisions, one with an excluded option, and universes, one derived from another."""
 
 
 def test_options_of_their_decisions_keep_it(tmp_path: Path) -> None:

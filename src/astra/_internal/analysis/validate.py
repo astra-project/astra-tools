@@ -52,7 +52,9 @@ def _top(reader: Reader, root: str, catalogue: Catalogue) -> list[Diagnostic]:
     return [catalogue.diagnostic("MISSING_TOP_ANALYSIS", message, location)]
 
 
-RETIRED = frozenset({"DECLARED_ANALYSIS_INVALID"})
+RETIRED = frozenset(
+    {"DECLARED_ANALYSIS_INVALID", "MISSING_REQUIRED_OPTION", "INCOMPATIBLE_OPTIONS"}
+)
 """The validator codes of astra-spec 0.1.0rc2's catalogue that astra-spec #131 removes, which this
 build no longer checks: `unchecked` leaves them out while the catalogue still lists them."""
 

@@ -31,12 +31,7 @@ from typing import Literal
 from astra._internal.documents.catalogue import Catalogue, json_pointer
 from astra._internal.documents.contract import Contract
 from astra._internal.documents.document import Analysis, AnalysisDeclaration
-from astra._internal.documents.grammar import (
-    Address,
-    parse_address,
-    parse_option_reference,
-    parse_reference,
-)
+from astra._internal.documents.grammar import Address, parse_address, parse_reference
 from astra._internal.documents.load import Document, ParseError, load_yaml
 from astra._internal.sources import paths
 from astra._internal.sources.reader import CommitReader, Reader, read_at
@@ -124,16 +119,13 @@ Field = Literal[
     "decisions",
     "switch",
     "case",
-    "requires",
-    "incompatible_with",
     "selection",
     "artifact",
     "import",
 ]
 """Where an address is written: `Output.inputs`; `Output.decisions`; `switch`,
-a switch's `switch`; `case`, a value of a switch's `cases`; `Option.requires` and
-`Option.incompatible_with`; a key of `Universe.decisions` (`selection`); `Evidence.artifact`;
-and an import's `analysis` then `.` and its `universe`."""
+a switch's `switch`; `case`, a value of a switch's `cases`; a key of `Universe.decisions`
+(`selection`); `Evidence.artifact`; and an import's `analysis` then `.` and its `universe`."""
 
 TAKES: Mapping[Field, tuple[Kind, ...]] = MappingProxyType(
     {
@@ -141,8 +133,6 @@ TAKES: Mapping[Field, tuple[Kind, ...]] = MappingProxyType(
         "decisions": ("decision",),
         "switch": ("decision",),
         "case": ("input", "output", "switch"),
-        "requires": ("decision",),
-        "incompatible_with": ("decision",),
         "selection": ("decision",),
         "artifact": ("output", "switch"),
         "import": ("universe",),
@@ -166,8 +156,7 @@ class Resolution:
     written: str  # the value as written; for an import, `analysis.universe`
     address: Address  # without a pin or an option
     pin: str | None  # a reference's pin
-    option: str | None  # the option a constraint or a selection names or, for a case, the option
-    # it is keyed by
+    option: str | None  # the option a selection names or, for a case, the option it is keyed by
     chain: tuple[Declaration, ...]  # the declarations it goes through, as far as they resolve
     element: Element | None  # None where it names nothing
     undetermined: bool  # it goes through a declaration whose analysis is undetermined
@@ -373,14 +362,6 @@ def _resolutions(
             undetermined,
         )  # fmt: skip
 
-    def constraints(
-        owner: Element, field: Field, at: Pointer, written: Sequence[str]
-    ) -> Iterator[Resolution]:
-        for index, text in enumerate(written):
-            reference = parse_option_reference(text)
-            pointer = (*at, field, index)
-            yield resolve(owner, field, pointer, text, reference.decision, option=reference.option)
-
     for id_, output in analysis.outputs.items():
         at: Pointer = ("outputs", id_)
         if output.switch is not None:  # its `switch`, then its cases in the file's order
@@ -403,12 +384,6 @@ def _resolutions(
         for index, text in enumerate(output.decisions):
             pointer = (*at, "decisions", index)
             yield resolve(owner, "decisions", pointer, text, parse_address(text))
-    for id_, decision in analysis.decisions.items():
-        owner = Element(file, "decision", id_)
-        for option_id, option in decision.options.items():
-            at = ("decisions", id_, "options", option_id)
-            yield from constraints(owner, "requires", at, option.requires)
-            yield from constraints(owner, "incompatible_with", at, option.incompatible_with)
     for id_, universe in analysis.universes.items():
         owner = Element(file, "universe", id_)
         if universe.analysis is not None and universe.universe is not None:

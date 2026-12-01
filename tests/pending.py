@@ -9,12 +9,27 @@ _JUDGED = (
     "commit is no longer judged as its own root there"
 )
 
+_REQUIRED = (
+    "it expects MISSING_REQUIRED_OPTION, which astra-spec #131 removes with the constraints "
+    "between options"
+)
+
+_INCOMPATIBLE = (
+    "it expects INCOMPATIBLE_OPTIONS, which astra-spec #131 removes with the constraints between "
+    "options"
+)
+
 CASES: dict[str, str] = {
+    "030-missing-required-option": _REQUIRED,
+    "031-incompatible-options": _INCOMPATIBLE,
+    "033-requirement-broken-through-inheritance": _REQUIRED,
     "058-declared-analysis-invalid-at-its-commit": _JUDGED,
     "060-gitlink-commit-only-in-the-checkout": (
         "a path read at a commit no longer goes through a gitlink, so `lib` at C holds no "
         "astra.yaml (MISSING_DECLARED_ANALYSIS)"
     ),
+    "095-requires-names-an-unused-decision": _REQUIRED,
+    "098-constraint-through-a-pin": _REQUIRED,
     "104-pinned-universe-leaves-its-own-decision-unset": _JUDGED,
     "129-declared-at-a-commit-with-no-analysis-at-the-top": (
         f"{_JUDGED}; and MISSING_TOP_ANALYSIS, which only that judgment checked on a folder "

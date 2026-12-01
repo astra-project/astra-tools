@@ -1,5 +1,5 @@
-"""Decisions and options: every option named by an option reference, a universe's own
-selection or a key of a switch's `cases` is one of its decision's options (`UNKNOWN_OPTION`).
+"""Decisions and options: every option named by a universe's own selection or a key of a
+switch's `cases` is one of its decision's options (`UNKNOWN_OPTION`).
 
 Binding has resolved each address to its decision (`stack`). Under an address that names
 nothing, no option is checked; a key that loops still names its decision, and its option is

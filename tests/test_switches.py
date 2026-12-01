@@ -1,9 +1,9 @@
 """Switches (Elements *switch*, *takes*), what a universe uses (Results *reaches*, *uses*, *uses
 on some branch*), and the validator's rules on them (Rules): `UNRESOLVED_ADDRESS`,
 `UNKNOWN_OPTION`, `OUTPUT_CYCLE`, `UNUSED_DECISION`, `INACTIVE_DECISION`, `MISSING_DECISION`,
-`MISSING_REQUIRED_OPTION`, `INCOMPATIBLE_OPTIONS`, `PIN_NOT_BUILT`, `NOT_BUILT_IN_UNIVERSE`
-and `UNDRIVEN_DECLARATION`, with what a name that names nothing, a switch undetermined in a
-universe, a universe with no effective selection and an output on a cycle leave unchecked.
+`PIN_NOT_BUILT`, `NOT_BUILT_IN_UNIVERSE` and `UNDRIVEN_DECLARATION`, with what a name that names
+nothing, a switch undetermined in a universe, a universe with no effective selection and an
+output on a cycle leave unchecked.
 
 Binding first (`stack.bind`), then the validator (`api.validate`). Which files are valid is the
 conformance suite's to say; these tests pin astra-tools' own part: where each diagnostic is
@@ -898,121 +898,6 @@ def test_an_analysis_one_of_whose_decisions_is_used_is_driven_only_by_a_key(
         (code, "astra.yaml", f"/outputs/result/inputs/{index}", None)
         for code in ("NOT_BUILT_IN_UNIVERSE", "UNDRIVEN_DECLARATION")
         for index in (0, 1)
-    )
-
-
-# --- constraints, among the decisions used ---
-
-CONSTRAINED = """\
-spec_version: "0.1.0"
-decisions:
-  decision1:
-    options:
-      a: {}
-      b:
-        requires: [decision3.b]
-        incompatible_with: [decision2.b]
-  decision2:
-    options:
-      a:
-        requires: [decision1.a]
-      b: {}
-  decision3:
-    options: {a: {}, b: {}}
-outputs:
-  output1:
-    type: metric
-    format: json
-    decisions: [decision1]
-    recipe:
-      command: python make.py '{decisions.decision1}' '{output}'
-  detail:
-    type: metric
-    format: json
-    decisions: [decision2]
-    recipe:
-      command: python make.py '{decisions.decision2}' '{output}'
-  gate:
-    switch: decision1
-    cases: {a: detail}
-universes:
-  u1:
-    decisions: {decision1: a, decision2: a}
-  u2:
-    decisions: {decision1: b, decision2: b}
-  u3:
-    decisions: {decision1: b, decision2: a}
-"""
-"""`decision2` is used only where `gate` takes `detail`, in `u1`; nothing uses `decision3`."""
-
-
-def test_constraints_hold_among_the_decisions_a_universe_uses(tmp_path: Path) -> None:
-    """Results: constraints hold among the decisions a universe uses; one outside these counts
-    as selecting nothing. In `u2` and `u3`, `decision2` isn't used: `decision1.b`'s
-    `incompatible_with` naming it holds, and its own `requires` isn't judged; `decision1.b`'s
-    `requires` naming the unused `decision3` fails (`MISSING_REQUIRED_OPTION`)."""
-    report = validated(tmp_path, {"astra.yaml": CONSTRAINED})
-    assert found(report) == ordered(
-        [
-            ("MISSING_REQUIRED_OPTION", "astra.yaml", "/universes/u2/decisions", "decision1"),
-            ("INACTIVE_DECISION", "astra.yaml", "/universes/u2/decisions", "decision2"),
-            ("MISSING_REQUIRED_OPTION", "astra.yaml", "/universes/u3/decisions", "decision1"),
-            ("INACTIVE_DECISION", "astra.yaml", "/universes/u3/decisions", "decision2"),
-        ]
-    )
-
-
-def test_constraints_on_a_decision_used_are_judged(tmp_path: Path) -> None:
-    """Rules, `MISSING_REQUIRED_OPTION` and `INCOMPATIBLE_OPTIONS`: where `gate` takes `detail`
-    for both options, every universe uses `decision2`, and its constraints are judged."""
-    text = variant(CONSTRAINED, ("cases: {a: detail}", "cases: {a: detail, b: detail}"))
-    assert found(validated(tmp_path, {"astra.yaml": text})) == ordered(
-        [
-            ("MISSING_REQUIRED_OPTION", "astra.yaml", "/universes/u2/decisions", "decision1"),
-            ("INCOMPATIBLE_OPTIONS", "astra.yaml", "/universes/u2/decisions", "decision1"),
-            ("MISSING_REQUIRED_OPTION", "astra.yaml", "/universes/u3/decisions", "decision1"),
-            ("MISSING_REQUIRED_OPTION", "astra.yaml", "/universes/u3/decisions", "decision2"),
-        ]
-    )
-
-
-def test_a_constraint_is_no_use(tmp_path: Path) -> None:
-    """Rules: constraints never make a decision used, nor need its analysis driven. The root
-    reads `other.output1` though no key drives `other` (`NOT_BUILT_IN_UNIVERSE`,
-    `UNDRIVEN_DECLARATION`); the `requires` naming `other.decision1` isn't met, as nothing sets
-    it (`MISSING_REQUIRED_OPTION`), and isn't itself judged as a use."""
-    root = """\
-spec_version: "0.1.0"
-analyses:
-  other: {path: other}
-decisions:
-  decision1:
-    options:
-      a:
-        requires: [other.decision1.a]
-      b: {}
-outputs:
-  result:
-    type: metric
-    format: json
-    inputs: [other.output1]
-    decisions: [decision1]
-    recipe:
-      command: python make.py '{inputs.other.output1}' '{decisions.decision1}' '{output}'
-universes:
-  u1:
-    decisions: {decision1: a}
-"""
-    other = (
-        'spec_version: "0.1.0"\ndecisions:\n  decision1:\n    options: {a: {}, b: {}}\n'
-        "outputs:\n" + output("output1", decisions="[decision1]")
-    )
-    assert found(validated(tmp_path, {"astra.yaml": root, "other/astra.yaml": other})) == ordered(
-        [
-            ("MISSING_REQUIRED_OPTION", "astra.yaml", "/universes/u1/decisions", "decision1"),
-            ("NOT_BUILT_IN_UNIVERSE", "astra.yaml", "/outputs/result/inputs/0", None),
-            ("UNDRIVEN_DECLARATION", "astra.yaml", "/outputs/result/inputs/0", None),
-        ]
     )
 
 

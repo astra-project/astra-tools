@@ -50,9 +50,7 @@ inputs:
 decisions:
   decision1:
     options:
-      a:
-        requires: [decision9.a]
-        incompatible_with: [sub.nothere.decision1.a]
+      a: {}
       b: {}
 outputs:
   output1:
@@ -98,9 +96,7 @@ inputs:
 decisions:
   decision1:
     options:
-      a:
-        requires: [again.decision1.a]
-        incompatible_with: [self.decision1.b]
+      a: {}
       b: {}
 outputs:
   output1:
@@ -146,8 +142,6 @@ def test_every_address_field_breaks_it(broken: api.ValidationReport) -> None:
     rule's rows list; each written address is reported once, not again in the universe that
     inherits it."""
     assert unresolved(broken) == [
-        ("astra.yaml", "/decisions/decision1/options/a/requires/0", None),
-        ("astra.yaml", "/decisions/decision1/options/a/incompatible_with/0", None),
         ("astra.yaml", "/outputs/output1/inputs/0", None),
         ("astra.yaml", "/outputs/output1/inputs/1", None),
         ("astra.yaml", "/outputs/output1/inputs/2", None),
@@ -176,10 +170,10 @@ def test_it_is_reported_where_it_is_written(broken: api.ValidationReport) -> Non
         if d.code == "UNRESOLVED_ADDRESS" and d.location.file == "astra.yaml"
     }
     entry = found["/outputs/output1/inputs/1", None]
-    assert (entry.level, entry.location.line, entry.location.column) == ("error", 18, 22)
+    assert (entry.level, entry.location.line, entry.location.column) == ("error", 16, 22)
     assert "`sub` has no input or output `output9`" in entry.message
     key = found["/universes/u1/decisions", "sub.decision9"]
-    assert (key.location.line, key.location.column) == (33, 45)
+    assert (key.location.line, key.location.column) == (31, 45)
     assert (
         "this file declares no analysis `nothere`"
         in found["/outputs/output1/inputs/2", None].message

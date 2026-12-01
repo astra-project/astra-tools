@@ -71,8 +71,8 @@ def options(stack: Stack, decision: Element) -> Mapping[str, document.Option]:
 
 
 def names_option(stack: Stack, resolution: Resolution) -> bool:
-    """Whether a constraint or a selection names an option: its address resolves to a
-    decision, and its option is one of that decision's."""
+    """Whether a selection names an option: its address resolves to a decision, and its option
+    is one of that decision's."""
     decision = resolution.element
     return decision is not None and resolution.option in options(stack, decision)
 
@@ -156,8 +156,7 @@ def _one_key(inherited: Resolution, own: Resolution) -> bool:
 def written(stack: Stack) -> Mapping[Element, tuple[Resolution, ...]]:
     """The addresses each decision, output, switch and universe of the stack's valid files
     writes, () for none: an output's `inputs` and `decisions`; a switch's `switch` and cases
-    (Elements *switch*); a decision's options' constraints; the keys of a universe's own
-    `decisions`."""
+    (Elements *switch*); the keys of a universe's own `decisions`."""
     found: dict[Element, list[Resolution]] = {}
     for member, analysis in stack.determined():
         for id_ in analysis.decisions:

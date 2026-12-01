@@ -2,9 +2,7 @@
 `derived_from` names another of its analysis's universes (`UNKNOWN_DERIVED_FROM`) and its chain
 doesn't loop (`DERIVED_FROM_CYCLE`); its own `decisions` set only decisions it uses on some
 branch (`UNUSED_DECISION`), and should set only those it uses (`INACTIVE_DECISION`); its
-effective selection keeps every constraint of the options it selects, among the decisions in
-play (`MISSING_REQUIRED_OPTION`, `INCOMPATIBLE_OPTIONS`), and selects no excluded one
-(`EXCLUDED_OPTION_SELECTED`).
+effective selection selects no excluded option (`EXCLUDED_OPTION_SELECTED`).
 
 A sub-analysis is an analysis in a folder below the top of its repository: one whose identity's
 folder isn't "". Each entry of its `universes`, an import included, breaks the first rule,
@@ -17,26 +15,19 @@ effective selection (`universes.selections`), with its own analysis driving (Res
 analysis would reach there were every case of every switch followed, and each that a universe
 inheriting its key for it, without setting it, uses on some branch.
 
-The constraints hold among the decisions in play: those the universe uses and, in another
-analysis's universe, those that something the root reaches through a pin uses there (Results);
-a decision outside these selects nothing, so a `requires` naming it fails and an
-`incompatible_with` naming it holds. Constraints never make a decision used.
-
-None of the last four is checked for a universe that has no effective selection, for a selection
-that names nothing, nor against a constraint that names nothing. Where a decision's use is
-undetermined, neither `INACTIVE_DECISION` nor a
-constraint on or naming its options is checked; where what an analysis uses on some branch is
-(an address or a pin on the way names nothing), `UNUSED_DECISION` isn't checked on its
-universes' keys. It is checked on a universe with no effective selection, as it doesn't turn on
-the selection.
+Neither of the last two is checked for a universe that has no effective selection, nor for a
+selection that names nothing. Where a decision's use is undetermined, `INACTIVE_DECISION` isn't
+checked; where what an analysis uses on some branch is (an address or a pin on the way names
+nothing), `UNUSED_DECISION` isn't checked on its universes' keys. It is checked on a universe
+with no effective selection, as it doesn't turn on the selection.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 
 from astra._internal.analysis.rules.context import Context
-from astra._internal.analysis.stack import Element, Resolution, Stack
+from astra._internal.analysis.stack import Element, Resolution
 from astra._internal.analysis.universes import (
     Selection,
     names_option,
@@ -54,14 +45,9 @@ CODES = frozenset(
         "DERIVED_FROM_CYCLE",
         "UNUSED_DECISION",
         "INACTIVE_DECISION",
-        "MISSING_REQUIRED_OPTION",
-        "INCOMPATIBLE_OPTIONS",
         "EXCLUDED_OPTION_SELECTED",
     }
 )
-
-Constraints = Mapping[tuple[str, Element, str], tuple[Resolution, ...]]
-"""Each option's `requires` and `incompatible_with`, by the field, the decision and the option."""
 
 
 def check(context: Context) -> Iterator[Diagnostic]:
@@ -72,16 +58,11 @@ def check(context: Context) -> Iterator[Diagnostic]:
                 at = context.at(member.identity, ("universes", id_, "derived_from"))
                 yield from _derived_from(context, analysis, id_, written.derived_from, at)
     yield from _unused(context)
-    constraints = _constraints(context.stack)
-    pinned = _pinned(context)
     for selection in context.selections.values():
         if selection is not None:
-            universe = selection.universe
-            play = context.used(universe) | pinned.get(universe, frozenset())
-            maybe = context.maybe(universe)
             for entry in selection.entries:
                 if names_option(context.stack, entry):
-                    yield from _selected(context, constraints, selection, entry, play, maybe)
+                    yield from _selected(context, selection, entry)
 
 
 def _in_sub_analysis(context: Context) -> Iterator[Diagnostic]:
@@ -148,16 +129,6 @@ def _unused(context: Context) -> Iterator[Diagnostic]:
                 yield context.diagnostic("INACTIVE_DECISION", message, location)
 
 
-def _pinned(context: Context) -> Mapping[Element, frozenset[Element]]:
-    """For each universe of another analysis than the root that a pin the root reaches names,
-    the decisions that what is reached through such pins uses there (Results; `Run.pins`)."""
-    root = context.stack.root
-    found: dict[Element, frozenset[Element]] = {}
-    for pin in context.runs[root].pins:
-        found[pin.universe] = found.get(pin.universe, frozenset()) | pin.uses
-    return found
-
-
 def _derived_from(
     context: Context, analysis: document.Analysis, id_: str, named: str, at: Location
 ) -> Iterator[Diagnostic]:
@@ -198,64 +169,20 @@ def _loop(analysis: document.Analysis, id_: str) -> tuple[str, ...] | None:
         chain.append(named)
 
 
-def _constraints(stack: Stack) -> Constraints:
-    found: dict[tuple[str, Element, str], list[Resolution]] = {}
-    for resolution in stack.resolutions:
-        if resolution.field in ("requires", "incompatible_with"):
-            owner, option = resolution.owner, str(resolution.pointer[3])  # the option holding it
-            assert owner is not None
-            found.setdefault((resolution.field, owner, option), []).append(resolution)
-    return {key: tuple(entries) for key, entries in found.items()}
-
-
-def _selected(
-    context: Context,
-    constraints: Constraints,
-    selection: Selection,
-    entry: Resolution,
-    play: frozenset[Element],
-    maybe: frozenset[Element],
-) -> Iterator[Diagnostic]:
-    """The rules on one selection of an effective selection: its constraints only where its
-    decision is in `play` and its use isn't undetermined (`maybe`)."""
+def _selected(context: Context, selection: Selection, entry: Resolution) -> Iterator[Diagnostic]:
+    """`EXCLUDED_OPTION_SELECTED` on one selection of an effective selection."""
     decision, option = entry.element, entry.option
     assert decision is not None and option is not None
-    stack, universe = context.stack, selection.universe.id
+    universe = selection.universe.id
     selects = f"`{universe}` selects `{entry.key}: {option}`"
     if not selection.own(entry):
         assert entry.owner is not None  # the universe whose own `decisions` set it
         selects = f"`{universe}` inherits `{entry.key}: {option}` from `{entry.owner.id}`"
     at, related = _at(context, selection, entry)
-    reason = options(stack, decision)[option].excluded
+    reason = options(context.stack, decision)[option].excluded
     if reason is not None:
         message = f"{selects}, which is excluded: {reason}"
         yield context.diagnostic("EXCLUDED_OPTION_SELECTED", message, at, related)
-    if decision not in play or decision in maybe:
-        return
-    for required in constraints.get(("requires", decision, option), ()):
-        if not names_option(stack, required) or required.element in maybe:
-            continue
-        if not _selects(selection, required, play):
-            message = f"{selects}, which requires `{required.written}`, and it isn't selected"
-            if required.element not in play:
-                message += f": `{universe}` doesn't use its decision, so selects no option of it"
-            where = context.at(required.file, required.pointer)
-            yield context.diagnostic("MISSING_REQUIRED_OPTION", message, at, [*related, where])
-    for refused in constraints.get(("incompatible_with", decision, option), ()):
-        if not names_option(stack, refused) or refused.element in maybe:
-            continue
-        if _selects(selection, refused, play):
-            message = f"{selects}, which is incompatible with `{refused.written}`, selected too"
-            where = context.at(refused.file, refused.pointer)
-            yield context.diagnostic("INCOMPATIBLE_OPTIONS", message, at, [*related, where])
-
-
-def _selects(selection: Selection, constraint: Resolution, play: frozenset[Element]) -> bool:
-    """Whether `selection` selects the option `constraint` names: a decision out of `play`
-    selects none."""
-    decision = constraint.element
-    assert decision is not None
-    return decision in play and constraint.option in selection.options(decision)
 
 
 def _at(

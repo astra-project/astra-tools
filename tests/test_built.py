@@ -144,17 +144,7 @@ BROKEN_ROOT = (
   stage_undriven: {path: stage}
   inner: {path: stage/inner}
 """,
-    )
-    .replace(
-        "    options: {a: {}, b: {}}\noutputs:\n",
-        """\
-    options:
-      a: {incompatible_with: [other.d.b]}
-      b: {}
-outputs:
-""",
-    )
-    .replace(
+    ).replace(
         "universes:\n",
         """\
   output7:
@@ -251,8 +241,7 @@ def test_each_use_of_an_analysis_not_built_breaks_both_rules_in_the_drivers_file
     """`other` isn't built in the root's universes, so in the root's file its output read without a
     pin or pinned to `u1`, and its decision listed by a planned result's output, break both rules;
     in `stage`'s file, where `stage_other` reads its output and lists its decision,
-    NOT_BUILT_IN_UNIVERSE alone holds them. Reads through driven declarations, and the root's
-    constraint naming `other`'s decision, which uses nothing (Rules), break neither."""
+    NOT_BUILT_IN_UNIVERSE alone holds them. Reads through driven declarations break neither."""
     uses = [
         ("astra.yaml", "/outputs/output7/inputs/4"),
         ("astra.yaml", "/outputs/output7/inputs/5"),
