@@ -1,25 +1,16 @@
 """Universes: a sub-analysis has no `universes` (`UNIVERSES_IN_SUB_ANALYSIS`); a universe's
 `derived_from` names another of its analysis's universes (`UNKNOWN_DERIVED_FROM`) and its chain
-doesn't loop (`DERIVED_FROM_CYCLE`); its own `decisions` set only decisions it uses on some
-branch (`UNUSED_DECISION`), and should set only those it uses (`INACTIVE_DECISION`); its
-effective selection selects no excluded option (`EXCLUDED_OPTION_SELECTED`).
+doesn't loop (`DERIVED_FROM_CYCLE`); its effective selection selects no excluded option
+(`EXCLUDED_OPTION_SELECTED`).
 
 A sub-analysis is an analysis in a folder below the top of its repository: one whose identity's
 folder isn't "". Each entry of its `universes`, an import included, breaks the first rule,
 reported at that entry, whether the sub-analysis is validated as the root, driven or not, or read
 at a commit.
 
-Every universe of every analysis of the stack is checked, on its
-effective selection (`universes.selections`), with its own analysis driving (Results *uses*,
-`Context.runs`). A universe uses on some branch each decision listed or switched on by what its
-analysis would reach there were every case of every switch followed, and each that a universe
-inheriting its key for it, without setting it, uses on some branch.
-
-Neither of the last two is checked for a universe that has no effective selection, nor for a
-selection that names nothing. Where a decision's use is undetermined, `INACTIVE_DECISION` isn't
-checked; where what an analysis uses on some branch is (an address or a pin on the way names
-nothing), `UNUSED_DECISION` isn't checked on its universes' keys. It is checked on a universe
-with no effective selection, as it doesn't turn on the selection.
+Every universe of every analysis of the stack is checked, on its effective selection
+(`universes.selections`). The last rule isn't checked for a universe that has no effective
+selection, nor for a selection that names nothing.
 """
 
 from __future__ import annotations
@@ -27,13 +18,8 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 from astra._internal.analysis.rules.context import Context
-from astra._internal.analysis.stack import Element, Resolution
-from astra._internal.analysis.universes import (
-    Selection,
-    names_option,
-    options,
-    own_universes,
-)
+from astra._internal.analysis.stack import Resolution
+from astra._internal.analysis.universes import Selection, names_option, options
 from astra._internal.documents import document
 from astra._internal.sources import paths
 from astra.model.diagnostic import Diagnostic, Location
@@ -43,8 +29,6 @@ CODES = frozenset(
         "UNIVERSES_IN_SUB_ANALYSIS",
         "UNKNOWN_DERIVED_FROM",
         "DERIVED_FROM_CYCLE",
-        "UNUSED_DECISION",
-        "INACTIVE_DECISION",
         "EXCLUDED_OPTION_SELECTED",
     }
 )
@@ -57,7 +41,6 @@ def check(context: Context) -> Iterator[Diagnostic]:
             if written.derived_from is not None:
                 at = context.at(member.identity, ("universes", id_, "derived_from"))
                 yield from _derived_from(context, analysis, id_, written.derived_from, at)
-    yield from _unused(context)
     for selection in context.selections.values():
         if selection is not None:
             for entry in selection.entries:
@@ -82,51 +65,6 @@ def _in_sub_analysis(context: Context) -> Iterator[Diagnostic]:
             )
             at = context.at(identity, ("universes",), id_)
             yield context.diagnostic("UNIVERSES_IN_SUB_ANALYSIS", message, at)
-
-
-def _unused(context: Context) -> Iterator[Diagnostic]:
-    """`UNUSED_DECISION` and `INACTIVE_DECISION` on each universe's own keys (Results *uses on
-    some branch*, *uses*)."""
-    stack = context.stack
-    blind = frozenset().union(*(run.blind for run in context.runs.values()))
-    for member, _ in stack.determined():
-        run = context.runs[member.identity]
-        universes = own_universes(stack, member.identity)
-        holding: dict[Resolution, list[Element]] = {}  # each key, by who sets or inherits it
-        for universe in universes:
-            selection = context.selections[universe]
-            for key in context.written[universe] if selection is None else selection.entries:
-                holding.setdefault(key, []).append(universe)
-        for universe in universes:
-            selection = context.selections[universe]
-            for key in context.written[universe]:
-                decision = key.element
-                if decision is None:
-                    continue
-                on_branch = any(
-                    decision in run.branches.get(other, frozenset()) for other in holding[key]
-                )
-                location = context.at(key.file, key.pointer, key.key)
-                if not on_branch:
-                    if member.identity not in blind:
-                        message = (
-                            f"`{universe.id}` sets `{key.key}`, which no branch of this "
-                            f"analysis uses in `{universe.id}`: nothing it can plan there, "
-                            "whatever case each switch takes, lists or switches on it, nor in a "
-                            "universe that inherits the key. Remove the key"
-                        )
-                        yield context.diagnostic("UNUSED_DECISION", message, location)
-                    continue
-                if selection is None or decision in context.used(universe):
-                    continue
-                if decision in context.maybe(universe):
-                    continue
-                message = (
-                    f"`{universe.id}` sets `{key.key}`, which it doesn't use: it is used only "
-                    "where a switch takes another case, or in a universe that inherits the key. "
-                    "Set it only in the universes that use it"
-                )
-                yield context.diagnostic("INACTIVE_DECISION", message, location)
 
 
 def _derived_from(

@@ -201,28 +201,6 @@ universes: {u1: {label: Drives nothing}}
         + "universes: {u1: {decisions: {decision1: a}}}\n",
         "/universes/u1/decisions",
     ),
-    "UNUSED_DECISION": Case(
-        DECISIONS.replace("outputs:", "  decision2:\n    options: {a: {}, b: {}}\noutputs:")
-        + "universes: {u1: {decisions: {decision1: a, decision2: a}}}\n",
-        "/universes/u1/decisions",
-    ),
-    "INACTIVE_DECISION": Case(
-        DECISIONS.replace("outputs:", "  decision3:\n    options: {a: {}, b: {}}\noutputs:")
-        + """\
-  gate:
-    switch: decision1
-    cases: {b: output1}
-  output4:
-    type: figure
-    format: png
-    inputs: [gate]
-    decisions: [decision3]
-    recipe:
-      command: python make.py '{inputs.gate}' '{decisions.decision3}' '{output}'
-universes: {u1: {decisions: {decision1: a, decision3: a}}}
-""",
-        "/universes/u1/decisions",
-    ),
     "UNDRIVEN_DECLARATION": Case(
         """\
 analyses:

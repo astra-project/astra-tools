@@ -1,9 +1,8 @@
-"""Switches (Elements *switch*, *takes*), what a universe uses (Results *reaches*, *uses*, *uses
-on some branch*), and the validator's rules on them (Rules): `UNRESOLVED_ADDRESS`,
-`UNKNOWN_OPTION`, `OUTPUT_CYCLE`, `UNUSED_DECISION`, `INACTIVE_DECISION`, `MISSING_DECISION`,
-`PIN_NOT_BUILT`, `NOT_BUILT_IN_UNIVERSE` and `UNDRIVEN_DECLARATION`, with what a name that names
-nothing, a switch undetermined in a universe, a universe with no effective selection and an
-output on a cycle leave unchecked.
+"""Switches (Elements *switch*, *takes*), what a universe uses (Results *reaches*, *uses*), and
+the validator's rules on them (Rules): `UNRESOLVED_ADDRESS`, `UNKNOWN_OPTION`, `OUTPUT_CYCLE`,
+`MISSING_DECISION`, `PIN_NOT_BUILT`, `NOT_BUILT_IN_UNIVERSE` and `UNDRIVEN_DECLARATION`, with
+what a name that names nothing, a switch undetermined in a universe and an output on a cycle
+leave unchecked; and a universe setting decisions it doesn't use, which breaks no rule.
 
 Binding first (`stack.bind`), then the validator (`api.validate`). Which files are valid is the
 conformance suite's to say; these tests pin astra-tools' own part: where each diagnostic is
@@ -521,7 +520,7 @@ def test_an_output_reading_a_switch_that_doesnt_read_it_keeps_output_cycle(tmp_p
     assert found(report) == []
 
 
-# --- UNUSED_DECISION and INACTIVE_DECISION ---
+# --- keys for decisions a universe doesn't use ---
 
 UNUSED = """\
 spec_version: "0.1.0"
@@ -556,173 +555,13 @@ universes:
 lists, where `gate` takes nothing, so `output4` isn't built in `u1`."""
 
 
-def test_a_key_no_branch_uses_is_an_error_and_one_this_universe_doesnt_use_a_warning(
-    tmp_path: Path,
-) -> None:
-    """Rules: a universe's own `decisions` set only decisions it uses on some branch
-    (`UNUSED_DECISION`, MUST), and, of those, only decisions it uses (`INACTIVE_DECISION`,
-    SHOULD). Results *uses on some branch*: `output4` lists `decision3`, whatever case `gate`
-    takes; nothing lists `decision2`. Both are reported at the universe's `decisions`, keyed
-    by the key."""
+def test_a_universe_may_set_decisions_it_doesnt_use(tmp_path: Path) -> None:
+    """No rule bars a key for a decision its universe doesn't use: `u1`'s keys for `decision2`,
+    which nothing uses, and `decision3`, which only `output4` lists, unbuilt in `u1`, break
+    none."""
     report = validated(tmp_path, {"astra.yaml": UNUSED})
-    assert found(report) == [
-        ("INACTIVE_DECISION", "astra.yaml", "/universes/u1/decisions", "decision3"),
-        ("UNUSED_DECISION", "astra.yaml", "/universes/u1/decisions", "decision2"),
-    ]
-    levels = {d.code: d.level for d in report.diagnostics}
-    assert levels == {"INACTIVE_DECISION": "warning", "UNUSED_DECISION": "error"}
-    messages = {d.code: d.message for d in report.diagnostics}
-    assert "no branch" in messages["UNUSED_DECISION"]
-    assert "doesn't use" in messages["INACTIVE_DECISION"]
-    assert not report.valid
-
-
-def test_keys_a_universe_uses_keep_both_rules(tmp_path: Path) -> None:
-    """Results *uses*: where `decision1` selects `b`, `gate` takes `output1`, `output4` is built
-    and planned, and `u1` uses both its keys."""
-    text = variant(
-        UNUSED, ("{decision1: a, decision2: a, decision3: a}", "{decision1: b, decision3: a}")
-    )
-    assert found(validated(tmp_path, {"astra.yaml": text})) == []
-
-
-BASE_UNIVERSE = """\
-spec_version: "0.1.0"
-decisions:
-  d:
-    options: {a: {}, b: {}}
-  e:
-    options: {p: {}, q: {}}
-outputs:
-  x:
-    type: metric
-    format: json
-    decisions: [d, e]
-    recipe:
-      command: python make.py '{decisions.d}' '{decisions.e}' '{output}'
-  sw:
-    switch: e
-    cases: {p: x, q: x}
-  cmp:
-    type: table
-    format: csv
-    inputs: [sw#u2, sw#u3]
-    recipe:
-      command: python make.py {inputs} '{output}'
-universes:
-  u1:
-    decisions: {d: a}
-  u2:
-    derived_from: u1
-    decisions: {e: p}
-  u3:
-    derived_from: u1
-    decisions: {e: q}
-"""
-"""`cmp`, built once, reads `sw` pinned to `u2` and `u3`, which derive from `u1` and inherit its
-`d`; nothing is reached in `u1` itself."""
-
-
-def test_a_base_universes_key_used_only_where_it_is_inherited_is_inactive(
-    tmp_path: Path,
-) -> None:
-    """Results *uses on some branch*: a universe uses a decision on some branch where a universe
-    inheriting its key for it, without setting it, does. `u1` doesn't use `d`, so its key is
-    `INACTIVE_DECISION`, not `UNUSED_DECISION`."""
-    report = validated(tmp_path, {"astra.yaml": BASE_UNIVERSE})
-    assert found(report) == [("INACTIVE_DECISION", "astra.yaml", "/universes/u1/decisions", "d")]
+    assert found(report) == []
     assert report.valid
-
-
-EXCLUDED_CASE = """\
-spec_version: "0.1.0"
-decisions:
-  decision1:
-    options:
-      a: {}
-      b: {}
-      c:
-        excluded: It isn't what this analysis is for.
-  decision9:
-    options: {p: {}, q: {}}
-outputs:
-  o_a:
-    type: metric
-    format: json
-    recipe:
-      command: python make.py '{output}'
-  o_c:
-    type: metric
-    format: json
-    decisions: [decision9]
-    recipe:
-      command: python make.py '{decisions.decision9}' '{output}'
-  sw:
-    switch: decision1
-    cases: {a: o_a, c: o_c}
-universes:
-  u1:
-    decisions: {decision1: a, decision9: p}
-"""
-
-
-def test_a_case_on_an_excluded_option_is_a_branch(tmp_path: Path) -> None:
-    """Results *uses on some branch*: every case of every switch is followed, one on an excluded
-    option too, though it is never taken. `decision9`, listed only through it, is used on some
-    branch, so `u1`'s key is `INACTIVE_DECISION` alone."""
-    report = validated(tmp_path, {"astra.yaml": EXCLUDED_CASE})
-    assert found(report) == [
-        ("INACTIVE_DECISION", "astra.yaml", "/universes/u1/decisions", "decision9")
-    ]
-
-
-def test_a_universe_with_no_effective_selection_is_judged_for_keys_no_branch_uses(
-    tmp_path: Path,
-) -> None:
-    """`u9` has no effective selection, so what it takes and uses is undetermined, and
-    `INACTIVE_DECISION` isn't judged on `decision3`; whether a key is used on some branch
-    doesn't depend on the selection, so `UNUSED_DECISION` is, on `decision2`."""
-    text = variant(
-        UNUSED,
-        ("{decision1: a, decision2: a, decision3: a}", "{decision1: b, decision3: a}"),
-    ) + ("  u9:\n    derived_from: nowhere\n    decisions: {decision2: a, decision3: a}\n")
-    assert found(validated(tmp_path, {"astra.yaml": text})) == [
-        ("UNKNOWN_DERIVED_FROM", "astra.yaml", "/universes/u9/derived_from", None),
-        ("UNUSED_DECISION", "astra.yaml", "/universes/u9/decisions", "decision2"),
-    ]
-
-
-def test_an_address_that_names_nothing_leaves_every_key_unjudged(tmp_path: Path) -> None:
-    """What a branch through a case that names nothing would use is unknown, so no key of the
-    analysis's universes is judged `UNUSED_DECISION`; the case is reported, and nothing else.
-    Where the case names `output1`, `decision2` is."""
-    text = """\
-spec_version: "0.1.0"
-decisions:
-  decision1:
-    options: {a: {}, b: {}}
-  decision2:
-    options: {a: {}, b: {}}
-outputs:
-  output1:
-    type: metric
-    format: json
-    recipe:
-      command: python make.py '{output}'
-  sw:
-    switch: decision1
-    cases: {a: nothing, b: output1}
-universes:
-  u1:
-    decisions: {decision1: b, decision2: a}
-"""
-    assert found(validated(tmp_path / "blind", {"astra.yaml": text})) == [
-        ("UNRESOLVED_ADDRESS", "astra.yaml", "/outputs/sw/cases/a", None)
-    ]
-    text = variant(text, ("{a: nothing, b: output1}", "{a: output1, b: output1}"))
-    assert found(validated(tmp_path / "seen", {"astra.yaml": text})) == [
-        ("UNUSED_DECISION", "astra.yaml", "/universes/u1/decisions", "decision2")
-    ]
 
 
 # --- what a universe uses ---
@@ -733,21 +572,6 @@ def test_the_running_example_breaks_no_rule(running: Path) -> None:
     uses `decision1`, as `switch1` is reached there, and `stage.decision2`, and inherits
     `decision3`, which it doesn't use, without a diagnostic."""
     assert found(api.validate(running)) == []
-
-
-def test_a_universe_setting_a_decision_it_uses_only_on_another_branch_is_warned(
-    tmp_path: Path,
-) -> None:
-    """Results *uses*: `output6` isn't built in `u2`, so `u2` doesn't use `decision3`; set there
-    itself, it is `INACTIVE_DECISION`, a warning."""
-    root = variant(
-        RUNNING, ("decisions: {decision1: a}", "decisions: {decision1: a, decision3: a}")
-    )
-    report = validated(tmp_path, {**RUNNING_FILES, "astra.yaml": root})
-    assert found(report) == [
-        ("INACTIVE_DECISION", "astra.yaml", "/universes/u2/decisions", "decision3")
-    ]
-    assert report.valid
 
 
 GATED = """\
@@ -999,12 +823,11 @@ universes:
     ]
 
 
-def test_a_pin_needing_a_key_its_universe_may_not_set_has_no_valid_form(tmp_path: Path) -> None:
-    """Elements: a pin into an analysis's own universe can read only what uses decisions that
-    universe uses on some branch, as it may set no other. Through the import `stage_v1`, the
-    root pins `stage.inner.output8` to `stage`'s `v1`; nothing of `stage` reads `inner`. Without
-    a key for `inner.decision4`, `PIN_NOT_BUILT`, at the pin, as `v1` neither sets nor uses it;
-    with it, `UNUSED_DECISION` in `stage`'s file at its commit."""
+def test_a_pin_needing_a_key_its_universe_doesnt_set_isnt_built(tmp_path: Path) -> None:
+    """Elements: a pin into an analysis's own universe reads only what is built there. Through
+    the import `stage_v1`, the root pins `stage.inner.output8` to `stage`'s `v1`; nothing of
+    `stage` reads `inner`. Without a key for `inner.decision4`, `PIN_NOT_BUILT`, at the pin, as
+    `v1` neither sets nor uses it; with one, nothing, though `v1` doesn't use it."""
     root = """\
 spec_version: "0.1.0"
 analyses:
@@ -1049,9 +872,7 @@ universes:
     assert "neither sets nor uses" in report.diagnostics[0].message
     files["astra.yaml"] = stage.replace("{decision2: a}", "{decision2: a, inner.decision4: a}")
     declared = by_url(tmp_path / "stage", files)
-    assert found(validated(tmp_path / "set", {"astra.yaml": root % declared})) == [
-        ("UNUSED_DECISION", "astra.yaml", "/universes/v1/decisions", "inner.decision4"),
-    ]
+    assert found(validated(tmp_path / "set", {"astra.yaml": root % declared})) == []
 
 
 # --- driving, through switches ---
@@ -1211,24 +1032,9 @@ def test_a_switch_between_analyses_drives_each_where_it_takes_it(tmp_path: Path)
 
 
 CHOOSING_VARIANTS: Mapping[str, tuple[tuple[tuple[str, str], ...], list[Seen]]] = {
-    "m-sets-prior": (
-        (("{method: manual}", "{method: manual, prior: flat}"),),
-        [("INACTIVE_DECISION", "astra.yaml", "/universes/m/decisions", "prior")],
-    ),
-    "q-sets-slow-decision5": (
-        (("fast.decision5: x}", "fast.decision5: x, slow.decision5: x}"),),
-        [("INACTIVE_DECISION", "astra.yaml", "/universes/q/decisions", "slow.decision5")],
-    ),
-    "q-sets-tools-decision6": (
-        (("fast.decision5: x}", "fast.decision5: x, tools.decision6: p}"),),
-        [("UNUSED_DECISION", "astra.yaml", "/universes/q/decisions", "tools.decision6")],
-    ),
     "q-switches-to-careful": (
         (("{method: quick,", "{method: careful,"),),
-        [
-            ("MISSING_DECISION", "astra.yaml", "/universes/q/decisions", None),
-            ("INACTIVE_DECISION", "astra.yaml", "/universes/q/decisions", "fast.decision5"),
-        ],
+        [("MISSING_DECISION", "astra.yaml", "/universes/q/decisions", None)],
     ),
     "no-key-drives-fast": (
         ((", fast.decision5: x}", "}"),),
@@ -1259,14 +1065,9 @@ CHOOSING_VARIANTS: Mapping[str, tuple[tuple[tuple[str, str], ...], list[Seen]]] 
 
 @pytest.mark.parametrize("name", CHOOSING_VARIANTS)
 def test_what_a_switch_between_analyses_breaks_once_changed(tmp_path: Path, name: str) -> None:
-    """Results *uses* and *uses on some branch*, and Rules:
+    """Results *uses*, and Rules:
 
-    - `m` setting `prior`, and `q` setting `slow.decision5`, set a decision used only on another
-      branch (`INACTIVE_DECISION`);
-    - `q` setting `tools.decision6` sets one no branch uses: `tools.unused` is never reached
-      (`UNUSED_DECISION`);
-    - `q` switching to `careful` now uses `slow.decision5`, unset (`MISSING_DECISION`), and no
-      longer uses its own `fast.decision5` (`INACTIVE_DECISION`);
+    - `q` switching to `careful` now uses `slow.decision5`, unset (`MISSING_DECISION`);
     - with no key for `fast`, `fast.fit` is still planned in `q`, and uses `fast.decision5`, so
       `fast` needs one: both driving rules at the case `q` takes, and no `MISSING_DECISION`;
     - `model` switching on `fast.decision5`, which no key sets, gets both at its `switch`,
