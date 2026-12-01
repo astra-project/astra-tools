@@ -1,6 +1,7 @@
 """astra-spec's conformance suite (`conformance/analyses/`): each analysis case, built and
 compared as astra-spec's `conformance/README.md` says, gives the verdict its `expected.json`
-gives. Its documents are `test_fixtures.py`'s."""
+gives, except the cases `pending.py` names, which are expected to fail. Its documents are
+`test_fixtures.py`'s."""
 
 from __future__ import annotations
 
@@ -13,10 +14,24 @@ from pathlib import Path
 import pytest
 
 from astra import api
+from tests import pending
 from tests.spec import SPEC
 
 ANALYSES = SPEC / "conformance" / "analyses"
 CASES = sorted(ANALYSES.glob("[0-9]*"))
+
+
+def name(case: Path) -> str:
+    """The name of `case`, as `pending.CASES` and the test ids give it."""
+    return case.relative_to(ANALYSES).as_posix()
+
+
+def parameter(case: Path) -> object:
+    """`case` as a parameter of `test_a_case_gives_its_verdict`: a strict xfail, with its reason,
+    where `pending.CASES` names it."""
+    reason = pending.CASES.get(name(case))
+    marks = () if reason is None else (pytest.mark.xfail(reason=reason, strict=True),)
+    return pytest.param(case, id=name(case), marks=marks)
 
 
 def environment(place: Path) -> dict[str, str]:
@@ -72,7 +87,11 @@ def test_the_cases_are_found() -> None:
     assert len(CASES) >= 3
 
 
-@pytest.mark.parametrize("case", CASES, ids=lambda case: case.relative_to(ANALYSES).as_posix())
+def test_every_pending_case_is_a_case_of_the_suite() -> None:
+    assert set(pending.CASES) - {name(case) for case in CASES} == set()
+
+
+@pytest.mark.parametrize("case", [parameter(case) for case in CASES])
 def test_a_case_gives_its_verdict(
     case: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
