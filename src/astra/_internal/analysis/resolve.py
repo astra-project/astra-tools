@@ -7,9 +7,8 @@ every result it reads, with its places, what each entry of its output's `inputs`
 command as it runs.
 
 The model also notes what an author may want to tidy, though it breaks no rule a validator
-checks: a pin that names another analysis's universe only because its file has no entry of that
-id; an output with no planned result; an output, or a switch that nothing reads, that a switch
-leaves unbuilt in a universe, as it has no case there for the option its decision selects
+checks: an output with no planned result; an output, or a switch that nothing reads, that a
+switch leaves unbuilt in a universe, as it has no case there for the option its decision selects
 (Elements *switch*); and a command that names a path outside its analysis's folder, or inside a
 sub-analysis's, which is the runner layer's `CODE_OUTSIDE_ANALYSIS`, found here as only the
 command's template tells a path it names from one a placeholder gives.
@@ -482,9 +481,7 @@ def _notes(context: Context) -> Iterator[Diagnostic]:
         for member, analysis in stack.determined()
         if member.identity.commit == stack.root.commit
     ]
-    found = context.building
-    yield from _fallback_pins(context, {entry for entry, _ in found.reads})
-    yield from _unplanned(context, {at[0] for at in found.planned}, editable)
+    yield from _unplanned(context, {at[0] for at in context.building.planned}, editable)
     yield from _not_built(context)
     yield from _outside_folder(context, editable)
 
@@ -498,25 +495,6 @@ def _note(
 ) -> Diagnostic:
     """One of astra-tools' own notes, which no rule of the specification stands behind."""
     return Diagnostic(code, "note", message, context.at(file, pointer))
-
-
-def _fallback_pins(context: Context, read: set[Resolution]) -> Iterator[Diagnostic]:
-    """`FALLBACK_PIN`: each pin a planned result or the root's evidence reads through (`read`),
-    in a file read as the root is, that names another analysis's universe only because the
-    file's `universes` has no entry of its id, so that adding one would change what it names."""
-    stack = context.stack
-    for entry, universe in context.pins.items():
-        file = entry.file
-        if universe is None or file.commit != stack.root.commit or entry not in read:
-            continue
-        assert entry.pin is not None  # `pins` holds only pinned references
-        if entry.pin in stack.analysis(file).universes:
-            continue
-        message = (
-            f"`{entry.written}` names `{entry.pin}` of `{universe.analysis}` only because this "
-            f"file has no universe `{entry.pin}`: adding one would change what it names"
-        )
-        yield _note(context, "FALLBACK_PIN", message, file, *entry.pointer)
 
 
 def _unplanned(context: Context, planned: set[Element], editable: Editable) -> Iterator[Diagnostic]:

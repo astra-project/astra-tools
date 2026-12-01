@@ -1,8 +1,9 @@
-"""Pins, and outputs built per universe or once. `UNKNOWN_PIN_UNIVERSE` and `PIN_NOT_IDENTIFIED`
-are tested with driving and switches.
+"""Pins, the universe each names, and outputs built per universe or once. `UNKNOWN_PIN_UNIVERSE`
+and `PIN_NOT_IDENTIFIED` are tested with driving and switches.
 
-The stack is the worked example with an `output3` built once, an `output4` built per universe,
-and `output6`, which reads `output4` unpinned and pinned to `u2`, and pins an input.
+The stacks are the worked example with an `output3` built once, an `output4` built per universe,
+and `output6`, which reads `output4` unpinned and pinned to `u2`, and pins an input; and
+`test_driving`'s root, beside `subanalysis`, a remote with universes of its own.
 """
 
 from __future__ import annotations
@@ -14,10 +15,12 @@ import pytest
 from astra import api
 from astra._internal.analysis.rules.context import Context
 from astra._internal.analysis.stack import Element, Identity, bind
+from astra._internal.analysis.universes import pins
 from astra._internal.documents.catalogue import Catalogue
 from astra._internal.sources.git import Repository
 from astra._internal.sources.reader import WorktreeReader
-from tests.conftest import repository
+from tests.conftest import by_url, head, repository
+from tests.test_driving import PINNING, SUBANALYSIS
 
 ROOT = """\
 spec_version: "0.1.0"
@@ -97,3 +100,34 @@ def test_a_stack_whose_pins_name_universes_is_valid(kept: Path) -> None:
     """`output6` and the evidence pin `output4` to `u2`; a pin on an input
     names a universe and changes nothing else."""
     assert api.validate(kept).diagnostics == ()
+
+
+@pytest.fixture(scope="module")
+def pinning(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """`test_driving`'s root, in a folder beside `subanalysis`, a remote."""
+    top = tmp_path_factory.mktemp("pinning")
+    files = {"astra.yaml": SUBANALYSIS, "data/input1.csv": "2\n"}
+    subanalysis = by_url(top / "subanalysis", files)
+    files = {"astra.yaml": PINNING.replace("<subanalysis>", subanalysis), "data/input1.csv": "1\n"}
+    return repository(top / "root", files)
+
+
+def test_a_pin_names_a_universe_of_the_top_of_its_elements_repository(pinning: Path) -> None:
+    """`subanalysis.output1#u1` and `#v1` name `subanalysis`'s own `u1` and `v1`, as it is at the
+    top of the repository `output1` is read from, though the root has a `u1` too; `output1#u2`
+    names the root's `u2`, and a pin on an input names a universe too."""
+    stack = bind(WorktreeReader(pinning, Repository(pinning)), "")[0]
+    assert stack is not None
+    root = Identity("")
+    named = {
+        r.pointer: pinned
+        for r, pinned in pins(stack).items()
+        if r.file == root and r.pointer[:2] == ("outputs", "output5")
+    }
+    subanalysis = Identity("", head(pinning.parent / "subanalysis"))
+    assert named == {
+        ("outputs", "output5", "inputs", 0): Element(subanalysis, "universe", "u1"),
+        ("outputs", "output5", "inputs", 1): Element(subanalysis, "universe", "v1"),
+        ("outputs", "output5", "inputs", 2): Element(root, "universe", "u2"),
+        ("outputs", "output5", "inputs", 3): Element(root, "universe", "u1"),
+    }

@@ -1,15 +1,17 @@
-"""Pins (Rules `PIN_NOT_IDENTIFIED`): every pinned output, or switch, is built in the universe it is
-pinned to, in `inputs`, in `cases` and in `artifact`; and a universe of an analysis other than the
-driving analysis, named by a pin the root reaches, sets every decision, of its analysis and of
-those its universes drive, that something reached through that pin uses there and the universe
-doesn't use itself.
+"""Pins: every pin names a universe of the analysis at the top of the repository its element is
+read from (`UNKNOWN_PIN_UNIVERSE`); every pinned output, or switch, is built in the universe it
+is pinned to, in `inputs`, in `cases` and in `artifact`; and a universe of an analysis other than
+the driving analysis, named by a pin the root reaches, sets every decision, of its analysis and
+of those its universes drive, that something reached through that pin uses there and the
+universe doesn't use itself (both Rules `PIN_NOT_IDENTIFIED`).
 
-The first is judged on every pin written, whether anything reaches it or not; not where the pin
-names no universe or one with no effective selection, nor where the target is on a cycle or
-undetermined in that universe: there the cause is reported. The second is judged on the pins the
-root's run follows (`Run.pins`), with the universe's own use from its own analysis's run, so
-that a decision it uses itself is left to `MISSING_DECISION`, reported in its own file; not for
-a decision whose use there is undetermined, nor for one of an analysis not built there.
+The first is judged on every pin written whose reference names something. The second is judged
+on every pin written, whether anything reaches it or not; not where the pin names no universe or
+one with no effective selection, nor where the target is on a cycle or undetermined in that
+universe: there the cause is reported. The third is judged on the pins the root's run follows
+(`Run.pins`), with the universe's own use from its own analysis's run, so that a decision it
+uses itself is left to `MISSING_DECISION`, reported in its own file; not for a decision whose
+use there is undetermined, nor for one of an analysis not built there.
 """
 
 from __future__ import annotations
@@ -18,14 +20,37 @@ from collections.abc import Iterator
 
 from astra._internal.analysis.rules.context import Context
 from astra._internal.analysis.universes import built
+from astra._internal.sources import paths
 from astra.model.diagnostic import Diagnostic
 
-CODES = frozenset({"PIN_NOT_IDENTIFIED"})
+CODES = frozenset({"UNKNOWN_PIN_UNIVERSE", "PIN_NOT_IDENTIFIED"})
 
 
 def check(context: Context) -> Iterator[Diagnostic]:
+    yield from _unknown(context)
     yield from _not_built(context)
     yield from _unset(context)
+
+
+def _unknown(context: Context) -> Iterator[Diagnostic]:
+    """Each pin whose reference names an element, where the analysis at the top of the repository
+    the element is read from has no universe of its id. The message names that top: from the
+    file's folder where it is the top of the file's own repository, at the file's commit, and
+    otherwise by the declarations of the address that reach it."""
+    for entry in context.stack.resolutions:
+        pin, element = entry.pin, entry.element
+        if pin is None or element is None or context.pins[entry] is not None:
+            continue
+        top = element.analysis.top
+        if top == entry.file.top:
+            named = f"the top of this repository, `{paths.to_top(entry.file.folder)}`,"
+        else:
+            end = next(i for i, d in enumerate(entry.chain, 1) if d.reached == top)
+            through = ".".join(declaration.id for declaration in entry.chain[:end])
+            named = f"`{through}`, the top of its repository,"
+        message = f"{named} has no universe `{pin}`: pin one of its universes"
+        location = context.at(entry.file, entry.pointer)
+        yield context.diagnostic("UNKNOWN_PIN_UNIVERSE", message, location)
 
 
 def _not_built(context: Context) -> Iterator[Diagnostic]:

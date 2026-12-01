@@ -324,21 +324,20 @@ def built(chains: tuple[Chain, ...], driver: Identity) -> Mapping[Identity, tupl
 
 
 def pins(stack: Stack) -> Mapping[Resolution, Element | None]:
-    """The universe each pin names, resolved in the file it is written in: the file's universe with
-    its id, or else the universe with its id of the analysis whose element the reference names.
-    None where it names none (`UNKNOWN_PIN_UNIVERSE`), or its reference names nothing."""
+    """The universe each pin names: the universe with its id of the analysis at the top of the
+    repository its element is read from, in the working tree or at the commit it is read at.
+    None where that analysis has none (`UNKNOWN_PIN_UNIVERSE`), or its reference names nothing."""
     found: dict[Resolution, Element | None] = {}
     for resolution in stack.resolutions:
         if resolution.pin is None:
             continue
-        entry = stack.analysis(resolution.file).universes.get(resolution.pin)
         named: Element | None = None
-        if entry is not None:
-            named = Element(resolution.file, "universe", resolution.pin)
-        elif resolution.element is not None:
-            target = stack.analysis(resolution.element.analysis).universes.get(resolution.pin)
-            if target is not None:
-                named = Element(resolution.element.analysis, "universe", resolution.pin)
+        if resolution.element is not None:
+            top = resolution.element.analysis.top
+            member = stack.analyses.get(top)  # not in a stack bound below the top
+            if member is not None and member.analysis is not None:
+                if resolution.pin in member.analysis.universes:
+                    named = Element(top, "universe", resolution.pin)
         found[resolution] = named
     return MappingProxyType(found)
 

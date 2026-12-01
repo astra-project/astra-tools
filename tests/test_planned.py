@@ -2,8 +2,9 @@
 names.
 
 The stacks are `test_validate`'s worked example; `tests.stacks`' `output5`, reading
-`subanalysis` in the root's `u1`, and `upstream`, a remote, in its own `v1`; and
-`stage.lib.output1#v1`, read through two declarations.
+`subanalysis` in the root's `u1`, and `upstream`, a remote, in its own `v1`, where `v1` drives
+`inner`, an analysis in `upstream`'s folder; and `stage.lib.output1#v1`, read through two
+declarations.
 """
 
 from __future__ import annotations
@@ -85,10 +86,9 @@ def test_the_worked_example_plans_its_three_results(worked: Path) -> None:
 
 def test_the_universes_built_are_the_roots_and_those_pins_name(pinning: Path) -> None:
     """The root's universes, and those a pin on an output built per universe names in a planned
-    result's `inputs`: `upstream`'s own `v1`, with no entry `v1` in the root's file. In each,
-    its own analysis is the driver, and is built with what its universes drive: the root's drive
-    `subanalysis`, and `inner` through it, whose decision they don't use; `upstream`'s drive its
-    own `inner`, at its commit."""
+    result's `inputs`: `upstream`'s own `v1`. In each, its own analysis is the driver, and is
+    built with what its universes drive: the root's drive `subanalysis`, and `inner` through it,
+    whose decision they don't use; `upstream`'s drive its own `inner`, at its commit."""
     universes = building(pinning).universes
     up = from_commit(pinning)
     up_inner = Identity("inner", up.commit)
@@ -104,8 +104,10 @@ def test_each_planned_result_is_named_from_the_analysis_whose_universe_it_is_bui
 ) -> None:
     """The root's outputs, `output5` once; what the root builds of `subanalysis` in its
     universes is named `subanalysis.output1`; `output1` in `upstream`'s own `v1` is named from
-    `upstream`. The finding cites `subanalysis.output1` in each of the root's universes;
-    `unread`, which nothing reads or cites, isn't planned."""
+    `upstream`; its `inner`'s `output2`, built in `v1` through the driven
+    `inner: {path: inner}`, is named `inner.output2` there, though the root's own file reads it
+    as `upstream.inner.output2#v1`. The finding cites `subanalysis.output1` in each of the
+    root's universes; `unread`, which nothing reads or cites, isn't planned."""
     at = str(from_commit(pinning))
     assert planned(pinning) == {
         (".", "output1#u1"),
@@ -114,6 +116,7 @@ def test_each_planned_result_is_named_from_the_analysis_whose_universe_it_is_bui
         (".", "subanalysis.output1#u1"),
         (".", "subanalysis.output1#u2"),
         (at, "output1#v1"),
+        (at, "inner.output2#v1"),
     }
 
 
@@ -167,8 +170,8 @@ def reading_lib(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_a_pin_names_a_universe_of_the_analysis_whose_element_it_reads(
     reading_lib: Path,
 ) -> None:
-    """In a file with no `v1`, `stage.lib.output1#v1` names `lib`'s `v1`, since `output1` is
-    `lib`'s output, though it is read through `stage`: it is named `output1` there."""
+    """`stage.lib.output1#v1` names `lib`'s `v1`, since `lib` is at the top of the repository
+    `output1` is read from, though it is read through `stage`: it is named `output1` there."""
     lib = from_commit(reading_lib)
     output1 = Element(lib, "output", "output1")
     assert [(key, result.names) for key, result in building(reading_lib).planned.items()] == [

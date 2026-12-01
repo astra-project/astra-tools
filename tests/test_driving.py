@@ -1,7 +1,6 @@
 """Driving and consuming, the rules on selections: which declarations are driven, and
 `DUPLICATE_ELEMENT`, `MISSING_DECISION` and `UNKNOWN_PIN_UNIVERSE`, with what isn't checked
-through an undetermined analysis, a name that names nothing or a key that loops; and the universe
-each pin names.
+through an undetermined analysis, a name that names nothing or a key that loops.
 
 The first stacks hold `stage`, which declares `inner`, `again: {path: .}` and `parent: {path: ..}`,
 with the root declaring `inner` a second time: a keeping one, whose keys spell `stage.inner.d` and
@@ -19,8 +18,8 @@ import pytest
 from astra import api
 from astra._internal.analysis import rules
 from astra._internal.analysis.rules.context import Context
-from astra._internal.analysis.stack import Element, Identity, Stack, bind
-from astra._internal.analysis.universes import Chain, built, pins
+from astra._internal.analysis.stack import Identity, Stack, bind
+from astra._internal.analysis.universes import Chain, built
 from astra._internal.documents.catalogue import Catalogue
 from astra._internal.sources.git import Repository
 from astra._internal.sources.reader import WorktreeReader
@@ -412,7 +411,7 @@ outputs:
     type: table
     format: csv
     inputs:
-      - subanalysis.output1#u1   # the root's u1, where subanalysis isn't built
+      - subanalysis.output1#u1   # subanalysis's own u1, though the root has a u1
       - subanalysis.output1#v1   # subanalysis's own v1
       - output1#u2
       - input1#u1
@@ -451,28 +450,10 @@ def pinning(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return repository(top / "root", files)
 
 
-def test_a_pin_names_the_files_entry_or_the_elements_analysiss_universe(pinning: Path) -> None:
-    """`#u1` names the root's own `u1`, and `#v1`, since the root has no `v1`, `subanalysis`'s; a
-    pin on an input names a universe too."""
-    stack = bound(pinning)
-    named = {
-        r.pointer: pinned
-        for r, pinned in pins(stack).items()
-        if r.file == ROOT_ID and r.pointer[:2] == ("outputs", "output5")
-    }
-    subanalysis = Identity("", head(pinning.parent / "subanalysis"))
-    assert named == {
-        ("outputs", "output5", "inputs", 0): Element(ROOT_ID, "universe", "u1"),
-        ("outputs", "output5", "inputs", 1): Element(subanalysis, "universe", "v1"),
-        ("outputs", "output5", "inputs", 2): Element(ROOT_ID, "universe", "u2"),
-        ("outputs", "output5", "inputs", 3): Element(ROOT_ID, "universe", "u1"),
-    }
-
-
 def test_a_pin_that_names_no_universe_breaks_unknown_pin_universe(pinning: Path) -> None:
-    """Neither the file nor the element's analysis has the universe, as for an element of
-    the file's own analysis; and evidence pins as `Output.inputs` does. A reference that names
-    nothing isn't checked."""
+    """The analysis at the top of the element's repository, `subanalysis` or the root, has no
+    universe of the pin's id; and evidence pins as `Output.inputs` does. A reference that names
+    nothing isn't checked. The message names that analysis."""
     report = api.validate(pinning)
     pinned = [
         (d.location.pointer, d.level)
@@ -486,7 +467,12 @@ def test_a_pin_that_names_no_universe_breaks_unknown_pin_universe(pinning: Path)
         ("/findings/insight1/evidence/0/artifact", "error"),
     ]
     messages = [d.message for d in report.diagnostics if d.code == "UNKNOWN_PIN_UNIVERSE"]
-    assert "nor has `subanalysis` a universe `v9`" in messages[0]
+    assert messages[0] == (
+        "`subanalysis`, the top of its repository, has no universe `v9`: pin one of its universes"
+    )
+    assert messages[1] == (
+        "the top of this repository, `.`, has no universe `v1`: pin one of its universes"
+    )
 
 
 def test_examples_iris_pipeline_drives_as_written(tmp_path: Path) -> None:

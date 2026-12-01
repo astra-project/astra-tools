@@ -89,8 +89,9 @@ outputs:
     type: table
     format: csv
     inputs:
-      - subanalysis.output1#u1   # the root's u1
-      - upstream.output1#v1      # upstream's v1, as the root has no v1
+      - subanalysis.output1#u1      # the root's u1
+      - upstream.output1#v1         # upstream's v1
+      - upstream.inner.output2#v1   # inner's output2, as upstream's v1 builds it
     recipe:
       command: python make.py '{output}'
 universes:

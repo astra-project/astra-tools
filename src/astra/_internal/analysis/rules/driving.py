@@ -1,15 +1,14 @@
 """The rules on selections: a universe's own `decisions` give each decision one key
-(`DUPLICATE_ELEMENT`); every universe sets every decision it uses, of its analysis and of each
-analysis its analysis's universes drive (`MISSING_DECISION`); and every pin names a universe
-(`UNKNOWN_PIN_UNIVERSE`).
+(`DUPLICATE_ELEMENT`); and every universe sets every decision it uses, of its analysis and of
+each analysis its analysis's universes drive (`MISSING_DECISION`).
 
 Every universe of every analysis of the stack is checked, a driven analysis's own included,
 with its own analysis driving (Results *uses*). A universe with no effective selection is
 checked by `DUPLICATE_ELEMENT` on its own `decisions`, and not by `MISSING_DECISION`, which isn't
 checked either for a decision of an undetermined analysis, for one whose use is undetermined,
-nor through a chain whose driving is. A key or a reference that names nothing is checked by
-none. A key through a declaration with a `commit` still drives, but an analysis that only such
-keys drive, which the specification drives through no such declaration, isn't checked by
+nor through a chain whose driving is. A key that names nothing is checked by neither. A key
+through a declaration with a `commit` still drives, but an analysis that only such keys drive,
+which the specification drives through no such declaration, isn't checked by
 `MISSING_DECISION`.
 """
 
@@ -23,7 +22,7 @@ from astra._internal.analysis.universes import Chain, Selection, built
 from astra._internal.documents import document
 from astra.model.diagnostic import Diagnostic
 
-CODES = frozenset({"DUPLICATE_ELEMENT", "MISSING_DECISION", "UNKNOWN_PIN_UNIVERSE"})
+CODES = frozenset({"DUPLICATE_ELEMENT", "MISSING_DECISION"})
 
 
 def check(context: Context) -> Iterator[Diagnostic]:
@@ -36,7 +35,6 @@ def check(context: Context) -> Iterator[Diagnostic]:
             yield from _duplicates(context, own, () if selection is None else selection.inherited)
             if selection is not None:
                 yield from _missing(context, selection, universe, building)
-    yield from _pins(context)
 
 
 def _from_commit(chain: Chain) -> Chain | None:
@@ -108,22 +106,3 @@ def _missing(
                     "decisions of it that it uses"
                 )
             yield context.diagnostic("MISSING_DECISION", message, location)
-
-
-def _pins(context: Context) -> Iterator[Diagnostic]:
-    """Each pin whose file has no entry with its id, where the analysis whose element its
-    reference names has no universe with that id either."""
-    stack = context.stack
-    for resolution in stack.resolutions:
-        pin, element = resolution.pin, resolution.element
-        if pin is None or element is None:  # no pin, or its reference names nothing
-            continue
-        if context.pins[resolution] is not None:
-            continue
-        detail = f"this file's `universes` has no entry `{pin}`"
-        if element.analysis != resolution.file:
-            through = ".".join(resolution.address.declarations)
-            detail += f", nor has `{through}` a universe `{pin}`"
-        message = f"the pin `#{pin}` of `{resolution.written}` names no universe: {detail}"
-        location = context.at(resolution.file, resolution.pointer)
-        yield context.diagnostic("UNKNOWN_PIN_UNIVERSE", message, location)

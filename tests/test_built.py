@@ -49,10 +49,10 @@ universes:
 """
 
 
-def test_a_pin_through_an_earlier_commit_names_the_files_own_universe(tmp_path: Path) -> None:
+def test_a_pin_through_an_earlier_commit_names_that_commits_universe(tmp_path: Path) -> None:
     """Where `previous` names the analysis's own folder at a commit and both have a `u1`,
-    `previous.output1#u1` names the analysis's own `u1`, which doesn't build `previous`, so it
-    plans nothing more."""
+    `previous.output1#u1` names `previous`'s own `u1`, as `previous` is at the top of the
+    repository at that commit, and plans `output1` there."""
     top = repository(tmp_path, {"astra.yaml": PREVIOUS, "data/input1.csv": "1\n"})
     commit = git(top, "rev-parse", "HEAD").strip()
     declared = f"analyses:\n  previous:\n    path: .\n    commit: {commit}\ninputs:\n"
@@ -64,4 +64,8 @@ def test_a_pin_through_an_earlier_commit_names_the_files_own_universe(tmp_path: 
     assert list(planned) == [
         (Element(Identity(""), "output", "output1"), Element(Identity(""), "universe", "u1")),
         (Element(Identity(""), "output", "compared"), None),
+        (
+            Element(Identity("", commit), "output", "output1"),
+            Element(Identity("", commit), "universe", "u1"),
+        ),
     ]

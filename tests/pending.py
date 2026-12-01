@@ -14,12 +14,6 @@ _EVERY_DECISION = (
 CASES: dict[str, str] = {
     "044-missing-decision-through-a-sub-analysis": _EVERY_DECISION,
     "089-decision-no-output-lists-left-unset": _EVERY_DECISION,
-    "139-sub-analysis-pins-a-universe-of-the-top": (
-        "a sub-analysis pins a universe of the analysis at the top of its repository, which this "
-        "branch looks for only in the sub-analysis's file and its element's analysis, and so "
-        "reports UNKNOWN_PIN_UNIVERSE (commit 15, `Validator: a pin names a universe of the top "
-        "of its element's repository`)"
-    ),
 }
 """Each pending case, by the name of its folder in `conformance/analyses/`, with the reason it
 doesn't pass yet."""

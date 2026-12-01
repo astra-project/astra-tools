@@ -348,8 +348,8 @@ classDiagram
 | `notes` | list of [`Diagnostic`](#diagnostic) | What an author may want to tidy, which breaks no rule |
 | `schema_version` | `str` | Always `astra-tools.resolved-analysis.v1`; the JSON report format |
 
-The notes are `FALLBACK_PIN`, `UNPLANNED_OUTPUT` and `NOT_BUILT`, at the level `note`, and the
-runner rule `CODE_OUTSIDE_ANALYSIS`, a warning.
+The notes are `UNPLANNED_OUTPUT` and `NOT_BUILT`, at the level `note`, and the runner rule
+`CODE_OUTSIDE_ANALYSIS`, a warning.
 
 `head` names the commit, not the files: the analysis is read in the working tree, so where a
 file is edited and not committed, two readings at the same `head` can differ. A
