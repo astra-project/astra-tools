@@ -1,5 +1,5 @@
-"""The universes built, what is built in each, and the root's planned results, over which
-`NOT_BUILT_IN_UNIVERSE` and `UNDRIVEN_DECLARATION` hold, each with its names.
+"""The universes built, what is built in each, and the root's planned results, each with its
+names.
 
 The stacks are `test_validate`'s worked example; `tests.stacks`' `output5`, reading
 `subanalysis` in the root's `u1`, and `upstream`, a remote, in its own `v1`; and

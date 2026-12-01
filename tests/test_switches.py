@@ -1,8 +1,8 @@
 """Switches (Elements *switch*, *takes*), what a universe uses (Results *reaches*, *uses*), and
 the validator's rules on them (Rules): `UNRESOLVED_ADDRESS`, `UNKNOWN_OPTION`, `OUTPUT_CYCLE`,
-`MISSING_DECISION`, `PIN_NOT_BUILT`, `NOT_BUILT_IN_UNIVERSE` and `UNDRIVEN_DECLARATION`, with
-what a name that names nothing, a switch undetermined in a universe and an output on a cycle
-leave unchecked; and a universe setting decisions it doesn't use, which breaks no rule.
+`MISSING_DECISION` and `PIN_NOT_BUILT`, with what a name that names nothing, a switch
+undetermined in a universe and an output on a cycle leave unchecked; and a universe setting
+decisions it doesn't use, which breaks no rule.
 
 Binding first (`stack.bind`), then the validator (`api.validate`). Which files are valid is the
 conformance suite's to say; these tests pin astra-tools' own part: where each diagnostic is
@@ -26,7 +26,7 @@ from astra._internal.analysis.rules.context import Context
 from astra._internal.analysis.stack import Element, Identity, bind
 from astra._internal.documents.catalogue import Catalogue
 from astra._internal.sources.reader import worktree
-from tests.conftest import MINIMAL, git, repository
+from tests.conftest import git, repository
 
 ROOT = Identity("")
 
@@ -706,25 +706,6 @@ def test_an_analysis_none_of_whose_decisions_is_used_is_driven_without_a_key(
     assert found(validated(tmp_path, files)) == []
 
 
-def test_an_analysis_one_of_whose_decisions_is_used_is_driven_only_by_a_key(
-    tmp_path: Path,
-) -> None:
-    """Rules, `NOT_BUILT_IN_UNIVERSE` and `UNDRIVEN_DECLARATION`: read too, `output9` makes the
-    root's universes use `tools.decision7`, so `tools` needs a key, and both reads break both
-    rules; `MISSING_DECISION` is judged only for the analyses the universes drive."""
-    root = variant(DRIVING_TOOLS, ("[tools.output10]", "[tools.output10, tools.output9]"))
-    files = {
-        "astra.yaml": root,
-        "tools/astra.yaml": TOOLS_WITH_A_DECISION,
-        "tools/data/input3.csv": "3\n",
-    }
-    assert found(validated(tmp_path, files)) == ordered(
-        (code, "astra.yaml", f"/outputs/result/inputs/{index}", None)
-        for code in ("NOT_BUILT_IN_UNIVERSE", "UNDRIVEN_DECLARATION")
-        for index in (0, 1)
-    )
-
-
 # --- PIN_NOT_BUILT ---
 
 PINNED = """\
@@ -825,91 +806,6 @@ universes:
 
 # --- driving, through switches ---
 
-STAGE_SWITCH = (
-    """\
-spec_version: "0.1.0"
-decisions:
-  decision2:
-    options: {a: {}, b: {}}
-outputs:
-"""
-    + output("output3")
-    + output("output4")
-    + switch("switch3", "decision2", "{a: output3, b: output4}")
-)
-"""A `stage` whose `switch3` switches on its own `decision2`, and which has no universes."""
-
-
-def test_another_analysiss_switch_read_through_an_undriven_chain(tmp_path: Path) -> None:
-    """Rules, `NOT_BUILT_IN_UNIVERSE` and `UNDRIVEN_DECLARATION`: reading another analysis's
-    switch needs that analysis built where it reads, whatever case the switch takes, so both
-    are reported at `stage.switch3` in the root's file, though `switch3` is undetermined in
-    `u1`; `MISSING_DECISION` isn't, as no key drives `stage`. With a key, nothing is."""
-    root = (
-        'spec_version: "0.1.0"\nanalyses:\n  stage: {path: stage}\n'
-        "decisions:\n  decision1:\n    options: {a: {}, b: {}}\n"
-        "outputs:\n"
-        + output("output1", "[stage.switch3]", "[decision1]")
-        + "universes:\n  u1:\n    decisions: {decision1: a}\n"
-    )
-    files = {"astra.yaml": root, "stage/astra.yaml": STAGE_SWITCH}
-    assert found(validated(tmp_path / "undriven", files)) == ordered(
-        (code, "astra.yaml", "/outputs/output1/inputs/0", None)
-        for code in ("NOT_BUILT_IN_UNIVERSE", "UNDRIVEN_DECLARATION")
-    )
-    files["astra.yaml"] = root.replace("{decision1: a}", "{decision1: a, stage.decision2: a}")
-    assert found(validated(tmp_path / "driven", files)) == []
-
-
-def test_a_switch_on_an_undriven_analysiss_decision(tmp_path: Path) -> None:
-    """Rules: a switch uses the decision it switches on. The root's own `s` switches on
-    `stage.decision2`, and no key drives `stage`: both rules are reported at its `switch`,
-    though `s` is undetermined."""
-    root = (
-        'spec_version: "0.1.0"\nanalyses:\n  stage: {path: stage}\n'
-        "decisions:\n  decision1:\n    options: {a: {}, b: {}}\n"
-        "outputs:\n"
-        + output("result", decisions="[decision1]")
-        + output("output1")
-        + switch("s", "stage.decision2", "{a: output1}")
-        + "universes:\n  u1:\n    decisions: {decision1: a}\n"
-    )
-    files = {"astra.yaml": root, "stage/astra.yaml": STAGE_SWITCH}
-    assert found(validated(tmp_path, files)) == ordered(
-        (code, "astra.yaml", "/outputs/s/switch", None)
-        for code in ("NOT_BUILT_IN_UNIVERSE", "UNDRIVEN_DECLARATION")
-    )
-
-
-def test_a_driven_analysiss_switch_on_an_undriven_analysiss_decision(tmp_path: Path) -> None:
-    """Rules: `NOT_BUILT_IN_UNIVERSE` is reported in the file that holds the address, and
-    `UNDRIVEN_DECLARATION` only in the file of the universe's analysis. `u1` drives `stage`,
-    whose `sw` switches on `other.decision1`, and nothing drives `other`."""
-    root = (
-        'spec_version: "0.1.0"\nanalyses:\n  stage: {path: stage}\n'
-        "outputs:\n"
-        + output("result", "[stage.output3]")
-        + "universes:\n  u1:\n    decisions: {stage.decision2: a}\n"
-    )
-    stage = (
-        'spec_version: "0.1.0"\nanalyses:\n  other: {path: ../other}\n'
-        "decisions:\n  decision2:\n    options: {a: {}, b: {}}\n"
-        "outputs:\n"
-        + output("oa")
-        + output("ob")
-        + switch("sw", "other.decision1", "{a: oa, b: ob}")
-        + output("output3", "[sw]", "[decision2]")
-    )
-    other = (
-        'spec_version: "0.1.0"\ndecisions:\n  decision1:\n    options: {a: {}, b: {}}\n'
-        "outputs:\n" + output("output1", decisions="[decision1]")
-    )
-    files = {"astra.yaml": root, "stage/astra.yaml": stage, "other/astra.yaml": other}
-    assert found(validated(tmp_path, files)) == [
-        ("NOT_BUILT_IN_UNIVERSE", "stage/astra.yaml", "/outputs/sw/switch", None)
-    ]
-
-
 UNDETERMINED = (
     'spec_version: "0.1.0"\nanalyses:\n  stage: {path: stage}\n'
     "decisions:\n  decision1:\n    options: {a: {}, b: {}}\n"
@@ -926,20 +822,6 @@ O1_STAGE = (
 )
 
 
-def test_driving_one_universe_determines_is_judged_there(tmp_path: Path) -> None:
-    """`u1` definitely uses `stage.decision2`, so `stage`, which no key drives, is undriven, and
-    `u1`'s read of `stage.o1` breaks both rules at the case; `u2` leaves `decision1` unset
-    (`MISSING_DECISION`)."""
-    files = {"astra.yaml": UNDETERMINED, "stage/astra.yaml": O1_STAGE}
-    assert found(validated(tmp_path, files)) == ordered(
-        [
-            ("MISSING_DECISION", "astra.yaml", "/universes/u2", None),
-            ("NOT_BUILT_IN_UNIVERSE", "astra.yaml", "/outputs/sw/cases/a", None),
-            ("UNDRIVEN_DECLARATION", "astra.yaml", "/outputs/sw/cases/a", None),
-        ]
-    )
-
-
 def test_driving_no_universe_determines_isnt_judged(tmp_path: Path) -> None:
     """With `u2` alone, whether `stage` is used, and so driven, is undetermined, and only the
     cause is reported."""
@@ -948,25 +830,6 @@ def test_driving_no_universe_determines_isnt_judged(tmp_path: Path) -> None:
     assert found(validated(tmp_path, files)) == [
         ("MISSING_DECISION", "astra.yaml", "/universes/u2", None)
     ]
-
-
-def test_evidence_citing_another_analysiss_switch_reads_it(tmp_path: Path) -> None:
-    """Rules, `NOT_BUILT_IN_UNIVERSE` and `UNDRIVEN_DECLARATION`: evidence citing a switch
-    without a pin reaches it in each of the root's universes, as an output's `inputs` entry
-    does, so both are reported at the `artifact` where no key drives `stage`, and neither once
-    `u1` sets `stage.decision2`."""
-    root = (
-        MINIMAL
-        + "analyses:\n  stage: {path: stage}\nuniverses:\n  u1: {}\n"
-        + FINDING % "stage.switch3"
-    )
-    files = {"astra.yaml": root, "stage/astra.yaml": STAGE_SWITCH}
-    assert found(validated(tmp_path / "undriven", files)) == ordered(
-        (code, "astra.yaml", "/findings/finding1/evidence/0/artifact", None)
-        for code in ("NOT_BUILT_IN_UNIVERSE", "UNDRIVEN_DECLARATION")
-    )
-    files["astra.yaml"] = root.replace("  u1: {}\n", "  u1:\n    decisions: {stage.decision2: a}\n")
-    assert found(validated(tmp_path / "driven", files)) == []
 
 
 # --- a switch that chooses between declared analyses ---
@@ -984,42 +847,14 @@ CHOOSING_VARIANTS: Mapping[str, tuple[tuple[tuple[str, str], ...], list[Seen]]] 
         (("{method: quick,", "{method: careful,"),),
         [("MISSING_DECISION", "astra.yaml", "/universes/q/decisions", None)],
     ),
-    "no-key-drives-fast": (
-        ((", fast.decision5: x}", "}"),),
-        [
-            ("NOT_BUILT_IN_UNIVERSE", "astra.yaml", "/outputs/model/cases/quick", None),
-            ("UNDRIVEN_DECLARATION", "astra.yaml", "/outputs/model/cases/quick", None),
-        ],
-    ),
-    "model-switches-on-fast-decision5-which-no-key-drives": (
-        (
-            ("switch: method", "switch: fast.decision5"),
-            ("{quick: fast.fit, careful: slow.fit}", "{x: fast.fit, y: slow.fit}"),
-            ("{method: quick, prior: flat, fast.decision5: x}", "{prior: flat}"),
-            (
-                "{method: careful, prior: flat, slow.decision5: y}",
-                "{prior: flat, slow.decision5: y}",
-            ),
-            ("m: {decisions: {method: manual}}", "m: {}"),
-        ),
-        [
-            ("NOT_BUILT_IN_UNIVERSE", "astra.yaml", "/outputs/model/switch", None),
-            ("UNDRIVEN_DECLARATION", "astra.yaml", "/outputs/model/switch", None),
-        ],
-    ),
 }
 """Each change to `CHOOSING`'s root file, and what it then breaks."""
 
 
 @pytest.mark.parametrize("name", CHOOSING_VARIANTS)
 def test_what_a_switch_between_analyses_breaks_once_changed(tmp_path: Path, name: str) -> None:
-    """Results *uses*, and Rules:
-
-    - `q` switching to `careful` now uses `slow.decision5`, unset (`MISSING_DECISION`);
-    - with no key for `fast`, `fast.fit` is still planned in `q`, and uses `fast.decision5`, so
-      `fast` needs one: both driving rules at the case `q` takes, and no `MISSING_DECISION`;
-    - `model` switching on `fast.decision5`, which no key sets, gets both at its `switch`,
-      though it is undetermined in every universe."""
+    """Results *uses*, and Rules: `q` switching to `careful` now uses `slow.decision5`, unset
+    (`MISSING_DECISION`)."""
     edits, expected = CHOOSING_VARIANTS[name]
     files = {**CHOOSING_FILES, "astra.yaml": variant(CHOOSING, *edits)}
     assert found(validated(tmp_path, files)) == ordered(expected)

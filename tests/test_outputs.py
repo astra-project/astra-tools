@@ -216,8 +216,7 @@ outputs:
 
 def test_no_rule_on_what_reads_an_output_on_a_cycle_is_checked(tmp_path: Path) -> None:
     """For an output on a cycle, whether it is built per universe can turn on the cycle, so no rule
-    on what reads it is checked: no NOT_BUILT_IN_UNIVERSE or UNDRIVEN_DECLARATION for `sub.lower`.
-    The breach is reported as OUTPUT_CYCLE alone."""
+    on what reads it is checked. The breach is reported as OUTPUT_CYCLE alone."""
     files = {"astra.yaml": ON_A_CYCLE, "sub/astra.yaml": LOOPING}
     report = api.validate(repository(tmp_path, files))
     assert [(d.code, d.location.file, d.location.pointer) for d in report.diagnostics] == [
@@ -226,24 +225,6 @@ def test_no_rule_on_what_reads_an_output_on_a_cycle_is_checked(tmp_path: Path) -
         ("OUTPUT_CYCLE", "sub/astra.yaml", "/outputs/lower/inputs/0"),
         ("OUTPUT_CYCLE", "sub/astra.yaml", "/outputs/upper/inputs/0"),
     ]
-
-
-def test_no_rule_on_the_places_of_an_outputs_results_on_a_cycle_is_checked(
-    tmp_path: Path,
-) -> None:
-    """`inner`'s `lower`, on a cycle, is read in `u1` and `u2`, which drive two chains to `inner`
-    between them, but its result isn't RESULT_IN_TWO_PLACES."""
-    root = MINIMAL + (
-        "analyses:\n  stage: {path: stage}\n  inner: {path: stage/inner}\n"
-        "universes:\n  u1: {decisions: {stage.inner.e: a}}\n  u2: {decisions: {inner.e: b}}\n"
-    )
-    files = {
-        "astra.yaml": root.replace("    recipe:", "    inputs: [inner.lower]\n    recipe:", 1),
-        "stage/astra.yaml": MINIMAL + "analyses: {inner: {path: inner}}\n",
-        "stage/inner/astra.yaml": LOOPING,
-    }
-    report = api.validate(repository(tmp_path, files))
-    assert {d.code for d in report.diagnostics} == {"OUTPUT_CYCLE"}
 
 
 def test_outputs_reading_others_in_order_keep_it(tmp_path: Path) -> None:

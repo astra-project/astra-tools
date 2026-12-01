@@ -1,7 +1,7 @@
 """Driving and consuming, the rules on selections: which declarations are driven, and
-`DUPLICATE_ELEMENT`, `LOOPING_KEY`, `KEY_THROUGH_COMMIT`, `MISSING_DECISION` and
-`UNKNOWN_PIN_UNIVERSE`, with what isn't checked through an undetermined analysis, a name that
-names nothing or a key that loops; and the universe each pin names.
+`DUPLICATE_ELEMENT`, `MISSING_DECISION` and `UNKNOWN_PIN_UNIVERSE`, with what isn't checked
+through an undetermined analysis, a name that names nothing or a key that loops; and the universe
+each pin names.
 
 The first stacks hold `stage`, which declares `inner`, `again: {path: .}` and `parent: {path: ..}`,
 with the root declaring `inner` a second time: a keeping one, whose keys spell `stage.inner.d` and
@@ -26,7 +26,6 @@ from astra._internal.sources.git import Repository
 from astra._internal.sources.reader import WorktreeReader
 from tests.conftest import by_url, head, repository
 from tests.spec import SPEC
-from tests.test_commits import NOWHERE, ZERO
 
 OUTPUT = """\
 outputs:
@@ -255,20 +254,17 @@ def test_a_stack_driven_as_written_breaks_no_rule_on_selections(kept: Path) -> N
 # --- the rules ---
 
 
-def test_each_rule_on_driving_is_broken(broken_report: api.ValidationReport) -> None:
+def test_each_rule_on_selections_is_broken(broken_report: api.ValidationReport) -> None:
     """Two own keys spelling one decision, even selecting one option, and a key spelling
-    an inherited decision under another key (DUPLICATE_ELEMENT); `stage.again.d` written through
-    `again: {path: .}`, `stage.parent.decision1` back to the root, and `self.decision1`
-    (LOOPING_KEY); and a universe that leaves unset decisions driven by another universe's keys
-    (MISSING_DECISION). A key that loops still names its decision, so the excluded `stage.d: c`
-    is EXCLUDED_OPTION_SELECTED and `unset`'s neighbours aren't missing."""
+    an inherited decision under another key (DUPLICATE_ELEMENT); and a universe that leaves unset
+    decisions driven by another universe's keys (MISSING_DECISION). A key that loops
+    (`stage2.again.d` through `again: {path: .}`, `stage.parent.decision1` back to the root, and
+    `self.decision1`) still names its decision, so the excluded `stage.d: c` is
+    EXCLUDED_OPTION_SELECTED and `unset`'s neighbours aren't missing."""
     assert found(broken_report) == [
         ("DUPLICATE_ELEMENT", "astra.yaml", "/universes/two_keys/decisions", "inner.d"),
         ("DUPLICATE_ELEMENT", "astra.yaml", "/universes/other_key/decisions", "inner.d"),
         ("EXCLUDED_OPTION_SELECTED", "astra.yaml", "/universes/again/decisions", "stage2.again.d"),
-        ("LOOPING_KEY", "astra.yaml", "/universes/again/decisions", "stage2.again.d"),
-        ("LOOPING_KEY", "astra.yaml", "/universes/parent/decisions", "stage.parent.decision1"),
-        ("LOOPING_KEY", "astra.yaml", "/universes/itself/decisions", "self.decision1"),
         ("MISSING_DECISION", "astra.yaml", "/universes/unset/decisions", None),
         ("MISSING_DECISION", "astra.yaml", "/universes/unset/decisions", None),
     ]
@@ -288,17 +284,6 @@ def test_duplicate_element_names_the_other_key(broken_report: api.ValidationRepo
     ]
 
 
-def test_looping_key_says_how_to_key_the_decision(broken_report: api.ValidationReport) -> None:
-    """`stage.d` is never written `stage.again.d`, and the root's own decisions are keyed by their
-    ids alone."""
-    messages = [d.message for d in broken_report.diagnostics if d.code == "LOOPING_KEY"]
-    assert "leads back to `stage2`, already on its chain" in messages[0]
-    assert "key the decision as `stage2.d`" in messages[0]
-    for message in messages[1:]:
-        assert "leads back to this analysis" in message
-        assert "key the decision as `decision1`" in message
-
-
 def test_missing_decision_names_each_decision_unset(broken_report: api.ValidationReport) -> None:
     """Whichever universe has the key that drives `stage` and `inner`, `unset` sets their
     decisions."""
@@ -314,9 +299,9 @@ def test_missing_decision_names_each_decision_unset(broken_report: api.Validatio
 def test_nothing_through_an_undetermined_analysis_or_a_name_that_names_nothing(
     broken_report: api.ValidationReport,
 ) -> None:
-    """`bad.parent.decision1` is judged up to `bad`, whose file is invalid, and
-    `stage.nothere.parent.decision1` up to `nothere`, which `stage` doesn't declare: neither loops;
-    no decision of `bad` is missing; the second names nothing."""
+    """`bad.parent.decision1` goes through `bad`, whose file is invalid, and
+    `stage.nothere.parent.decision1` through `nothere`, which `stage` doesn't declare: no decision
+    of `bad` is missing, and the second names nothing."""
     reported = {
         (d.code, d.location.key)
         for d in broken_report.diagnostics
@@ -329,7 +314,7 @@ def test_nothing_through_an_undetermined_analysis_or_a_name_that_names_nothing(
     }
 
 
-# --- Keys through a commit: KEY_THROUGH_COMMIT ---
+# --- Keys through a commit ---
 
 DECIDED = """spec_version: "0.1.0"
 decisions:
@@ -362,204 +347,19 @@ def keying(analyses: str, keys: str = "", outputs: str = "") -> str:
     )
 
 
-def keyed(report: api.ValidationReport) -> list[tuple[str, str, str | None, str | None]]:
-    """Each KEY_THROUGH_COMMIT, as its file, its pointer, its key and its commit."""
-    return [
-        (d.location.file, d.location.pointer, d.location.key, d.location.commit)
-        for d in report.diagnostics
-        if d.code == "KEY_THROUGH_COMMIT"
-    ]
-
-
-@pytest.fixture
-def library(tmp_path: Path) -> Path:
-    """A repository whose top and `stage` each hold `DECIDED`."""
-    return repository(tmp_path / "library", {"astra.yaml": DECIDED, "stage/astra.yaml": DECIDED})
-
-
-@pytest.mark.parametrize(
-    ("analyses", "key", "through", "why"),
-    [
-        (  # case 136
-            "{remote: {url: '<url>', commit: '<remote>'}}",
-            "remote.d",
-            "remote",
-            "declared by `url` and `commit`",
-        ),
-        (  # case 137
-            "{old: {path: stage, commit: '<first>'}}",
-            "old.d",
-            "old",
-            "declared with a `commit`",
-        ),
-        (  # its own folder at an earlier commit: another analysis, so no LOOPING_KEY
-            "{previous: {path: ., commit: '<first>'}}",
-            "previous.d",
-            "previous",
-            "declared with a `commit`",
-        ),
-        (  # case 138: through a sub-analysis, then its remote
-            "{stage: {path: stage}}",
-            "stage.remote.d",
-            "stage.remote",
-            "declared by `url` and `commit`",
-        ),
-        (  # a sub-analysis at an earlier commit, then its parent there
-            "{old: {path: stage, commit: '<first>'}}",
-            "old.parent.d",
-            "old",
-            "declared with a `commit`",
-        ),
-        (  # an unreachable remote: the key still goes through it
-            f"{{remote: {{url: '{NOWHERE}', commit: '{ZERO}'}}}}",
-            "remote.d",
-            "remote",
-            "declared by `url` and `commit`",
-        ),
-    ],
-    ids=["url", "path-commit", "self-commit", "to-remote", "to-parent", "unreachable"],
-)
-def test_a_key_through_a_declaration_with_a_commit_breaks_key_through_commit(
-    tmp_path: Path, library: Path, analyses: str, key: str, through: str, why: str
-) -> None:
-    """Reported at the key, naming the declarations up to the first with a `commit`, whose
-    analysis is only read, never driven, whether or not it can be got. Such a key still drives
-    for the other rules, so it breaks this one rule, and no LOOPING_KEY."""
-    url, remote = library.as_uri(), head(library)
-    stage = declaring(f"{{parent: {{path: ..}}, remote: {{url: '{url}', commit: '{remote}'}}}}")
-    top = repository(tmp_path / "root", {"astra.yaml": DECIDED, "stage/astra.yaml": stage})
-    text = analyses.replace("<url>", url).replace("<remote>", remote).replace("<first>", head(top))
-    report = api.validate(repository(top, {"astra.yaml": keying(text, f"{key}: a")}))
-    assert keyed(report) == [("astra.yaml", "/universes/u1/decisions", key, None)]
-    (diagnostic,) = [d for d in report.diagnostics if d.code == "KEY_THROUGH_COMMIT"]
-    assert (
-        f"`{key}` goes through `{through}`, {why}, whose analysis is only read, never driven: "
-        "remove the key" in diagnostic.message
-    )
-    others = {d.code for d in report.diagnostics} - {"KEY_THROUGH_COMMIT", "REMOTE_UNREACHABLE"}
-    assert others == set(), [d.message for d in report.diagnostics]
-
-
 def test_a_key_through_a_commit_that_sets_some_decisions_has_nothing_missing(
     tmp_path: Path,
 ) -> None:
     """The root reads `out` unpinned, which uses `d` and `e`, and keys only `d` through a
     declaration with a `commit`: the analysis is driven only by that key, and isn't driven under
-    the specification, so no MISSING_DECISION for `e` follows, whose advice, to set it too,
-    KEY_THROUGH_COMMIT's contradicts; nor, as the key drives `old`, any UNDRIVEN_DECLARATION or
-    NOT_BUILT_IN_UNIVERSE on reading it."""
+    the specification, so no MISSING_DECISION for `e` follows."""
     both = DECIDED.replace("decisions:\n  d:\n", "decisions:\n  e:\n    options: {a: {}}\n  d:\n")
     both = both.replace("    decisions: [d]\n", "    decisions: [d, e]\n")
     top = repository(tmp_path / "root", {"astra.yaml": DECIDED, "stage/astra.yaml": both})
     root = keying(f"{{old: {{path: stage, commit: '{head(top)}'}}}}", "old.d: a")
     root = root.replace("    decisions: [", "    inputs: [old.out]\n    decisions: [", 1)
     report = api.validate(repository(top, {"astra.yaml": root}))
-    assert [d.code for d in report.diagnostics] == ["KEY_THROUGH_COMMIT"], [
-        d.message for d in report.diagnostics
-    ]
-
-
-def test_a_key_through_a_commit_in_a_universe_with_no_effective_selection_is_reported(
-    tmp_path: Path,
-) -> None:
-    """`unknown` derives from no universe, so it has no effective selection, but its own keys
-    are still checked by KEY_THROUGH_COMMIT, as by LOOPING_KEY."""
-    top = repository(tmp_path / "root", {"astra.yaml": DECIDED, "stage/astra.yaml": DECIDED})
-    root = keying(f"{{old: {{path: stage, commit: '{head(top)}'}}}}")
-    root += "  unknown:\n    derived_from: nowhere\n    decisions: {old.d: a}\n"
-    report = api.validate(repository(top, {"astra.yaml": root}))
-    assert keyed(report) == [("astra.yaml", "/universes/unknown/decisions", "old.d", None)]
-
-
-def test_reading_an_analysis_from_a_commit_unpinned_suggests_a_pin(
-    tmp_path: Path, library: Path
-) -> None:
-    """Where what is read in a universe of the root is of an analysis from a commit, which no
-    universe here may drive, NOT_BUILT_IN_UNIVERSE and UNDRIVEN_DECLARATION say so: an output
-    is read pinned to one of that analysis's own universes, and a decision isn't used at all.
-    Neither advises driving it, which would break KEY_THROUGH_COMMIT."""
-    top = repository(tmp_path / "root", {"astra.yaml": DECIDED, "stage/astra.yaml": DECIDED})
-    reading = (
-        (OUTPUT % "reading")
-        .removeprefix("outputs:\n")
-        .replace(
-            "    recipe:", "    inputs: [old.out, remote.out]\n    decisions: [old.d]\n    recipe:"
-        )
-    )
-    analyses = (
-        f"{{old: {{path: stage, commit: '{head(top)}'}}, "
-        f"remote: {{url: '{library.as_uri()}', commit: '{head(library)}'}}}}"
-    )
-    report = api.validate(repository(top, {"astra.yaml": keying(analyses, "", reading)}))
-    messages = {
-        (d.code, d.location.pointer): d.message
-        for d in report.diagnostics
-        if d.code in ("NOT_BUILT_IN_UNIVERSE", "UNDRIVEN_DECLARATION")
-    }
-    assert sorted(messages) == [
-        (code, f"/outputs/reading/{at}")
-        for code in ("NOT_BUILT_IN_UNIVERSE", "UNDRIVEN_DECLARATION")
-        for at in ("decisions/0", "inputs/0", "inputs/1")
-    ]
-    output = messages["NOT_BUILT_IN_UNIVERSE", "/outputs/reading/inputs/0"]
-    assert output.endswith(
-        "where that analysis isn't built: it is read through `old`, declared with a `commit`, "
-        "whose analysis is only read, never driven. Pin one of its own universes"
-    )
-    decision = messages["NOT_BUILT_IN_UNIVERSE", "/outputs/reading/decisions/0"]
-    assert decision.endswith("never driven. Use a decision of this analysis instead")
-    remote = messages["UNDRIVEN_DECLARATION", "/outputs/reading/inputs/1"]
-    assert remote.endswith(
-        "through `remote`, declared by `url` and `commit`, whose analysis is only read, never "
-        "driven: pin one of its own universes"
-    )
-    listed = messages["UNDRIVEN_DECLARATION", "/outputs/reading/decisions/0"]
-    assert listed.endswith("never driven: use a decision of this analysis instead")
-    for message in messages.values():
-        assert "Drive one from them" not in message
-        assert "set a decision through it" not in message
-
-
-def test_a_remotes_universe_keying_through_a_commit_is_reported_in_its_file(
-    tmp_path: Path,
-) -> None:
-    """In a remote, the remote's own `u1` keys through `previous`, its own folder at an earlier
-    commit. It is reported in the remote's file at its commit, and nothing in the root's."""
-    remote = repository(tmp_path / "remote", {"astra.yaml": DECIDED})
-    analyses = f"{{previous: {{path: ., commit: '{head(remote)}'}}}}"
-    repository(remote, {"astra.yaml": keying(analyses, "previous.d: a")})
-    at = head(remote)
-    root = declaring(f"{{remote: {{url: '{remote.as_uri()}', commit: '{at}'}}}}")
-    report = api.validate(repository(tmp_path / "root", {"astra.yaml": root}))
-    assert keyed(report) == [("astra.yaml", "/universes/u1/decisions", "previous.d", at)]
-    assert [d.code for d in report.diagnostics if d.location.commit is None] == []
-
-
-SWITCHING = """\
-  chosen:
-    switch: decision1
-    cases: {a: remote.out#va, b: remote.out#vb}
-  reads:
-    type: metric
-    format: json
-    inputs: [chosen]
-    recipe:
-      command: python make.py '{inputs.chosen}' '{output}'
-"""
-"""A switch over a remote's `out`, pinned to each of two of the remote's own universes."""
-
-
-def test_a_switch_over_a_remotes_pinned_results_keeps_key_through_commit(
-    tmp_path: Path, library: Path
-) -> None:
-    """Case 139: a switch's cases read a remote's output pinned to two of its own universes, so
-    each universe of the root reads one of them, and none drives the remote."""
-    universes = "universes:\n  va: {decisions: {d: a}}\n  vb: {decisions: {d: b}}\n"
-    remote = by_url(library, {"astra.yaml": DECIDED + universes})
-    root = keying(f"{{remote: {remote}}}", "", SWITCHING)
-    root += "  u2:\n    decisions: {decision1: b}\n"
-    report = api.validate(repository(tmp_path / "root", {"astra.yaml": root}))
-    assert (report.diagnostics, report.valid) == ((), True)
+    assert [d.code for d in report.diagnostics] == [], [d.message for d in report.diagnostics]
 
 
 # --- Pins ---

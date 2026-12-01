@@ -154,43 +154,10 @@ universes:
         "analyses: {subanalysis: {path: subanalysis}}\n" + OUTPUT,
         "/analyses/subanalysis/path",
     ),
-    "CLASHING_RESULT_NAME": Case(
-        "analyses: {result: {path: subanalysis}}\n" + OUTPUT,
-        "/outputs",
-        {"subanalysis/astra.yaml": MINIMAL},
-    ),
-    "NOT_BUILT_IN_UNIVERSE": Case(
-        """\
-analyses: {subanalysis: {path: subanalysis}}
-outputs:
-  output6:
-    type: metric
-    format: json
-    inputs: [subanalysis.output1]
-    recipe:
-      command: python make.py '{output}'
-universes: {u1: {label: Drives nothing}}
-""",
-        "/outputs/output6/inputs/0",
-        {"subanalysis/astra.yaml": SUBANALYSIS},
-    ),
     "DUPLICATE_ELEMENT": Case(
         "analyses: {subanalysis: {path: subanalysis}, again: {path: subanalysis}}\n"
         + OUTPUT.replace("    recipe:", "    decisions: [subanalysis.decision1]\n    recipe:")
         + "universes: {u1: {decisions: {subanalysis.decision1: a, again.decision1: a}}}\n",
-        "/universes/u1/decisions",
-        {"subanalysis/astra.yaml": SUBANALYSIS},
-    ),
-    "LOOPING_KEY": Case(
-        "analyses: {again: {path: .}}\n"
-        + DECISIONS
-        + "universes: {u1: {decisions: {again.decision1: a}}}\n",
-        "/universes/u1/decisions",
-    ),
-    "KEY_THROUGH_COMMIT": Case(
-        "analyses: {old: {path: subanalysis, commit: '{first}'}}\n"
-        + OUTPUT
-        + "universes: {u1: {decisions: {old.decision1: a}}}\n",
         "/universes/u1/decisions",
         {"subanalysis/astra.yaml": SUBANALYSIS},
     ),
@@ -200,23 +167,6 @@ universes: {u1: {label: Drives nothing}}
         ).replace("decisions: [decision1]", "decisions: [decision1, decision2]")
         + "universes: {u1: {decisions: {decision1: a}}}\n",
         "/universes/u1/decisions",
-    ),
-    "UNDRIVEN_DECLARATION": Case(
-        """\
-analyses:
-  subanalysis: {path: subanalysis}
-  undriven: {path: subanalysis}
-outputs:
-  output6:
-    type: metric
-    format: json
-    inputs: [undriven.output1]
-    recipe:
-      command: python make.py '{output}'
-universes: {u1: {decisions: {subanalysis.decision1: a}}}
-""",
-        "/outputs/output6/inputs/0",
-        {"subanalysis/astra.yaml": SUBANALYSIS},
     ),
     "UNKNOWN_PIN_UNIVERSE": Case(
         DECISIONS
@@ -247,26 +197,6 @@ universes: {u1: {decisions: {decision1: a}}}
 """,
         "/outputs/output2/inputs/0",
     ),
-    "RESULT_IN_TWO_PLACES": Case(
-        """\
-analyses:
-  stage: {path: stage}
-  inner: {path: stage/inner}
-outputs:
-  result:
-    type: metric
-    format: json
-    inputs: [inner.output1]
-    recipe:
-      command: python make.py '{output}'
-universes:
-  u1: {decisions: {stage.inner.decision1: a}}
-  u2: {decisions: {inner.decision1: b}}
-""",
-        "/analyses/inner",
-        {"stage/astra.yaml": MINIMAL + "analyses: {inner: {path: inner}}\n"}
-        | {"stage/inner/astra.yaml": SUBANALYSIS},
-    ),
     "COMMIT_NOT_FOUND": Case(
         f"analyses: {{old: {{path: ., commit: '{ZERO}'}}}}\n" + OUTPUT,
         "/analyses/old/commit",
@@ -294,8 +224,7 @@ def built(top: Path, code: str) -> Path:
 
     - `UNSUPPORTED_SPEC_VERSION` states 0.2; `INPUT_NOT_TRACKED`'s input is written after the
       last commit; `MISSING_INPUT_FILE`'s isn't written;
-    - `COMMIT_NOT_ANCESTOR` declares its top at a commit of another branch;
-    - `KEY_THROUGH_COMMIT` declares its `subanalysis` at the first commit.
+    - `COMMIT_NOT_ANCESTOR` declares its top at a commit of another branch.
 
     `NOT_IN_REPOSITORY` and `MISSING_TOP_ANALYSIS` are made by their test: the one in no
     repository, the other in a folder below the top of one."""
@@ -303,12 +232,12 @@ def built(top: Path, code: str) -> Path:
     root = text(case.root)
     if code == "UNSUPPORTED_SPEC_VERSION":
         root = root.replace("0.1.0", "0.2.0")
-    if "{first}" in root or "{side}" in root:
-        first = head(repository(top, {**case.files, "astra.yaml": MINIMAL}))
+    if "{side}" in root:
+        repository(top, {**case.files, "astra.yaml": MINIMAL})
         git(top, "checkout", "--quiet", "-b", "side")
         side = head(repository(top, {"side.txt": "a commit of another branch\n"}))
         git(top, "checkout", "--quiet", "-")
-        root = root.replace("{first}", first).replace("{side}", side)
+        root = root.replace("{side}", side)
     repository(top, {**case.files, "astra.yaml": root})
     if code == "INPUT_NOT_TRACKED":
         (top / "data").mkdir()

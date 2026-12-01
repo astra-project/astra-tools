@@ -788,8 +788,8 @@ def test_a_result_reached_through_two_chains_has_a_place_for_each_name(tmp_path:
             "python make.py '../results/u1/inner.output1.json' '../results/u1/stage.staged.json'",
         ),
     }
-    # The validator says a result has two names (`RESULT_IN_TWO_PLACES`); no note repeats it.
-    assert {d.code for d in api.validate(top).diagnostics} == {"RESULT_IN_TWO_PLACES"}
+    # Nothing says the result has two names: no diagnostic, and no note.
+    assert api.validate(top).diagnostics == ()
     assert analysis.notes == ()
 
 

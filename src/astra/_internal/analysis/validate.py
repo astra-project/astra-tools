@@ -59,6 +59,12 @@ RETIRED = frozenset(
         "INCOMPATIBLE_OPTIONS",
         "UNUSED_DECISION",
         "INACTIVE_DECISION",
+        "LOOPING_KEY",
+        "UNDRIVEN_DECLARATION",
+        "KEY_THROUGH_COMMIT",
+        "NOT_BUILT_IN_UNIVERSE",
+        "RESULT_IN_TWO_PLACES",
+        "CLASHING_RESULT_NAME",
     }
 )
 """The validator codes of astra-spec 0.1.0rc2's catalogue that astra-spec #131 removes, which this

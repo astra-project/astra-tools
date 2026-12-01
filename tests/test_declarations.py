@@ -1,6 +1,6 @@
-"""Declared analyses: `DECLARATION_OUTSIDE_REPOSITORY`, `MISSING_DECLARED_ANALYSIS` for
-declarations by path, and `CLASHING_RESULT_NAME`, with what an invalid declared file and a
-declaration that can't be read leave unchecked."""
+"""Declared analyses: `DECLARATION_OUTSIDE_REPOSITORY` and `MISSING_DECLARED_ANALYSIS` for
+declarations by path, with what an invalid declared file and a declaration that can't be read
+leave unchecked; and the ids a declaration may share."""
 
 from __future__ import annotations
 
@@ -122,32 +122,23 @@ def test_an_invalid_declared_file_is_there_and_its_declarations_arent_followed(
     assert found(report) == [("UNKNOWN_FIELD", "sub/astra.yaml", "", "name")]
 
 
-# --- CLASHING_RESULT_NAME ---
+# --- ids ---
 
 
-def test_an_output_sharing_its_id_with_a_declaration_breaks_clashing_result_name(
-    tmp_path: Path,
-) -> None:
-    """Reported at the output, with the declaration as a related place, in whichever file of
-    the stack has both."""
+def test_an_output_may_share_its_id_with_a_declaration(tmp_path: Path) -> None:
+    """An output and a declaration of one analysis may share an id, in whichever file of the
+    stack has both."""
     files = {
         "astra.yaml": declaring("{sub: {path: sub}}", "sub"),
         "sub/astra.yaml": declaring("{parent: {path: ..}}", "parent"),
     }
     report = api.validate(repository(tmp_path, files))
-    assert found(report) == [
-        ("CLASHING_RESULT_NAME", "astra.yaml", "/outputs", "sub"),
-        ("CLASHING_RESULT_NAME", "sub/astra.yaml", "/outputs", "parent"),
-    ]
-    related = report.diagnostics[0].related
-    assert [(r.file, r.pointer, r.key, r.line) for r in related] == [
-        ("astra.yaml", "/analyses", "sub", 8)
-    ]
+    assert (report.diagnostics, report.valid) == ((), True)
 
 
 def test_ids_of_other_kinds_may_be_the_same(tmp_path: Path) -> None:
-    """Only an input and an output, and an output and a declaration, never share an id; a
-    decision may share one with a declaration."""
+    """Only an input and an output never share an id; a decision may share one with a
+    declaration."""
     text = declaring("{sub: {path: sub}}") + "decisions:\n  sub:\n    options: {a: {}}\n"
     files = {"astra.yaml": text, "sub/astra.yaml": MINIMAL}
     assert found(api.validate(repository(tmp_path, files))) == []

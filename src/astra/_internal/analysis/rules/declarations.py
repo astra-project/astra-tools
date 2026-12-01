@@ -1,7 +1,6 @@
 """Declared analyses: a declaration's `path` stays inside the repository
 (`DECLARATION_OUTSIDE_REPOSITORY`) and names a folder holding an `astra.yaml` file, reached
-through no symlink (`MISSING_DECLARED_ANALYSIS`); no output shares its id with a declaration of
-its analysis (`CLASHING_RESULT_NAME`).
+through no symlink (`MISSING_DECLARED_ANALYSIS`).
 
 A declaration whose analysis can't be got isn't checked by `MISSING_DECLARED_ANALYSIS`:
 binding gives each declaration one outcome (`stack.Outcome`). With a `commit`, the folder
@@ -16,13 +15,11 @@ from collections.abc import Iterator
 from astra._internal.analysis.rules.context import Context
 from astra.model.diagnostic import Diagnostic
 
-CODES = frozenset(
-    {"DECLARATION_OUTSIDE_REPOSITORY", "MISSING_DECLARED_ANALYSIS", "CLASHING_RESULT_NAME"}
-)
+CODES = frozenset({"DECLARATION_OUTSIDE_REPOSITORY", "MISSING_DECLARED_ANALYSIS"})
 
 
 def check(context: Context) -> Iterator[Diagnostic]:
-    for member, analysis in context.stack.determined():
+    for member, _ in context.stack.determined():
         for declaration in member.declarations.values():
             path, commit = declaration.declared.path, declaration.declared.commit
             field = "url" if path is None else "path"
@@ -44,12 +41,3 @@ def check(context: Context) -> Iterator[Diagnostic]:
                     "file (a symlink, or a path through one, is never followed)"
                 )
                 yield context.diagnostic("MISSING_DECLARED_ANALYSIS", message, at)
-        for id_ in analysis.outputs:
-            if id_ in analysis.analyses:
-                message = (
-                    f"the output `{id_}` shares its id with a declaration, so their results' "
-                    "places could be the same: rename one"
-                )
-                output = context.at(member.identity, ("outputs",), id_)
-                declared = context.at(member.identity, ("analyses",), id_)
-                yield context.diagnostic("CLASHING_RESULT_NAME", message, output, [declared])

@@ -9,8 +9,7 @@ names no universe or one with no effective selection, nor where the target is on
 undetermined in that universe: there the cause is reported. The second is judged on the pins the
 root's run follows (`Run.pins`), with the universe's own use from its own analysis's run, so
 that a decision it uses itself is left to `MISSING_DECISION`, reported in its own file; not for
-a decision whose use there is undetermined, nor for one of an analysis not built there, which
-`NOT_BUILT_IN_UNIVERSE` judges.
+a decision whose use there is undetermined, nor for one of an analysis not built there.
 """
 
 from __future__ import annotations

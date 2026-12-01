@@ -219,67 +219,6 @@ def test_a_must_found_only_as_its_own_root_isnt_reported(tmp_path: Path) -> None
     assert (report.diagnostics, report.valid) == ((), True)
 
 
-HIDING = """\
-spec_version: "0.1.0"
-analyses:
-  lib: {{path: lib, commit: '{first}'}}
-decisions:
-  d:
-    options: {{a: {{}}, b: {{}}}}
-outputs:
-  other:
-    type: metric
-    format: json
-    decisions: [d]
-    recipe:
-      command: python make.py '{{decisions.d}}' '{{output}}'
-  hidden:
-    type: metric
-    format: json
-    inputs: [lib.out]
-    recipe:
-      command: python make.py '{{inputs.lib.out}}' '{{output}}'
-  sw:
-    switch: d
-    cases: {{a: other, b: hidden}}
-universes:
-  v1:
-    decisions: {{d: a}}
-"""
-"""An analysis whose `hidden`, which only `sw`'s case for `b` names, reads `lib.out`, of a `lib`
-declared at a commit: its own `v1` takes `a`, so its own pass never reaches `hidden`."""
-
-PINNING_HIDDEN = """\
-spec_version: "0.1.0"
-analyses:
-  remote: {{url: '{url}', commit: '{commit}'}}
-outputs:
-  result:
-    type: metric
-    format: json
-    inputs: [remote.hidden#v1]
-    recipe:
-      command: python make.py '{{inputs.remote.hidden#v1}}' '{{output}}'
-"""
-"""A root that reads `remote`'s `hidden` pinned to `remote`'s own `v1`."""
-
-
-def test_a_must_found_only_under_this_root_is_reported_at_its_place(tmp_path: Path) -> None:
-    """`remote` is valid as its own root: its own pass never reaches `hidden`. Under this root,
-    which reads `hidden` in `remote`'s `v1`, `hidden` reads `lib.out` where `lib`, an analysis
-    from a commit, isn't built. Those `MUST`s are reported at their place in the commit's file,
-    under their own codes, with no related place."""
-    remote = tmp_path / "remote"
-    first = commit(remote, {"astra.yaml": MINIMAL, "lib/astra.yaml": LIBRARY})
-    head = commit(remote, {"astra.yaml": HIDING.format(first=first)})
-    assert api.validate(remote).diagnostics == ()
-    text = PINNING_HIDDEN.format(url=remote.as_uri(), commit=head)
-    report = api.validate(repository(tmp_path / "root", {"astra.yaml": text}))
-    place = ("astra.yaml", "/outputs/hidden/inputs/0", head)
-    assert found(report) == {("NOT_BUILT_IN_UNIVERSE", *place), ("UNDRIVEN_DECLARATION", *place)}
-    assert all(diagnostic.related == () for diagnostic in report.diagnostics)
-
-
 def test_a_file_whose_version_has_no_schema_is_reported_at_its_commit(
     broken: api.ValidationReport, upstream: dict[str, str]
 ) -> None:

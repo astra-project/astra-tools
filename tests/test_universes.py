@@ -247,7 +247,6 @@ spec_version: "0.1.0"
 analyses:
   subanalysis: {path: subanalysis}
   again: {path: subanalysis}
-  self: {path: .}
 decisions:
   decision1:
     options: {a: {}, b: {}}
@@ -265,7 +264,7 @@ universes:
     decisions: {decision1: a, decision2: a}
   unknown:
     derived_from: u9
-    decisions: {subanalysis.decision1: a, again.decision1: a, self.decision1: a, decision2: z}
+    decisions: {subanalysis.decision1: a, again.decision1: a, decision2: z}
 """
 """A universe with no effective selection whose own keys break each rule still checked on them,
 and are the only ones through `subanalysis` and `again`, two declarations of one folder."""
@@ -275,15 +274,14 @@ def test_a_universe_with_no_effective_selection_checks_and_drives_by_its_own_key
     tmp_path: Path,
 ) -> None:
     """`unknown` has no effective selection, but UNKNOWN_OPTION
-    (`decision2: z`), DUPLICATE_ELEMENT (`again.decision1` spells `subanalysis.decision1`) and
-    LOOPING_KEY (`self.decision1`) are still checked on its own `decisions`; and driving counts
-    them, so the root's universes drive `subanalysis` and `again`, and `u1`, which leaves
-    `subanalysis`'s `decision1` unset, breaks MISSING_DECISION."""
+    (`decision2: z`) and DUPLICATE_ELEMENT (`again.decision1` spells `subanalysis.decision1`) are
+    still checked on its own `decisions`; and driving counts them, so the root's universes drive
+    `subanalysis` and `again`, and `u1`, which leaves `subanalysis`'s `decision1` unset, breaks
+    MISSING_DECISION."""
     top = repository(tmp_path, {**FILES, "astra.yaml": NO_SELECTION})
     report = api.validate(top)
     assert sorted((d.code, d.location.pointer, d.location.key) for d in report.diagnostics) == [
         ("DUPLICATE_ELEMENT", "/universes/unknown/decisions", "again.decision1"),
-        ("LOOPING_KEY", "/universes/unknown/decisions", "self.decision1"),
         ("MISSING_DECISION", "/universes/u1/decisions", None),
         ("UNKNOWN_DERIVED_FROM", "/universes/unknown/derived_from", None),
         ("UNKNOWN_OPTION", "/universes/unknown/decisions/decision2", None),

@@ -290,7 +290,7 @@ def test_an_artifact_on_a_switch_whose_case_names_nothing_or_cycles_isnt_judged(
         ("{sub: {path: bad}}", ["UNKNOWN_FIELD"]),
         (
             f"{{sub: {{url: 'file:///nowhere/r.git', commit: '{'0' * 40}'}}}}",
-            ["REMOTE_UNREACHABLE", "KEY_THROUGH_COMMIT"],
+            ["REMOTE_UNREACHABLE"],
         ),
     ],
 )
@@ -298,9 +298,7 @@ def test_no_address_through_an_undetermined_analysis_is_checked(
     tmp_path: Path, analyses: str, codes: list[str]
 ) -> None:
     """In the files that declare an undetermined analysis, no address through that declaration
-    is checked; the declaration's own code is reported, and the rules on what kind of
-    declaration it is still apply: the key `sub.decision1` through a `url` breaks
-    KEY_THROUGH_COMMIT."""
+    is checked; the declaration's own code is reported."""
     text = (
         KEPT.replace(
             "analyses:\n  sub: {path: sub}\n  again: {path: ./sub/}\n  self: {path: .}\n",
