@@ -9,8 +9,8 @@ A checker reads records only through planned results, which the resolved analysi
   commit it names (`MISSING_RECORD_INPUTS`). Each leaves the result `missing`, and the last two
   are checked only on a record that breaks neither of the first two;
 - the result is then `stale` where something `STALE_RESULT` compares has changed since the
-  record's commit, the stack as it was there bound through a CommitReader, from the folder of
-  the analysis the result belongs to, or where that commit can't be read or has no such output;
+  record's commit, the stack as it was there bound through a CommitReader, from the top of its
+  repository, or where that commit can't be read or has no such output;
   for each switch an entry reads through, that is the decision it switches on, the option
   selected for it where it is read and the case it takes, whatever bytes result (Results *made
   from*); otherwise it is `unchanged`;
@@ -36,7 +36,6 @@ that cites a planned result. Each input's bytes are reported as a result's are, 
 
 from __future__ import annotations
 
-import posixpath
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 
@@ -145,9 +144,9 @@ def _evidence(resolved: Resolved, statuses: Mapping[str, Status]) -> Iterator[Ev
 class _Then:
     """A result as the commit its record names has it."""
 
-    context: Context  # the stack bound there, from the folder of the analysis it belongs to
-    output: Element  # the output its name names there
-    universe: Element | None  # its universe there; None for a result built once
+    context: Context  # the stack bound there, from the top of its repository
+    output: Element  # its output there, by its analysis's folder and its id
+    universe: Element | None  # its universe there, the top's; None for a result built once
     selection: Selection | None  # its universe's effective selection there; None for a result
     # built once, and where that universe has none
 
@@ -162,7 +161,7 @@ class _Checker:
         self.contract = contract
         self.remotes = remotes
         self.standins = standins.registered()
-        self._bound: dict[tuple[Repository, str, str], Context | str] = {}
+        self._bound: dict[tuple[Repository, str], Context | str] = {}
         self._found: dict[tuple[Identity, str], tuple[Found, hashing.Digest | None]] = {}
 
     def place(
@@ -220,53 +219,44 @@ class _Checker:
         return Status(state, bytes_, record, tuple(why), tuple(stale))
 
     def _then(self, planned: Planned, place: Place, record: ProvenanceRecord) -> _Then | str:
-        """`planned` as the commit `record` names has it: the stack bound there, from the folder
-        of the analysis it belongs to, the output its name at `place` names there, and its
-        universe's effective selection there; or why that can't be read, which leaves it
+        """`planned` as the commit `record` names has it: the stack bound there from the top of
+        its repository, its output there, by its analysis's folder and its id, and the effective
+        selection there of its universe, the top's; or why that can't be read, which leaves it
         `stale`."""
         commit = record.generated_by.commit
         member = self.stack.analyses[planned.owner]
-        repo, folder = member.reader.repo, member.identity.folder
+        repo = member.reader.repo
         assert repo is not None  # NOT_IN_REPOSITORY
-        key = (repo, commit, folder)
-        if key not in self._bound:
-            self._bound[key] = self._bind(repo, commit, folder, member.url)
-        context = self._bound[key]
+        if (repo, commit) not in self._bound:
+            self._bound[repo, commit] = self._bind(repo, commit, member.url)
+        context = self._bound[repo, commit]
         if isinstance(context, str):
             return context
-        output = context.stack.element(place.name, "output")
-        if output is None:
-            return (
-                f"at {commit[:12]}, the commit the record names, `{place.name}` names no output, "
-                "so what the result was made from can't be compared"
-            )
+        top = context.stack.root
+        analysis = Identity(planned.output.analysis.folder, top.commit)
+        output = Element(analysis, "output", planned.output.id)
+        if output not in context.written:  # every output of a valid file there
+            return f"at {commit[:12]}, the record's commit, `{place.name}` is no output: rebuild it"
         universe, selection = None, None
         if planned.universe is not None:
-            universe = Element(context.stack.root, "universe", planned.universe.id)
+            universe = Element(top, "universe", planned.universe.id)
             selection = context.selections.get(universe)
         return _Then(context, output, universe, selection)
 
-    def _bind(self, repo: Repository, commit: str, folder: str, url: str | None) -> Context | str:
+    def _bind(self, repo: Repository, commit: str, url: str | None) -> Context | str:
         """The stack as it is at `commit` of `repo`, got from `url` where it is a remote's, from
-        the analysis in `folder`; or why it can't be read there."""
+        the top of the repository; or why it can't be read there."""
         got = repo.has_commit(commit) if url is None else self.remotes.get(url, commit) is not None
         if not got:
-            where = "the repository that holds its analysis" if url is None else f"`{url}`"
-            return (
-                f"the record names the commit `{commit}`, which {where} hasn't, so what the "
-                "result was made from can't be compared"
-            )
+            where = "its analysis's repository" if url is None else f"`{url}`"
+            return f"{where} hasn't the record's commit `{commit}`: rebuild it"
         reader = CommitReader(repo, commit, url, self.remotes)
-        file = posixpath.join(folder, "astra.yaml")
-        entry = reader.stat(file)
+        entry = reader.stat("astra.yaml")
         if entry is not None and entry.kind == "file":
-            stack, _ = bind(reader, folder, self.catalogue, self.remotes)
+            stack, _ = bind(reader, "", self.catalogue, self.remotes)
             if stack is not None:
                 return Context(stack, self.catalogue)
-        return (
-            f"at {commit[:12]}, the commit the record names, {file} isn't a valid astra.yaml, so "
-            "what the result was made from can't be compared"
-        )
+        return f"at {commit[:12]}, the record's commit, astra.yaml isn't valid: rebuild it"
 
     def _inputs(self, record: ProvenanceRecord, then: _Then, at: Location) -> Iterator[Diagnostic]:
         """`MISSING_RECORD_INPUTS`: one item of the record's `inputs` for each entry its output

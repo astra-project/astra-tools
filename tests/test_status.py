@@ -4,10 +4,11 @@ that isn't what it was made from (`Status.stale_inputs`), which is all a runner 
 `api.status`, its report as JSON, and `astra status`.
 
 The stacks are the worked example, built as a runner builds it (`conftest.build`); an `inner`
-reached through `inner` and `stage.inner`; an analysis from a commit, read through its records;
-and astra-spec's record fixtures, at a planned result's place. At the end, every check code of
-rules.json has a case that breaks it, and each edit of the worked example in `EDITS`, its
-records committed, gives the effects it lists.
+reached through `inner` and `stage.inner`; a sub-analysis whose decision the top's universes
+set; an analysis from a commit, read through its records; and astra-spec's record fixtures, at
+a planned result's place. At the end, every check code of rules.json has a case that breaks it,
+and each edit of the worked example in `EDITS`, its records committed, gives the effects it
+lists.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from tests.conftest import (
     build,
     by_url,
     git,
+    head,
     owner,
     remake,
     repository,
@@ -307,7 +309,7 @@ def test_a_record_whose_commit_cant_be_read_makes_its_result_stale(worked: Path)
     report = api.status(worked)
     assert statuses(report)["output2"] == ("stale", "present")
     assert codes(report, "output2") == ["STALE_RESULT"]
-    assert "`output2` names no output" in messages(report, "output2")[0]
+    assert "`output2` is no output" in messages(report, "output2")[0]
 
 
 # --- STALE_RESULT: when a result is unchanged ---
@@ -697,6 +699,86 @@ def test_evidence_citing_a_result_by_either_name_gets_that_results_status(pair: 
     (evidence,) = api.status(pair).evidence
     assert evidence.state == "missing"
     assert [d.code for d in evidence.why] == ["STALE_EVIDENCE"]
+
+
+# --- A sub-analysis's results, compared from the top of the repository ---
+
+
+PICKING = """\
+spec_version: "0.1.0"
+inputs:
+  first: {path: first.csv}
+  second: {path: second.csv}
+decisions:
+  d:
+    options: {a: {}, b: {}}
+switches:
+  pick:
+    decision: d
+    cases: {a: first, b: second}
+outputs:
+  out:
+    type: metric
+    format: json
+    decisions: [d]
+    recipe:
+      command: python make.py '{decisions.d}' '{output}'
+  picked:
+    type: metric
+    format: json
+    inputs: [pick#u1]
+    recipe:
+      command: python make.py {inputs} '{output}'
+"""
+"""A sub-analysis whose decision `d` is set in the universes of the top of its repository:
+`out` lists it, and `picked`, built once, reads `pick`, which switches on it, pinned to `u1`."""
+
+READS_PICKING = """\
+spec_version: "0.1.0"
+analyses:
+  stage: {path: stage}
+outputs:
+  result:
+    type: metric
+    format: json
+    inputs: [stage.out#u1, stage.picked]
+    recipe:
+      command: python make.py {inputs} '{output}'
+universes:
+  u1: {decisions: {stage.d: a}}
+"""
+
+
+def test_a_sub_analysiss_result_is_compared_with_its_records_commit_from_the_top(
+    tmp_path: Path,
+) -> None:
+    """A result is compared with the stack at its record's commit bound from the top of its
+    repository, whose universes set a sub-analysis's decisions and name its pins. `stage`'s
+    `picked`, built once and recorded in `stage`'s folder, is unchanged as built, as `pick#u1`
+    names the top's `u1`. Once `u1` selects `b` for `stage.d`, `out#u1` is stale by its
+    decision, `picked` by the option `pick` takes and the other input its case reads, and
+    `result` only through both."""
+    files = {
+        "astra.yaml": READS_PICKING,
+        "stage/astra.yaml": PICKING,
+        "stage/first.csv": "1\n",
+        "stage/second.csv": "2\n",
+    }
+    top = repository(tmp_path, files)
+    build(top)
+    assert {state for state, _ in statuses(api.status(top)).values()} == {"unchanged"}
+    (top / "astra.yaml").write_text(READS_PICKING.replace("stage.d: a", "stage.d: b"))
+    report = api.status(top)
+    commit = head(top)[:12]
+    assert {id_: messages(report, id_) for id_ in report.statuses} == {
+        "stage.out#u1": [f"`d` selects `b` in `u1`, where it selected `a` at {commit}"],
+        "stage:picked": [
+            f"`pick` switches on `d`, which selects `b` in `u1`, where it selected `a` at {commit}",
+            "the content of `pick#u1`, stage/second.csv, isn't what the recipe read",
+        ],
+        "result": [],
+    }
+    assert report.statuses["result"].stale_inputs == ("stage.out#u1", "stage.picked")
 
 
 # --- Results from a commit ---
