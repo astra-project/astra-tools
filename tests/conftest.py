@@ -71,10 +71,8 @@ GIT = (
     "user.email=tests@astra.invalid",
     "-c",
     "commit.gpgsign=false",
-    "-c",
-    "protocol.file.allow=always",
 )
-"""git, with an identity of its own, never signing, and free to add a local submodule."""
+"""git, with an identity of its own, and never signing."""
 
 
 def git(top: Path, *args: str) -> str:

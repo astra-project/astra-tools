@@ -1,8 +1,8 @@
 """Analyses from another commit or repository: `COMMIT_NOT_FOUND`, `COMMIT_NOT_ANCESTOR`,
 `REMOTE_UNREACHABLE` and `DECLARED_ANALYSIS_INVALID`; `MISSING_DECLARED_ANALYSIS`,
-`DECLARATION_OUTSIDE_REPOSITORY`, `RESERVED_PATH` and `INPUT_NOT_TRACKED` where they meet a
-commit; identity, gitlinks crossed at a commit, and what a declaration that can't be read leaves
-unchecked. Another local repository, reached by a `file://` URL, stands for a remote."""
+`DECLARATION_OUTSIDE_REPOSITORY`, `RESERVED_PATH` and `MISSING_INPUT_FILE` where they meet a
+commit; and what a declaration that can't be read leaves unchecked. Another local repository,
+reached by a `file://` URL, stands for a remote."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from astra._internal.results.history import History
 from astra._internal.sources.reader import worktree
 from astra._internal.sources.remote import Remotes
 from astra.cli import main
-from tests.conftest import MINIMAL, git, repository
+from tests.conftest import MINIMAL, git, head, repository
 
 NOWHERE = "file:///nowhere/at/all.git"
 """A remote no commit can be got from."""
@@ -436,7 +436,6 @@ def history(
     """A root declaring its own folder, and others, at commits of its own repository, each for
     a way of breaking a rule there."""
     top = tmp_path_factory.mktemp("history")
-    data = repository(tmp_path_factory.mktemp("data"), {"x.csv": "1\n"})
     commits = {"base": commit(top, {"astra.yaml": MINIMAL})}
     git(top, "switch", "--quiet", "--create", "side")
     commits["side"] = commit(top, {"astra.yaml": MINIMAL + "label: side\n"})
@@ -444,7 +443,8 @@ def history(
     commits["reserved"] = commit(
         top, {"astra.yaml": reading({"x": "results/x.csv"}), "results/x.csv": "1\n"}
     )
-    git(top, "submodule", "--quiet", "add", str(data), "data")
+    data = repository(top / "data", {"x.csv": "1\n"})
+    git(top, "update-index", "--add", "--cacheinfo", f"160000,{head(data)},data")
     commits["submodule"] = commit(top, {"astra.yaml": reading({"x": "data/x.csv"})})
     commits["inner"] = commit(
         top, {"astra.yaml": declaring(f"{{gone: {{path: ., commit: '{ZERO}'}}}}")}
@@ -515,18 +515,17 @@ def test_a_folder_read_at_its_commit(history: tuple[api.ValidationReport, dict[s
     assert not any(item[2] in ("/analyses/later", "/analyses/up") for item in found(report))
 
 
-def test_reserved_path_and_input_not_tracked_at_a_commit(
+def test_reserved_path_and_missing_input_file_at_a_commit(
     history: tuple[api.ValidationReport, dict[str, str]],
 ) -> None:
     """Read at a commit: an input in `results/` (RESERVED_PATH), and one in a plain data
-    submodule, which is no file of that commit's tree, reached through no gitlink
-    (INPUT_NOT_TRACKED), though a path that looks for a file goes on through the gitlink, so it
-    is no MISSING_INPUT_FILE; each reported twice, once as DECLARED_ANALYSIS_INVALID."""
+    submodule, which is no file of that commit's tree, as a path through a gitlink names nothing
+    there (MISSING_INPUT_FILE); each reported twice, once as DECLARED_ANALYSIS_INVALID."""
     report, commits = history
     assert found(report) >= {
         ("RESERVED_PATH", "astra.yaml", "/inputs/x/path", commits["reserved"]),
         ("DECLARED_ANALYSIS_INVALID", "astra.yaml", "/analyses/reserved", None),
-        ("INPUT_NOT_TRACKED", "astra.yaml", "/inputs/x/path", commits["submodule"]),
+        ("MISSING_INPUT_FILE", "astra.yaml", "/inputs/x/path", commits["submodule"]),
         ("DECLARED_ANALYSIS_INVALID", "astra.yaml", "/analyses/submodule", None),
     }
 
@@ -577,104 +576,3 @@ def test_an_earlier_commit_of_the_history_keeps_every_rule(tmp_path: Path) -> No
     commit(top, {"astra.yaml": text}, remove=("data/old.csv", "stage/astra.yaml"))
     report = api.validate(top)
     assert (report.diagnostics, report.valid) == ((), True)
-
-
-def test_the_repository_that_holds_a_file_in_a_submodule_is_the_submodules(
-    tmp_path: Path,
-) -> None:
-    """For a file in a submodule, COMMIT_NOT_FOUND and COMMIT_NOT_ANCESTOR read the submodule's
-    own repository, where HEAD is the submodule's."""
-    library = tmp_path / "library"
-    first = commit(library, {"astra.yaml": MINIMAL})
-    commit(library, {"astra.yaml": MINIMAL + "label: later\n"})
-    top = repository(tmp_path / "root", {"astra.yaml": declaring("{lib: {path: lib}}")})
-    git(top, "submodule", "--quiet", "add", str(library), "lib")
-    own = commit(top, {})
-    text = declaring(
-        f"{{older: {{path: ., commit: '{first}'}}, root: {{path: ., commit: '{own}'}}}}"
-    )
-    (top / "lib" / "astra.yaml").write_text(text)
-    assert found(api.validate(top)) == {
-        ("COMMIT_NOT_FOUND", "lib/astra.yaml", "/analyses/root/commit", None)
-    }
-
-
-# --- gitlinks at a commit, and identity ---
-
-
-@pytest.fixture(scope="module")
-def linked(
-    shared_cache: None, tmp_path_factory: pytest.TempPathFactory
-) -> tuple[api.ValidationReport, Path]:
-    """A root whose submodule `lib` holds an invalid analysis, declared at a commit through the
-    gitlink and by its own URL; a commit whose `.gitmodules` gives a URL nothing answers, whose
-    gitlink's commit the submodule's checkout holds; and a later one whose gitlink pins a
-    commit the checkout hasn't."""
-    library = tmp_path_factory.mktemp("library")
-    pinned = commit(library, {"astra.yaml": UNRESOLVED})
-    top = repository(tmp_path_factory.mktemp("root"), {"astra.yaml": MINIMAL})
-    git(top, "submodule", "--quiet", "add", str(library), "lib")
-    through = commit(top, {})
-    git(top, "config", "--file", ".gitmodules", "submodule.lib.url", NOWHERE)
-    moved = commit(top, {})
-    later = commit(library, {"astra.yaml": MINIMAL})
-    git(top, "update-index", "--cacheinfo", f"160000,{later},lib")
-    git(top, "commit", "--quiet", "--message", "later")
-    gone = git(top, "rev-parse", "HEAD").strip()
-    analyses = (
-        f"{{then: {{path: lib, commit: '{through}'}}, again: {{url: '{library.as_uri()}', "
-        f"commit: '{pinned}'}}, moved: {{path: lib, commit: '{moved}'}}, "
-        f"gone: {{path: lib, commit: '{gone}'}}}}"
-    )
-    (top / "astra.yaml").write_text(declaring(analyses, "[moved.result, gone.result]"))
-    return api.validate(top), library
-
-
-def test_a_path_through_a_gitlink_at_a_commit_is_read_in_the_submodule(
-    linked: tuple[api.ValidationReport, Path],
-) -> None:
-    """A path to the top of a submodule, read at a commit, names the same analysis as a `url`
-    declaration of the submodule's repository at the commit the gitlink pins: its rule broken
-    is reported once, in the submodule's file at that commit, read in the submodule's checkout,
-    which holds it, so got from no remote; and each declaration is judged invalid."""
-    report, _ = linked
-    inside = [d for d in report.diagnostics if d.location.commit is not None]
-    assert [(d.code, d.location.file, d.location.url) for d in inside] == [
-        ("UNRESOLVED_ADDRESS", "astra.yaml", None)
-    ]
-    invalid = {item[2] for item in found(report) if item[0] == "DECLARED_ANALYSIS_INVALID"}
-    assert invalid == {"/analyses/then", "/analyses/again", "/analyses/moved"}
-
-
-def test_a_gitlinks_commit_a_local_repository_holds_counts_as_got(
-    linked: tuple[api.ValidationReport, Path],
-) -> None:
-    """A gitlink's commit that the submodule's checkout holds is got before any fetch, though
-    the URL `.gitmodules` gives at `moved` answers nothing. One the checkout hasn't is got from
-    that URL, so at `gone` it can't be got (REMOTE_UNREACHABLE); its analysis is undetermined,
-    and the address through it isn't checked."""
-    report, _ = linked
-    assert ("DECLARED_ANALYSIS_INVALID", "astra.yaml", "/analyses/moved", None) in found(report)
-    root = {item for item in found(report) if item[3] is None}
-    assert {item for item in root if item[2].startswith(("/analyses/gone", "/outputs"))} == {
-        ("REMOTE_UNREACHABLE", "astra.yaml", "/analyses/gone", None)
-    }
-    assert len(report.diagnostics) == 5
-
-
-def test_a_relative_submodule_url_is_resolved_as_git_resolves_it(tmp_path: Path) -> None:
-    """`../library` resolves against the remote a commit was got from, and, for a local commit
-    with no remote, against its repository's folder, where the submodule isn't checked out to
-    hold the commit."""
-    commit(tmp_path / "library", {"astra.yaml": MINIMAL})
-    remote = repository(tmp_path / "remote", {"astra.yaml": declaring("{lib: {path: lib}}")})
-    git(remote, "submodule", "--quiet", "add", "../library", "lib")
-    pinned = commit(remote, {})
-    text = declaring(
-        f"{{remote: {{url: '{remote.as_uri()}', commit: '{pinned}'}}}}", "[remote.lib.result]"
-    )
-    assert api.validate(repository(tmp_path / "root", {"astra.yaml": text})).diagnostics == ()
-    text = declaring(f"{{local: {{path: lib, commit: '{pinned}'}}}}", "[local.result]")
-    git(remote, "submodule", "--quiet", "deinit", "--force", "lib")
-    (remote / "astra.yaml").write_text(text)
-    assert api.validate(remote).diagnostics == ()

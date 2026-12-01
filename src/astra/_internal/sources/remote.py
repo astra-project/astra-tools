@@ -5,10 +5,6 @@ its blobs (`git fetch --filter=blob:none`) and kept by a ref of its own, so that
 fetched once: a commit kept from an earlier fetch counts as got.
 Authentication is git's, and git never waits for a password. Offline, nothing is
 fetched.
-
-A gitlink's commit that the submodule's checkout holds is read there before any fetch;
-otherwise it is got from the URL its `.gitmodules` gives, a relative one resolved as git
-resolves it.
 """
 
 from __future__ import annotations
@@ -31,17 +27,9 @@ class Remotes:
     offline: bool = False  # fetch nothing: read only the commits kept from earlier fetches
     _got: dict[tuple[str, str], Repository | None] = field(default_factory=dict, repr=False)
 
-    def get(
-        self, url: str | None, commit: str, local: Repository | None = None
-    ) -> Repository | None:
-        """The repository to read `commit` in: `local`, a local repository that may hold it,
-        where it does; or else the store of `url`, holding it, kept or fetched now. None where
-        the commit can't be got (astra-tools' `REMOTE_UNREACHABLE`)."""
-        # A gitlink's commit the submodule's checkout holds counts as got, before any fetch.
-        if local is not None and local.has_commit(commit):
-            return local
-        if url is None:
-            return None
+    def get(self, url: str, commit: str) -> Repository | None:
+        """The store of `url`, holding `commit`, kept or fetched now; None where the commit
+        can't be got (astra-tools' `REMOTE_UNREACHABLE`)."""
         if (url, commit) not in self._got:
             store = _store(url)
             got = store.has_commit(commit) or (not self.offline and store.fetch(commit))
@@ -69,23 +57,3 @@ def _store(url: str) -> Repository:
         except OSError:  # another process made it first
             shutil.rmtree(made)
     return Repository(path)
-
-
-def resolve(base: str, url: str) -> str:
-    """`url`, a submodule's URL as `.gitmodules` gives it, resolved as git resolves it: one that
-    starts `./` or `../` is relative to `base`, its superproject's remote, each `../` removing
-    the last segment of `base`, and the last `:` of an scp-like `host:path` where it has no `/`
-    left; any other is as written."""
-    if not url.startswith(("./", "../")):
-        return url
-    base, colon = base.removesuffix("/"), False
-    while url.startswith(("./", "../")):
-        if url.startswith("./"):
-            url = url[2:]
-            continue
-        url = url[3:]
-        cut = base.rfind("/")
-        if cut < 0 and ":" in base:
-            cut, colon = base.rfind(":"), True
-        base = base[:cut] if cut >= 0 else "."
-    return f"{base}{':' if colon else '/'}{url}".removesuffix("/")

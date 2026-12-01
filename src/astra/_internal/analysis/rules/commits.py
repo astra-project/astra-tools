@@ -67,10 +67,9 @@ def check(context: Context) -> Iterator[Diagnostic]:
                     if (url, commit) == declaration.unreachable
                     else f"`{id_}` leads to the commit `{commit}`, which"
                 )
-                where = f"from `{url}`" if url else "(`.gitmodules` gives its submodule no URL)"
                 message = (
-                    f"{what} can't be fetched {where}, and no earlier fetch kept it: check the "
-                    "URL and the commit, and that git can reach the remote (with --offline, "
+                    f"{what} can't be fetched from `{url}`, and no earlier fetch kept it: check "
+                    "the URL and the commit, and that git can reach the remote (with --offline, "
                     "nothing is fetched)"
                 )
                 at = context.at(member.identity, ("analyses", id_))
@@ -84,7 +83,8 @@ def _ancestor(context: Context, member: Member, declaration: Declaration) -> Ite
     commit is an ancestor of the one the declaration is in, or in the working tree of HEAD."""
     commit = declaration.declared.commit
     assert commit is not None
-    holder, _ = member.reader.holding(member.identity.folder)
+    holder = member.reader.repo
+    assert holder is not None  # NOT_IN_REPOSITORY
     descendant = member.identity.commit or holder.head()
     if descendant is None or holder.is_ancestor(commit, descendant):
         return
@@ -139,7 +139,7 @@ def _through(stack: Stack, declaration: Declaration) -> list[Identity]:
     return found
 
 
-def _unreachable(stack: Stack, declaration: Declaration) -> list[tuple[str | None, str]]:
+def _unreachable(stack: Stack, declaration: Declaration) -> list[tuple[str, str]]:
     """The URLs and commits that can't be got on the way through `declaration`: its own
     analysis's, and those of the declarations of every analysis it leads to."""
     found = [] if declaration.unreachable is None else [declaration.unreachable]

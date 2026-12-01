@@ -226,7 +226,8 @@ class _Checker:
         `stale`."""
         commit = record.generated_by.commit
         member = self.stack.analyses[planned.owner]
-        repo, folder = member.reader.holding(member.identity.folder)
+        repo, folder = member.reader.repo, member.identity.folder
+        assert repo is not None  # NOT_IN_REPOSITORY
         key = (repo, commit, folder)
         if key not in self._bound:
             self._bound[key] = self._bind(repo, commit, folder, member.url)

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from astra import api
-from tests.conftest import MINIMAL, git, repository
+from tests.conftest import MINIMAL, repository
 
 
 def declaring(analyses: str, outputs: str = "result") -> str:
@@ -73,11 +73,10 @@ def test_the_top_is_the_root_working_trees_not_the_roots_folder(tmp_path: Path) 
 @pytest.fixture(scope="module")
 def missing(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
     """A root declaring a folder that isn't there, one with no astra.yaml, one whose astra.yaml
-    is a symlink, a symlinked folder, and a folder and a submodule each holding an analysis."""
-    library = repository(tmp_path_factory.mktemp("library"), {"astra.yaml": MINIMAL})
+    is a symlink, a symlinked folder, and a folder holding an analysis."""
     analyses = (
         "{gone: {path: gone}, empty: {path: empty}, aliased: {path: aliased},"
-        " linked: {path: linked}, sub: {path: sub}, library: {path: library}}"
+        " linked: {path: linked}, sub: {path: sub}}"
     )
     files = {
         "astra.yaml": declaring(analyses),
@@ -88,7 +87,6 @@ def missing(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
     (top / "aliased").mkdir()
     (top / "aliased" / "astra.yaml").symlink_to("../sub/astra.yaml")
     (top / "linked").symlink_to("sub")
-    git(top, "submodule", "--quiet", "add", str(library), "library")
     return api.validate(top)
 
 
@@ -107,12 +105,8 @@ def test_a_folder_without_an_astra_yaml_file_breaks_missing_declared_analysis(
     assert all(d.level == "error" for d in missing.diagnostics)
 
 
-def test_a_folder_or_a_submodule_holding_an_astra_yaml_keeps_it(
-    missing: api.ValidationReport,
-) -> None:
-    """A declared analysis can be a git submodule, whose entries are read in its own repository."""
+def test_a_folder_holding_an_astra_yaml_keeps_it(missing: api.ValidationReport) -> None:
     assert not any("/sub/" in d.location.pointer for d in missing.diagnostics)
-    assert not any("library" in d.location.pointer for d in missing.diagnostics)
 
 
 def test_an_invalid_declared_file_is_there_and_its_declarations_arent_followed(

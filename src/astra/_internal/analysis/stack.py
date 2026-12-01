@@ -39,7 +39,7 @@ from astra._internal.documents.grammar import (
 )
 from astra._internal.documents.load import Document, ParseError, load_yaml
 from astra._internal.sources import paths
-from astra._internal.sources.reader import CommitReader, Reader, UnreachableError, read_at
+from astra._internal.sources.reader import CommitReader, Reader, read_at
 from astra._internal.sources.remote import Remotes
 from astra.model.diagnostic import Diagnostic, Location
 
@@ -87,7 +87,7 @@ class Declaration:
     outcome: Outcome
     folder: str | None = None  # the folder its `path` names, tidied; None above the top
     reached: Identity | None = None  # set where the outcome is `reached` or `invalid`
-    unreachable: tuple[str | None, str] | None = None  # the URL and commit that can't be got
+    unreachable: tuple[str, str] | None = None  # the URL and commit that can't be got
 
 
 @dataclass(frozen=True)
@@ -307,11 +307,10 @@ def _follow(
     """What a declaration of `owner`'s file reaches, and where that analysis is read: by `path`
     alone, as `owner` is read; with a `commit`, the `path` at that commit, in the repository that
     holds the declaring file or, in a file read from a remote, from that remote; with a `url`,
-    the top of that repository at its commit. At a commit, a path that crosses a gitlink is read
-    in the submodule's repository, at the commit the gitlink pins."""
+    the top of that repository at its commit."""
 
     def stop(
-        outcome: Outcome, folder: str | None, unreachable: tuple[str | None, str] | None = None
+        outcome: Outcome, folder: str | None, unreachable: tuple[str, str] | None = None
     ) -> tuple[Declaration, None]:
         return Declaration(owner.identity, id_, declared, outcome, folder, None, unreachable), None
 
@@ -325,8 +324,9 @@ def _follow(
         reader: Reader = CommitReader(repo, commit, declared.url, remotes)
     elif commit is not None:
         assert declared.path is not None  # INVALID_DECLARATION_SOURCE is the schema's
-        holder, base = owner.reader.holding(owner.identity.folder)
-        folder = paths.join(base, declared.path)
+        holder = owner.reader.repo
+        assert holder is not None  # NOT_IN_REPOSITORY
+        folder = paths.join(owner.identity.folder, declared.path)
         if owner.url is None:  # a file not read from a remote: its own repository's commit
             if not holder.has_commit(commit):
                 return stop("absent", folder)
@@ -341,21 +341,11 @@ def _follow(
         folder, reader = paths.join(owner.identity.folder, declared.path), owner.reader
     if folder is None:
         return stop("outside", None)
-    file = posixpath.join(folder, "astra.yaml")
-    if isinstance(reader, CommitReader):
-        try:
-            found = reader.locate(file)
-        except UnreachableError as error:
-            return stop("unreachable", folder, (error.url, error.commit))
-        if found is None:
-            return stop("missing", folder)
-        inner, path = found
-        place = _Place(Identity(posixpath.dirname(path), inner.commit), inner, inner.url)
-    else:
-        entry = reader.stat(file)
-        if entry is None or entry.kind != "file":
-            return stop("missing", folder)
-        place = _Place(Identity(folder), reader, None)
+    entry = reader.stat(posixpath.join(folder, "astra.yaml"))
+    if entry is None or entry.kind != "file":
+        return stop("missing", folder)
+    at, url = read_at(reader)
+    place = _Place(Identity(folder, at), reader, url)
     return Declaration(owner.identity, id_, declared, "reached", folder, place.identity), place
 
 

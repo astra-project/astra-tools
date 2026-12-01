@@ -132,14 +132,6 @@ class Repository:
             raise GitError(f"git can't read the history of {self.top}: {error}")
         return tuple(os.fsdecode(result.stdout).split())
 
-    def remote_url(self) -> str | None:
-        """The URL of the default remote, as git chooses it (the current branch's, or the one
-        remote, or `origin`); None where there is none."""
-        result = _git("-C", str(self.top), "ls-remote", "--get-url")
-        if result.returncode != 0:
-            return None
-        return os.fsdecode(result.stdout).strip() or None
-
     def fetch(self, commit: str) -> bool:
         """Fetch `commit` from `origin`, without its blobs, which are read as they are asked for
         (`git fetch --filter=blob:none`), and keep it by a ref of its own, `refs/astra/<commit>`,
@@ -209,24 +201,6 @@ def _end(process: subprocess.Popen[bytes]) -> None:
         if stream is not None:
             stream.close()
     process.wait()
-
-
-def read_gitmodules(data: bytes) -> dict[str, str]:
-    """Each submodule's URL, by its `path` as written, from the bytes of a `.gitmodules`, read
-    by git's own reader of its config files."""
-    result = _git("config", "--file", "-", "--null", "--list", input=data)
-    if result.returncode != 0:
-        return {}
-    found: dict[str, dict[str, str]] = {}
-    for record in result.stdout.split(b"\0"):  # "submodule.<name>.<key>\n<value>"
-        key, _, value = os.fsdecode(record).partition("\n")
-        section, _, rest = key.partition(".")
-        name, _, variable = rest.rpartition(".")
-        if section == "submodule" and variable in ("path", "url"):
-            found.setdefault(name, {})[variable] = value
-    return {
-        entry["path"]: entry["url"] for entry in found.values() if entry.keys() == {"path", "url"}
-    }
 
 
 _PATHSPECS = 200

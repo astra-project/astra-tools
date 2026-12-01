@@ -31,7 +31,7 @@ from astra._internal.documents.contract import Contract
 from astra._internal.results.hashing import Digest, digest_bytes, recorded
 from astra._internal.results.records import read_record
 from astra._internal.sources.git import Repository
-from astra._internal.sources.reader import CommitReader, in_repository
+from astra._internal.sources.reader import CommitReader
 from astra._internal.sources.remote import Remotes
 from astra.model.diagnostic import Diagnostic
 from astra.model.provenance_record import ProvenanceRecord
@@ -151,22 +151,21 @@ class History:
         has that address or `revision` names no commit, and NotInHistoryError where that commit
         holds no record of the result, or not the bytes it gives."""
         result, place = self._named(address)
-        repo, record_path = self._held(result, place.record)
-        _, bytes_ = self._held(result, place.bytes)
+        repo = self._held(result)
         commit = repo.commit(revision)
         if commit is None:
             raise RequestError(f"`{revision}` names no commit of {repo.top}")
         reader = CommitReader(repo, commit, self.stack.analyses[result.owner].url, self.remotes)
-        record = read_record(reader, record_path, self._contract)
+        record = read_record(reader, place.record, self._contract)
         if not isinstance(record, ProvenanceRecord) or record.address != place.address:
             what = "no record" if record is None else f"no valid record of `{place.address}`"
             raise NotInHistoryError(f"{commit} holds {what} at {place.record}")
-        entry = reader.stat(bytes_)
+        entry = reader.stat(place.bytes)
         if entry is None or entry.kind != "file":  # bytes left out of git
             raise NotInHistoryError(
                 f"{commit} holds no file at {place.bytes}: its bytes aren't in git there"
             )
-        data = reader.read(bytes_)
+        data = reader.read(place.bytes)
         if digest_bytes(data) != recorded(record):
             raise NotInHistoryError(
                 f"the bytes at {place.bytes} in {commit} aren't the ones its record there gives"
@@ -203,11 +202,11 @@ class History:
                 found = read_record(reader, place.record, self._contract)
                 self._kept[key] = (Version(place, result.owner.commit, found),)
             else:
-                (repo, path), versions = self._held(result, place.record), []
-                for commit in repo.log(path):
+                repo, versions = self._held(result), []
+                for commit in repo.log(place.record):
                     reader = CommitReader(repo, commit, None, self.remotes)
                     versions.append(
-                        Version(place, commit, read_record(reader, path, self._contract))
+                        Version(place, commit, read_record(reader, place.record, self._contract))
                     )
                 self._kept[key] = tuple(versions)
         return self._kept[key]
@@ -262,8 +261,7 @@ class History:
         repository, one committed with `listed` or before it, since a recipe can't have read a
         later run."""
         # No later than the record that lists it, where one repository holds both.
-        repo, _ = self._held(result, place.record)
-        lister, _ = self._held(by, listed.place.record)
+        repo, lister = self._held(result), self._held(by)
         bounded = not self._from_commit(result) and repo == lister
         return next(
             (
@@ -280,8 +278,8 @@ class History:
         """Whether `result` is a result from a commit, read through its record there."""
         return result.owner.commit != self.stack.root.commit
 
-    def _held(self, result: Planned, path: str) -> tuple[Repository, str]:
-        """The repository that holds the analysis `result` belongs to, and `path`, from the top
-        of the tree that analysis is read in, as a path from that repository's top."""
-        member = self.stack.analyses[result.owner]
-        return in_repository(member.reader, result.owner.folder, path)
+    def _held(self, result: Planned) -> Repository:
+        """The repository that holds the analysis `result` belongs to."""
+        repo = self.stack.analyses[result.owner].reader.repo
+        assert repo is not None  # NOT_IN_REPOSITORY
+        return repo

@@ -50,7 +50,7 @@ def _inputs(
         if path is not None
         for place in (path, *(standin.place(path) for standin in standins))
     }
-    tracked = reader.tracked(folder, places)
+    tracked = reader.tracked(places)
     for id_, input_ in analysis.inputs.items():
         path, written = joined[id_], input_.path
         at = context.at(member.identity, ("inputs", id_, "path"))
@@ -67,7 +67,8 @@ def _inputs(
         ):
             message = (
                 f"`{written}` isn't tracked in the repository that holds this analysis: `git "
-                "add` it (a file kept in a submodule is never tracked here)"
+                "add` it (a file kept in another repository, such as a submodule, is never "
+                "tracked here)"
             )
             yield context.diagnostic("INPUT_NOT_TRACKED", message, at)
         why = _elsewhere(reader, folder, path)
@@ -86,7 +87,8 @@ def _no_file(reader: Reader, path: str, standins: Sequence[StandIn]) -> str | No
     if entry is not None and entry.kind == "gitlink":
         return (
             "is a submodule: data kept in another repository isn't an input, so get it "
-            "through an output's recipe, or declare the analysis it belongs to"
+            "through an output's recipe, or declare the analysis it belongs to by its `url` "
+            "and a `commit`"
         )
     found = look(reader, path, standins)
     if found.standin is not None or found.here:
