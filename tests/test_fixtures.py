@@ -1,7 +1,7 @@
 """astra-spec's documents (`tests/data/`): each invalid one gives exactly
 the code and pointer its header names, and the `# also:` one where it has one; each valid one
-gives nothing. An `astra.yaml` is validated in a git repository, and a record checked by the
-contract.
+gives nothing. An `astra.yaml` is validated offline, through the API, as the top `astra.yaml`
+of a git repository of its own, and a record checked by the contract.
 """
 
 from __future__ import annotations
@@ -46,29 +46,18 @@ def test_the_fixtures_are_found() -> None:
 
 
 @pytest.fixture(scope="module")
-def repository(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A git repository holding each `astra.yaml` fixture as the analysis of a folder of its
-    own, named after it."""
-    top = git_init(tmp_path_factory.mktemp("fixtures"))
-    for path in [*fixtures("valid"), *fixtures("invalid")]:
-        if path.suffix == ".yaml":
-            (top / path.stem).mkdir()
-            (top / path.stem / "astra.yaml").write_bytes(path.read_bytes())
-    return top
-
-
-@pytest.fixture(scope="module")
 def contract() -> Contract:
     return Contract.load(Catalogue.load())
 
 
-def found(path: Path, repository: Path, contract: Contract) -> set[tuple[str, str]]:
+def found(path: Path, top: Path, contract: Contract) -> set[tuple[str, str]]:
     """The parse and schema diagnostics, and UNSUPPORTED_SPEC_VERSION, that the fixture gives:
-    those that decide whether a document is valid. A fixture is one document, and the
-    validator rules it breaks, such as a declaration of a folder that isn't there, are no part
-    of its point."""
+    those that decide whether a document is valid. An `astra.yaml` is the top one of a new git
+    repository at `top`. A fixture is one document, and the validator rules it breaks, such as
+    a declaration of a folder that isn't there, are no part of its point."""
     if path.suffix == ".yaml":
-        report = api.validate(repository / path.stem)
+        (git_init(top) / "astra.yaml").write_bytes(path.read_bytes())
+        report = api.validate(top, offline=True)
         layers = {"parse", "schema"}
         return {
             (d.location.pointer, d.code)
@@ -84,12 +73,12 @@ def found(path: Path, repository: Path, contract: Contract) -> set[tuple[str, st
 
 
 @pytest.mark.parametrize("path", fixtures("valid"), ids=lambda path: path.stem)
-def test_a_valid_fixture_gives_nothing(path: Path, repository: Path, contract: Contract) -> None:
-    assert found(path, repository, contract) == set()
+def test_a_valid_fixture_gives_nothing(path: Path, tmp_path: Path, contract: Contract) -> None:
+    assert found(path, tmp_path, contract) == set()
 
 
 @pytest.mark.parametrize("path", fixtures("invalid"), ids=lambda path: path.stem)
 def test_an_invalid_fixture_gives_its_header(
-    path: Path, repository: Path, contract: Contract
+    path: Path, tmp_path: Path, contract: Contract
 ) -> None:
-    assert found(path, repository, contract) == expected(path)
+    assert found(path, tmp_path, contract) == expected(path)

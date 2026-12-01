@@ -2,14 +2,13 @@
 validator report it, at the pointer the case gives, and `unchecked` is empty. astra-spec's
 examples and the worked example are in `test_validate.py`.
 
-The cases are small stacks, one folder each, in one repository shared by all of them. The
-modules beside this one (`test_names.py`, `test_inputs.py`, ...) hold each rule's breaking and
-keeping cases in full, and the cases where a rule isn't checked.
+The cases are small stacks, each in a repository of its own whose top `astra.yaml` is its root.
+The modules beside this one (`test_names.py`, `test_inputs.py`, ...) hold each rule's breaking
+and keeping cases in full, and the cases where a rule isn't checked.
 """
 
 from __future__ import annotations
 
-import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,7 +18,7 @@ import pytest
 from astra import api
 from astra._internal.analysis import validate
 from astra._internal.documents.catalogue import Catalogue
-from tests.conftest import MINIMAL, git, repository
+from tests.conftest import MINIMAL, analysis, git, head, repository
 
 OUTPUT = """\
 outputs:
@@ -62,7 +61,8 @@ ZERO = "0" * 40
 @dataclass(frozen=True)
 class Case:
     """A stack that breaks a code: its root's `astra.yaml` after `spec_version`, the other files
-    committed beside it, and the pointer in the root's file where the code is reported."""
+    committed beside it, and the pointer where the code is reported, in the root's file or, for
+    `UNIVERSES_IN_SUB_ANALYSIS`, in its sub-analysis's."""
 
     root: str
     pointer: str
@@ -123,7 +123,9 @@ outputs:
         "/outputs/result/recipe/command",
     ),
     "UNIVERSES_IN_SUB_ANALYSIS": Case(
-        DECISIONS + "universes: {u1: {decisions: {decision1: a}}}\n", "/universes"
+        "analyses: {subanalysis: {path: subanalysis}}\n" + OUTPUT,
+        "/universes",
+        {"subanalysis/astra.yaml": SUBANALYSIS + "universes: {u1: {decisions: {decision1: a}}}\n"},
     ),
     "UNKNOWN_DERIVED_FROM": Case(
         DECISIONS + "universes:\n  u1: {decisions: {decision1: a}}\n  u2: {derived_from: u9}\n",
@@ -333,55 +335,43 @@ universes:
         "/analyses/old",
     ),
 }
-"""For each validator code, a case that breaks it, at a pointer of the root's file."""
+"""For each validator code, a case that breaks it, at a pointer of the root's file or, for
+`UNIVERSES_IN_SUB_ANALYSIS`, of its sub-analysis's."""
 
 
 def text(root: str) -> str:
     return 'spec_version: "0.1.0"\n' + root
 
 
-@pytest.fixture(scope="module")
-def cases(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """One repository with a folder per case, each named by its code in lower case, and an
-    `astra.yaml` at its top:
+def built(top: Path, code: str) -> Path:
+    """The repository at `top` whose top `astra.yaml` is the root of `code`'s case, with the
+    case's other files committed beside it. Gives `top`.
 
     - `UNSUPPORTED_SPEC_VERSION` states 0.2; `INPUT_NOT_TRACKED`'s input is written after the
       last commit; `MISSING_INPUT_FILE`'s isn't written;
-    - `COMMIT_NOT_ANCESTOR` declares its folder at a commit of another branch;
-    - `DECLARED_ANALYSIS_INVALID` declares its folder at the first commit, where its file
-      reads an address that names nothing, and `KEY_THROUGH_COMMIT` its `subanalysis` there.
+    - `COMMIT_NOT_ANCESTOR` declares its top at a commit of another branch;
+    - `DECLARED_ANALYSIS_INVALID` declares its top at the first commit, where its file reads
+      an address that names nothing, and `KEY_THROUGH_COMMIT` its `subanalysis` there.
 
-    `NOT_IN_REPOSITORY` is copied out of the repository by its test, and `MISSING_TOP_ANALYSIS`
-    is in a repository of its own."""
-    top = tmp_path_factory.mktemp("cases")
-    files: dict[str, str] = {"astra.yaml": MINIMAL}
-    for code, case in CASES.items():
-        folder = code.lower()
-        files[f"{folder}/astra.yaml"] = text(case.root)
-        files.update({f"{folder}/{path}": content for path, content in case.files.items()})
-    files["unsupported_spec_version/astra.yaml"] = text(OUTPUT).replace("0.1.0", "0.2.0")
-    files["declared_analysis_invalid/astra.yaml"] = text(CASES["UNRESOLVED_ADDRESS"].root)
-    files["commit_not_ancestor/astra.yaml"] = MINIMAL
-    repository(top, files)
-    first = git(top, "rev-parse", "HEAD").strip()
-    git(top, "checkout", "--quiet", "-b", "side")
-    repository(top, {"side.txt": "a commit of another branch\n"})
-    side = git(top, "rev-parse", "HEAD").strip()
-    git(top, "checkout", "--quiet", "-")
-    later = {
-        "declared_analysis_invalid/astra.yaml": text(
-            CASES["DECLARED_ANALYSIS_INVALID"].root.replace("{first}", first)
-        ),
-        "commit_not_ancestor/astra.yaml": text(
-            CASES["COMMIT_NOT_ANCESTOR"].root.replace("{side}", side)
-        ),
-        "key_through_commit/astra.yaml": text(
-            CASES["KEY_THROUGH_COMMIT"].root.replace("{first}", first)
-        ),
-    }
-    repository(top, later)
-    (top / "input_not_tracked" / "data").mkdir()
-    (top / "input_not_tracked" / "data" / "input1.csv").write_text("1\n")
+    `NOT_IN_REPOSITORY` and `MISSING_TOP_ANALYSIS` are made by their test: the one in no
+    repository, the other in a folder below the top of one."""
+    case = CASES[code]
+    root = text(case.root)
+    if code == "UNSUPPORTED_SPEC_VERSION":
+        root = root.replace("0.1.0", "0.2.0")
+    if "{first}" in root or "{side}" in root:
+        earlier = MINIMAL
+        if code == "DECLARED_ANALYSIS_INVALID":
+            earlier = text(CASES["UNRESOLVED_ADDRESS"].root)
+        first = head(repository(top, {**case.files, "astra.yaml": earlier}))
+        git(top, "checkout", "--quiet", "-b", "side")
+        side = head(repository(top, {"side.txt": "a commit of another branch\n"}))
+        git(top, "checkout", "--quiet", "-")
+        root = root.replace("{first}", first).replace("{side}", side)
+    repository(top, {**case.files, "astra.yaml": root})
+    if code == "INPUT_NOT_TRACKED":
+        (top / "data").mkdir()
+        (top / "data" / "input1.csv").write_text("1\n")
     return top
 
 
@@ -399,14 +389,15 @@ def test_every_validator_code_is_checked() -> None:
 
 @pytest.mark.parametrize("code", VALIDATOR_CODES)
 def test_the_validator_reports_each_code(
-    code: str, cases: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    code: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    folder = cases / code.lower()
     if code == "NOT_IN_REPOSITORY":
         monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
-        folder = Path(shutil.copytree(folder, tmp_path / "outside"))
-    if code == "MISSING_TOP_ANALYSIS":
+        folder = analysis(tmp_path / "outside", text(CASES[code].root))
+    elif code == "MISSING_TOP_ANALYSIS":
         folder = repository(tmp_path, {"analysis/astra.yaml": text(CASES[code].root)}) / "analysis"
+    else:
+        folder = built(tmp_path, code)
     report = api.validate(folder, offline=True)
     reported = {
         (d.code, d.location.pointer) for d in report.diagnostics if d.location.commit is None
