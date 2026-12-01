@@ -4,10 +4,22 @@ that starts passing fails the run until its entry here is removed."""
 
 from __future__ import annotations
 
+_JUDGED = (
+    "it expects DECLARED_ANALYSIS_INVALID, which astra-spec #131 removes: an analysis from a "
+    "commit is no longer judged as its own root there"
+)
+
 CASES: dict[str, str] = {
+    "058-declared-analysis-invalid-at-its-commit": _JUDGED,
     "060-gitlink-commit-only-in-the-checkout": (
         "a path read at a commit no longer goes through a gitlink, so `lib` at C holds no "
         "astra.yaml (MISSING_DECLARED_ANALYSIS)"
+    ),
+    "104-pinned-universe-leaves-its-own-decision-unset": _JUDGED,
+    "129-declared-at-a-commit-with-no-analysis-at-the-top": (
+        f"{_JUDGED}; and MISSING_TOP_ANALYSIS, which only that judgment checked on a folder "
+        "declared at a commit, so the analysis is valid until a declaration with a commit names "
+        "the top of a repository (MISSING_DECLARED_ANALYSIS)"
     ),
 }
 """Each pending case, by the name of its folder in `conformance/analyses/`, with the reason it

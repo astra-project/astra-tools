@@ -29,8 +29,8 @@ reads them.
   [`QuoteStatus`](data-model.md#quotestatus). The exit code is the same with and without
   `--json`.
 - **Colour** is left out where `NO_COLOR` is set, or where the output isn't a terminal.
-- **The cache** keeps the commits fetched from remotes, the validity of analyses read at a
-  commit, the hashes of files, and papers. It sits outside every repository:
+- **The cache** keeps the commits fetched from remotes, the hashes of files, and papers. It
+  sits outside every repository:
   `$XDG_CACHE_HOME/astra` or `~/.cache/astra` on Linux, `~/Library/Caches/astra` on macOS.
   `ASTRA_CACHE_DIR`, an absolute path, moves it.
 - `astra --help`, and `--help` after any command, give each command's options.

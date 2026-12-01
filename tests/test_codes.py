@@ -1,6 +1,7 @@
-"""Every validator code of rules.json, and of astra-tools' own, has a case that makes the
-validator report it, at the pointer the case gives, and `unchecked` is empty. astra-spec's
-examples and the worked example are in `test_validate.py`.
+"""Every validator code of rules.json, less those this build no longer checks
+(`validate.RETIRED`), and of astra-tools' own, has a case that makes the validator report it, at
+the pointer the case gives, and `unchecked` is empty. astra-spec's examples and the worked
+example are in `test_validate.py`.
 
 The cases are small stacks, each in a repository of its own whose top `astra.yaml` is its root.
 The modules beside this one (`test_names.py`, `test_inputs.py`, ...) hold each rule's breaking
@@ -330,10 +331,6 @@ universes:
         f"analyses: {{up: {{url: 'file:///nowhere/up.git', commit: '{ZERO}'}}}}\n" + OUTPUT,
         "/analyses/up",
     ),
-    "DECLARED_ANALYSIS_INVALID": Case(
-        "analyses: {old: {path: ., commit: '{first}'}}\n" + OUTPUT,
-        "/analyses/old",
-    ),
 }
 """For each validator code, a case that breaks it, at a pointer of the root's file or, for
 `UNIVERSES_IN_SUB_ANALYSIS`, of its sub-analysis's."""
@@ -350,8 +347,7 @@ def built(top: Path, code: str) -> Path:
     - `UNSUPPORTED_SPEC_VERSION` states 0.2; `INPUT_NOT_TRACKED`'s input is written after the
       last commit; `MISSING_INPUT_FILE`'s isn't written;
     - `COMMIT_NOT_ANCESTOR` declares its top at a commit of another branch;
-    - `DECLARED_ANALYSIS_INVALID` declares its top at the first commit, where its file reads
-      an address that names nothing, and `KEY_THROUGH_COMMIT` its `subanalysis` there.
+    - `KEY_THROUGH_COMMIT` declares its `subanalysis` at the first commit.
 
     `NOT_IN_REPOSITORY` and `MISSING_TOP_ANALYSIS` are made by their test: the one in no
     repository, the other in a folder below the top of one."""
@@ -360,10 +356,7 @@ def built(top: Path, code: str) -> Path:
     if code == "UNSUPPORTED_SPEC_VERSION":
         root = root.replace("0.1.0", "0.2.0")
     if "{first}" in root or "{side}" in root:
-        earlier = MINIMAL
-        if code == "DECLARED_ANALYSIS_INVALID":
-            earlier = text(CASES["UNRESOLVED_ADDRESS"].root)
-        first = head(repository(top, {**case.files, "astra.yaml": earlier}))
+        first = head(repository(top, {**case.files, "astra.yaml": MINIMAL}))
         git(top, "checkout", "--quiet", "-b", "side")
         side = head(repository(top, {"side.txt": "a commit of another branch\n"}))
         git(top, "checkout", "--quiet", "-")
@@ -375,7 +368,10 @@ def built(top: Path, code: str) -> Path:
     return top
 
 
-VALIDATOR_CODES = Catalogue.load().codes("validator")
+VALIDATOR_CODES = tuple(
+    code for code in Catalogue.load().codes("validator") if code not in validate.RETIRED
+)
+"""The catalogue's validator codes, less those this build no longer checks (`RETIRED`)."""
 
 
 def test_every_validator_code_has_a_case() -> None:

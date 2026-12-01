@@ -14,7 +14,7 @@ from astra import api
 from astra._internal.analysis import rules, validate
 from astra._internal.documents import contract
 from astra._internal.documents.catalogue import Catalogue
-from tests.conftest import MINIMAL, analysis, git, git_init, repository
+from tests.conftest import MINIMAL, analysis, git_init, repository
 from tests.spec import SPEC
 
 
@@ -95,25 +95,6 @@ def test_missing_top_analysis_is_checked_whatever_the_roots_file_breaks(tmp_path
     """As NOT_IN_REPOSITORY is: beside a schema rule its file breaks."""
     report = api.validate(analysis(git_init(tmp_path) / "stage", MINIMAL + "name: Old\n"))
     assert sorted(pairs(report)) == [("MISSING_TOP_ANALYSIS", ""), ("UNKNOWN_FIELD", "")]
-
-
-def test_a_root_read_at_a_commit_is_judged_at_that_commit(tmp_path: Path) -> None:
-    """A folder declared at a commit whose top held no astra.yaml is judged as its own root
-    there: MISSING_TOP_ANALYSIS at that commit, with the commit in its location, and
-    DECLARED_ANALYSIS_INVALID on the declaration. The top holds one now."""
-    top = repository(tmp_path, {"stage/astra.yaml": MINIMAL})
-    first = git(top, "rev-parse", "HEAD").strip()
-    root = MINIMAL + f"analyses: {{old: {{path: stage, commit: '{first}'}}}}\n"
-    repository(top, {"astra.yaml": root.replace("  result:", "  top_result:")})
-    report = api.validate(top)
-    found = [(d.code, d.location.file, d.location.commit) for d in report.diagnostics]
-    assert found == [
-        ("DECLARED_ANALYSIS_INVALID", "astra.yaml", None),
-        ("MISSING_TOP_ANALYSIS", "stage/astra.yaml", first),
-    ]
-    at_commit = report.diagnostics[1]
-    assert f"at `{first}`" in at_commit.message
-    assert "declare a commit whose top holds one" in at_commit.message
 
 
 @pytest.mark.parametrize(
@@ -314,9 +295,10 @@ def test_a_value_is_placed_at_its_line_and_column(tmp_path: Path) -> None:
 
 
 def test_unchecked_lists_the_validator_codes_this_build_doesnt_check(tmp_path: Path) -> None:
-    """Every validator code of rules.json, in its order, but those the build's checks declare."""
+    """Every validator code of rules.json, in its order, but those the build's checks declare
+    and those it no longer checks (`RETIRED`)."""
     catalogue = Catalogue.load()
-    checked = validate.CODES | contract.CODES | rules.CODES
+    checked = validate.CODES | contract.CODES | rules.CODES | validate.RETIRED
     expected = [code for code in catalogue.codes("validator") if code not in checked]
     report = api.validate(analysis(git_init(tmp_path)))
     assert list(report.unchecked) == expected

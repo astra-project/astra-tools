@@ -183,7 +183,6 @@ class CommitReader:
         self.repo = repo  # the local repository, or the store of `url`
         self.commit = commit
         self.url = url  # the remote the commit was got from; None for a local one
-        self.remotes = remotes
         self._objects = Objects(repo, lazy=not remotes.offline)
         self._top: _Found | None = None
         self._trees: dict[str, Mapping[str, tuple[str, str]]] = {}

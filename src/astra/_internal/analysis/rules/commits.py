@@ -1,44 +1,28 @@
 """Analyses from another commit or repository: a declaration's `commit` is one the repository
-that holds the declaring file has (`COMMIT_NOT_FOUND`); and an analysis from a commit, with
-everything it declares, is valid at its commit (`DECLARED_ANALYSIS_INVALID`). And astra-tools'
-own two: the declared commit should be an ancestor of the commit the declaration is in or, in
-the working tree, of HEAD (`COMMIT_NOT_ANCESTOR`); and every commit the stack gets from a
-remote can be got (`REMOTE_UNREACHABLE`).
+that holds the declaring file has (`COMMIT_NOT_FOUND`). And astra-tools' own two: the declared
+commit should be an ancestor of the commit the declaration is in or, in the working tree, of
+HEAD (`COMMIT_NOT_ANCESTOR`); and every commit the stack gets from a remote can be got
+(`REMOTE_UNREACHABLE`).
 
 Binding has followed each declaration and kept what it reached (`stack.Outcome`), and the
 URL and commit that couldn't be got. A commit that can't be got is reported on the declaration
 of the outermost analysis from a commit on the way to it, in a file of the root's own tree,
 which the author can edit, once for each such declaration. A declaration that breaks
-`COMMIT_NOT_FOUND`, or whose own commit can't be got, isn't checked by `COMMIT_NOT_ANCESTOR`;
-one whose analysis can't be got, or on the way through which a commit can't be got, isn't
-checked by `DECLARED_ANALYSIS_INVALID`, nor is an analysis from a commit whose file breaks
-`UNSUPPORTED_SPEC_VERSION`.
+`COMMIT_NOT_FOUND`, or whose own commit can't be got, isn't checked by `COMMIT_NOT_ANCESTOR`.
 
-A `MUST` that makes an analysis from a commit invalid, judged as its own root at its commit, is
-reported twice: `DECLARED_ANALYSIS_INVALID` on the declaration, and the rule's own code at its place
-in the commit's file. Where the rule is one this root's pass finds too, `validate` reports it once.
-A `MUST` that only this root's pass finds in the commit's files adds no `DECLARED_ANALYSIS_INVALID`:
-it is reported under its own code, with the declaration as a related place (`related`).
+An analysis from a commit is judged only within the stack, as a part of it: a rule broken in
+its files is reported by that rule's own module, at its place in the commit's file.
 """
 
 from __future__ import annotations
 
-import importlib.metadata
-import json
 from collections.abc import Iterator
-from dataclasses import replace
-from typing import Any
 
 from astra._internal.analysis.rules.context import Context
 from astra._internal.analysis.stack import Declaration, Identity, Member, Stack
-from astra._internal.sources import cache
-from astra._internal.sources.reader import CommitReader
-from astra.model import to_json
-from astra.model.diagnostic import Diagnostic, Location
+from astra.model.diagnostic import Diagnostic
 
-CODES = frozenset(
-    {"COMMIT_NOT_FOUND", "COMMIT_NOT_ANCESTOR", "REMOTE_UNREACHABLE", "DECLARED_ANALYSIS_INVALID"}
-)
+CODES = frozenset({"COMMIT_NOT_FOUND", "COMMIT_NOT_ANCESTOR", "REMOTE_UNREACHABLE"})
 
 
 def check(context: Context) -> Iterator[Diagnostic]:
@@ -74,8 +58,6 @@ def check(context: Context) -> Iterator[Diagnostic]:
                 )
                 at = context.at(member.identity, ("analyses", id_))
                 yield context.diagnostic("REMOTE_UNREACHABLE", message, at)
-            if not unreachable and declaration.reached is not None:
-                yield from _invalid(context, member, declaration, declaration.reached)
 
 
 def _ancestor(context: Context, member: Member, declaration: Declaration) -> Iterator[Diagnostic]:
@@ -95,32 +77,6 @@ def _ancestor(context: Context, member: Member, declaration: Declaration) -> Ite
     )
     at = context.at(member.identity, ("analyses", declaration.id, "commit"))
     yield context.diagnostic("COMMIT_NOT_ANCESTOR", message, at)
-
-
-def related(context: Context, found: list[Diagnostic], judged: set[Diagnostic]) -> list[Diagnostic]:
-    """This root's pass's diagnostics, `found`, where each `MUST` in the files of an analysis
-    from a commit that its judgment as its own root doesn't find (`judged`) has, as related
-    places, the declarations in the root's own tree that lead to that analysis."""
-    stack = context.stack
-    leading: dict[tuple[str, str | None], list[Location]] = {}
-    for member, _ in stack.determined():
-        if member.identity.commit != stack.root.commit:
-            continue
-        for declaration in member.declarations.values():
-            if declaration.declared.commit is None:
-                continue
-            at = context.at(member.identity, ("analyses", declaration.id))
-            for identity in _through(stack, declaration):
-                inner = stack.analyses[identity]
-                leading.setdefault((inner.file, identity.commit), []).append(at)
-    placed = []
-    for diagnostic in found:
-        location = diagnostic.location
-        declarations = leading.get((location.file, location.commit), [])
-        if diagnostic.level == "error" and declarations and diagnostic not in judged:
-            diagnostic = replace(diagnostic, related=(*diagnostic.related, *declarations))
-        placed.append(diagnostic)
-    return placed
 
 
 def _through(stack: Stack, declaration: Declaration) -> list[Identity]:
@@ -148,64 +104,3 @@ def _unreachable(stack: Stack, declaration: Declaration) -> list[tuple[str, str]
             if inner.unreachable is not None and inner.unreachable not in found:
                 found.append(inner.unreachable)
     return found
-
-
-def _invalid(
-    context: Context, member: Member, declaration: Declaration, reached: Identity
-) -> Iterator[Diagnostic]:
-    """`DECLARED_ANALYSIS_INVALID` on `declaration`, with each `MUST` broken at its commit as a
-    related place, and each of those `MUST`s at its place. A `MUST` only this root's pass finds in
-    the analysis's files adds no `DECLARED_ANALYSIS_INVALID` (`related`)."""
-    broken = _judged(context, context.stack.analyses[reached])
-    if broken:
-        codes = ", ".join(sorted({diagnostic.code for diagnostic in broken}))
-        message = (
-            f"`{declaration.id}` names an analysis that isn't valid at its commit: it breaks "
-            f"{codes}, each reported at its place in that commit's files"
-        )
-        at = context.at(member.identity, ("analyses", declaration.id))
-        related = [diagnostic.location for diagnostic in broken]
-        yield context.diagnostic("DECLARED_ANALYSIS_INVALID", message, at, related)
-        yield from broken
-
-
-def _judged(context: Context, member: Member) -> tuple[Diagnostic, ...] | None:
-    """The `MUST`s broken in the analysis from a commit `member`, with everything it declares,
-    validated as its own root at its commit. None where that isn't checked: where its file
-    breaks `UNSUPPORTED_SPEC_VERSION`.
-
-    Kept in the cache by the commit, unless the verdict rests on more than the files of the
-    commits read: on a `COMMIT_NOT_FOUND`, which the local repository can come to have, or on a
-    commit that couldn't be got, which a later fetch can get."""
-    # Judged as its own root, not by the MUSTs broken in its files under this root.
-    from astra._internal.analysis.validate import (
-        validate,  # it runs these rules, so it is imported when used
-    )
-
-    identity = member.identity
-    version = importlib.metadata.version("astra-tools")
-    key = json.dumps([version, context.catalogue.version, identity.folder, identity.commit])
-    kept = cache.get("validity", key)
-    if kept is not None:
-        return tuple(_diagnostic(data) for data in json.loads(kept))
-    reader = member.reader
-    assert isinstance(reader, CommitReader)
-    report = validate(reader, identity.folder, reader.remotes)
-    if any(
-        d.code == "UNSUPPORTED_SPEC_VERSION"
-        and (d.location.file, d.location.commit) == (member.file, identity.commit)
-        for d in report.diagnostics
-    ):
-        return None
-    broken = tuple(d for d in report.diagnostics if d.level == "error")
-    fixed = not reader.remotes.missed and all(d.code != "COMMIT_NOT_FOUND" for d in broken)
-    if fixed:
-        cache.put("validity", key, json.dumps(to_json(broken)).encode())
-    return broken
-
-
-def _diagnostic(data: dict[str, Any]) -> Diagnostic:
-    """A diagnostic kept in the cache, as `to_json` wrote it."""
-    related = tuple(Location(**location) for location in data["related"])
-    location = Location(**data["location"])
-    return Diagnostic(data["code"], data["level"], data["message"], location, related)

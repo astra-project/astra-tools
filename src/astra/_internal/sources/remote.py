@@ -36,12 +36,6 @@ class Remotes:
             self._got[(url, commit)] = store if got else None
         return self._got[(url, commit)]
 
-    @property
-    def missed(self) -> bool:
-        """Whether a commit asked for couldn't be got: what was read depends then on more than
-        the commits that were."""
-        return any(store is None for store in self._got.values())
-
 
 def _store(url: str) -> Repository:
     """The store of `url` in the cache, made if need be: in a folder of its own, then moved

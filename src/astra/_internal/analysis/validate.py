@@ -5,10 +5,8 @@ astra-tools' `UNSUPPORTED_SPEC_VERSION`. Then it runs the validator rules (`rule
 stack, or reports `NOT_IN_REPOSITORY` for a root in no repository, whose declarations aren't
 followed. The two rules about the root's repository are checked here, whether or not its file
 is a valid document: `NOT_IN_REPOSITORY`, and `MISSING_TOP_ANALYSIS`, that the top of its
-repository, in the tree the root is read in, holds an `astra.yaml` file, which a symlink or a
-folder isn't. A root read at a commit, an analysis from a commit judged as its own root
-(`rules.commits`), is judged at that commit. The validator codes no check of this build reports
-are listed in the report as `unchecked`.
+repository holds an `astra.yaml` file, which a symlink or a folder isn't. The validator codes no
+check of this build reports are listed in the report as `unchecked`.
 """
 
 from __future__ import annotations
@@ -21,7 +19,7 @@ from astra._internal.analysis.stack import bind
 from astra._internal.documents import contract, load
 from astra._internal.documents.catalogue import Catalogue
 from astra._internal.sources import paths
-from astra._internal.sources.reader import Reader, read_at
+from astra._internal.sources.reader import Reader
 from astra._internal.sources.remote import Remotes
 from astra.model.diagnostic import Diagnostic, Location
 from astra.model.validation_report import ValidationReport
@@ -45,26 +43,24 @@ def _top(reader: Reader, root: str, catalogue: Catalogue) -> list[Diagnostic]:
     if entry is not None and entry.kind == "file":
         return []
     top = paths.to_top(root)
-    commit, url = read_at(reader)
-    if commit is None:
-        message = (
-            f"the top of this analysis's repository, `{top}` from its folder, holds no astra.yaml "
-            "file (a symlink or a folder isn't one): put one there; one with only a "
-            "`spec_version` will do"
-        )
-    else:
-        message = (
-            f"the top of this analysis's repository, `{top}` from its folder, held no astra.yaml "
-            f"file at `{commit}` (a symlink or a folder isn't one): declare a commit whose top "
-            "holds one"
-        )
-    location = Location(posixpath.join(root, "astra.yaml"), "", None, None, None, commit, url)
+    message = (
+        f"the top of this analysis's repository, `{top}` from its folder, holds no astra.yaml "
+        "file (a symlink or a folder isn't one): put one there; one with only a `spec_version` "
+        "will do"
+    )
+    location = Location(posixpath.join(root, "astra.yaml"), "", None, None)
     return [catalogue.diagnostic("MISSING_TOP_ANALYSIS", message, location)]
 
 
+RETIRED = frozenset({"DECLARED_ANALYSIS_INVALID"})
+"""The validator codes of astra-spec 0.1.0rc2's catalogue that astra-spec #131 removes, which this
+build no longer checks: `unchecked` leaves them out while the catalogue still lists them."""
+
+
 def unchecked(catalogue: Catalogue) -> tuple[str, ...]:
-    """The validator codes of the catalogue that no check of this build reports."""
-    checked = load.CODES | contract.CODES | CODES | rules.CODES
+    """The validator codes of the catalogue that no check of this build reports, less those
+    `RETIRED`."""
+    checked = load.CODES | contract.CODES | CODES | rules.CODES | RETIRED
     return tuple(code for code in catalogue.codes("validator") if code not in checked)
 
 
@@ -100,9 +96,6 @@ def validated(
         if stack is not None:
             context = Context(stack, catalogue)
             found.extend(rules.check(context))
-    # A MUST broken in an analysis from a commit can be found both under this root and as that
-    # analysis's own root (`rules.commits`): it is reported once.
-    unique = dict.fromkeys(found)
-    ordered = sorted(unique, key=lambda d: _order(d.location) + (d.code,))
+    ordered = sorted(found, key=lambda d: _order(d.location) + (d.code,))
     valid = all(diagnostic.level != "error" for diagnostic in ordered)
     return ValidationReport(file, valid, tuple(ordered), unchecked(catalogue)), context

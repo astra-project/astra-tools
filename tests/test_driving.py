@@ -525,8 +525,7 @@ def test_a_remotes_universe_keying_through_a_commit_is_reported_in_its_file(
     tmp_path: Path,
 ) -> None:
     """In a remote, the remote's own `u1` keys through `previous`, its own folder at an earlier
-    commit. It is reported in the remote's file at its commit, and the root's declaration of the
-    remote breaks DECLARED_ANALYSIS_INVALID."""
+    commit. It is reported in the remote's file at its commit, and nothing in the root's."""
     remote = repository(tmp_path / "remote", {"astra.yaml": DECIDED})
     analyses = f"{{previous: {{path: ., commit: '{head(remote)}'}}}}"
     repository(remote, {"astra.yaml": keying(analyses, "previous.d: a")})
@@ -534,9 +533,7 @@ def test_a_remotes_universe_keying_through_a_commit_is_reported_in_its_file(
     root = declaring(f"{{remote: {{url: '{remote.as_uri()}', commit: '{at}'}}}}")
     report = api.validate(repository(tmp_path / "root", {"astra.yaml": root}))
     assert keyed(report) == [("astra.yaml", "/universes/u1/decisions", "previous.d", at)]
-    assert [d.code for d in report.diagnostics if d.location.commit is None] == [
-        "DECLARED_ANALYSIS_INVALID"
-    ]
+    assert [d.code for d in report.diagnostics if d.location.commit is None] == []
 
 
 SWITCHING = """\

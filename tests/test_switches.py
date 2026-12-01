@@ -1119,8 +1119,7 @@ def test_a_pin_needing_a_key_its_universe_may_not_set_has_no_valid_form(tmp_path
     universe uses on some branch, as it may set no other. Through the import `stage_v1`, the
     root pins `stage.inner.output8` to `stage`'s `v1`; nothing of `stage` reads `inner`. Without
     a key for `inner.decision4`, `PIN_NOT_BUILT`, at the pin, as `v1` neither sets nor uses it;
-    with it, `UNUSED_DECISION` in `stage`'s file at its commit, for which the declaration of
-    `stage` breaks `DECLARED_ANALYSIS_INVALID`."""
+    with it, `UNUSED_DECISION` in `stage`'s file at its commit."""
     root = """\
 spec_version: "0.1.0"
 analyses:
@@ -1166,7 +1165,6 @@ universes:
     files["astra.yaml"] = stage.replace("{decision2: a}", "{decision2: a, inner.decision4: a}")
     declared = by_url(tmp_path / "stage", files)
     assert found(validated(tmp_path / "set", {"astra.yaml": root % declared})) == [
-        ("DECLARED_ANALYSIS_INVALID", "astra.yaml", "/analyses/stage", None),
         ("UNUSED_DECISION", "astra.yaml", "/universes/v1/decisions", "inner.decision4"),
     ]
 
