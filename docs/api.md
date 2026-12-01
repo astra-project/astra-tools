@@ -27,17 +27,20 @@ business, and nothing here says it.
 
 ## Reading an analysis
 
-`validate`, `resolve` and `status` read an analysis the same way. `path` is the analysis's
-folder, the current folder by default, and it holds the analysis's `astra.yaml`: nothing is
-searched for. The analysis is read in the working tree of the git repository that holds it, and
-each analysis it declares is read with it, in the working tree or at its commit.
+`validate`, `resolve` and `status` read an analysis the same way. `path` is a folder, the
+current folder by default, and the analysis is the one at the top of the git repository that
+holds it: any folder of the repository's working tree, such as a sub-analysis's, gives the same
+analysis. The analysis is read in that working tree, and each analysis it declares is read with
+it, in the working tree or at its commit. Outside a repository, the analysis is the one whose
+`astra.yaml` is in `path`, and the report says that it breaks `NOT_IN_REPOSITORY`.
 
 A commit of another repository is fetched into the cache, once. With `offline=True` nothing is
 fetched, and only the commits kept from earlier fetches can be read.
 
 All three raise:
 
-- [`NoAnalysisError`](#errors) where `path` holds no `astra.yaml`;
+- [`NoAnalysisError`](#errors) where `path` isn't a folder, or is in no repository and holds
+  no `astra.yaml`;
 - [`GitError`](#errors) where git can't be run;
 - [`CacheError`](#errors) where the cache can't be used;
 - `OSError` where a file can't be read.
@@ -51,6 +54,7 @@ def validate(path=None, *, offline=False) -> ValidationReport
 The validator's report on the analysis: a [`Diagnostic`](data-model.md#diagnostic) for each
 parse, schema and validator rule it breaks, over its whole stack. An analysis that breaks a
 `MUST` isn't an error of the function: the report says so, in `valid` and in its diagnostics.
+A repository whose top holds no `astra.yaml` is one: its report is `MISSING_TOP_ANALYSIS`.
 
 ```python
 report = api.validate("my-analysis")
@@ -83,8 +87,8 @@ for result in analysis.results:
 
 A file of an analysis read at a commit has no place in the working tree, so a result that reads
 one, an input's file or a result from a commit's bytes, has no command. A runner that gives its
-recipe such files says where it puts them with `commits`: a folder, from the analysis's folder,
-under which each is at `<commits>/<commit id>/<its path in that commit's tree>`, the path a
+recipe such files says where it puts them with `commits`: a folder, from the top of the
+repository, under which each is at `<commits>/<commit id>/<its path in that commit's tree>`, the path a
 [`Place`](data-model.md#place) or an [`Input`](data-model.md#input) of that commit gives. Such a
 result then has a command, in which the placeholder for the file gives that path:
 
@@ -94,7 +98,7 @@ analysis = api.resolve("my-analysis", commits=".runner/commits")
 
 Putting the files there, the right bytes at the right path, is the runner's. A result from a
 commit still has no command. Raises `ValueError` where `commits` isn't a relative path that
-stays inside the analysis's folder.
+stays inside the repository, below its top.
 
 ## `status`
 
@@ -175,8 +179,9 @@ Raises `OSError` where the file can't be written.
 def write_records(folder, result, content_hash, size, generated_by) -> None
 ```
 
-Records a result as a run made it. `folder` is the analysis's folder, `result` a
-[`Result`](data-model.md#result) of its resolved analysis, `content_hash` and `size` the hash
+Records a result as a run made it. `folder` is a folder of the analysis's repository, its
+top or any folder below it, `result` a [`Result`](data-model.md#result) of its resolved
+analysis, `content_hash` and `size` the hash
 (`sha256:<hex>`) and size of the bytes the recipe made, and `generated_by` the run, a
 [`Generation`](data-model.md#generation).
 
@@ -194,7 +199,8 @@ Raises `ValueError`, and writes nothing, where:
 - the record would be invalid: `generated_by` hasn't one item of `inputs` for each entry the
   result's output lists, or a field hasn't the form the record schema asks for.
 
-Raises `OSError` where a record can't be written.
+Raises [`GitError`](#errors) where git can't be run, and `OSError` where a record can't be
+written.
 
 ## Papers
 
@@ -264,7 +270,7 @@ Raises [`PaperError`](#errors) where the PDF's text can't be read.
 
 | Error | Raised where |
 |---|---|
-| `NoAnalysisError` | A folder holds no `astra.yaml` |
+| `NoAnalysisError` | A path isn't a folder, or a folder in no repository holds no `astra.yaml` |
 | `InvalidAnalysisError` | The analysis breaks a `MUST`, so it has no resolved analysis and no statuses. Its `report` attribute is the [`ValidationReport`](data-model.md#validationreport) |
 | `GitError` | git can't be run |
 | `CacheError` | The cache can't be used where the environment puts it |

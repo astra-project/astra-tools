@@ -765,6 +765,10 @@ CHAINED = LIB.replace(
 )
 """`lib`, with no universes, whose `twice` reads its `once`."""
 
+READS_TWICE = FROM_COMMIT.split("findings:")[0] % ("{path: lib}", "lib.twice")
+"""A root that reads `lib`'s `twice` in the working tree, so that `lib`'s results are built
+and recorded there."""
+
 
 def test_a_result_of_an_analysis_from_a_commit_that_a_planned_result_reads_has_its_bytes(
     tmp_path: Path,
@@ -773,9 +777,11 @@ def test_a_result_of_an_analysis_from_a_commit_that_a_planned_result_reads_has_i
     planned result reads is left out. `once` is read by `twice`, itself read through its
     record, so it gets a bytes status from what `B` holds, which hasn't its bytes: `absent`,
     and ABSENT_RESULT, at its default place in that commit."""
-    top = repository(tmp_path, {"astra.yaml": MINIMAL, "lib/astra.yaml": CHAINED})
-    build(top, top / "lib")
+    top = repository(tmp_path, {"astra.yaml": READS_TWICE, "lib/astra.yaml": CHAINED})
+    build(top)
     (top / "lib" / "results" / "once.json").unlink()
+    for own in (".astra", "results"):  # the root's own, read nowhere
+        shutil.rmtree(top / own)
     holding = git(repository(top, {}), "rev-parse", "HEAD").strip()
     root = FROM_COMMIT.split("findings:")[0] % (f"{{path: lib, commit: '{holding}'}}", "lib.twice")
     report = api.status(repository(top, {"astra.yaml": root}))
@@ -798,8 +804,8 @@ def test_a_result_of_an_analysis_from_a_commit_is_stale_where_its_commit_changed
     """Unchanged only where nothing STALE_RESULT compares changed between the commit its
     record names, `A`, and the declared one, `B`; and a result made from it is stale too,
     through the entry that reads it."""
-    top = repository(tmp_path, {"astra.yaml": MINIMAL, "lib/astra.yaml": CHAINED})
-    build(top, top / "lib")
+    top = repository(tmp_path, {"astra.yaml": READS_TWICE, "lib/astra.yaml": CHAINED})
+    build(top)
     edited = CHAINED.replace("python make.py {inputs}", "python3 make.py {inputs}")
     holding = git(repository(top, {"lib/astra.yaml": edited}), "rev-parse", "HEAD").strip()
     root = FROM_COMMIT % (f"{{path: lib, commit: '{holding}'}}", "lib.twice")

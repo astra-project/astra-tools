@@ -6,7 +6,7 @@ from pathlib import Path
 
 import click
 
-from astra.cli import FAILED, environment, find_analysis, write_json, write_report
+from astra.cli import read, write_json
 
 
 @click.command("info")
@@ -14,7 +14,7 @@ from astra.cli import FAILED, environment, find_analysis, write_json, write_repo
     "--file",
     "-f",
     type=click.Path(exists=True, path_type=Path),
-    help="Analysis file (default: astra.yaml in current/parent dir)",
+    help="An astra.yaml, or a folder, of the analysis's repository (default: the current folder)",
 )
 @click.option("--decisions", "-d", is_flag=True, help="Show decision details")
 @click.option("--inputs", "-i", is_flag=True, help="Show input details")
@@ -23,28 +23,19 @@ from astra.cli import FAILED, environment, find_analysis, write_json, write_repo
 def command(file: Path | None, decisions: bool, inputs: bool, outputs: bool, as_json: bool) -> None:
     """Show information about an analysis.
 
-    Its label and description, then its inputs, outputs, decisions and universes, each
-    universe with the option it selects for each decision it uses; with -d, -i or -o, only
-    the parts asked for. Each other analysis of its stack follows, the same way: the ones it
-    declares, directly or not, in its working tree or at a commit. With --json, the analysis is
-    printed as it resolves, as `astra.api.resolve` gives it.
+    The analysis is the one at the top of the git repository that holds the current folder, or
+    FILE, an astra.yaml or a folder, where it is given; a note says so where that folder is
+    below the top. Its label and description, then its inputs, outputs, decisions and
+    universes, each universe with the option it selects for each decision it uses; with -d, -i
+    or -o, only the parts asked for. Each other analysis of its stack follows, the same way:
+    the ones it declares, directly or not, in its working tree or at a commit. With --json, the
+    analysis is printed as it resolves, as `astra.api.resolve` gives it.
 
     Only a valid analysis resolves: one that breaks a MUST is shown as `astra validate` shows
-    it. Exits 1 where there is no analysis or it breaks a MUST, and 2 where it can't be read.
+    it. Exits 1 where it breaks a MUST, and 2 where it can't be read.
     """
-    found = find_analysis() if file is None else file
-    if found is None:
-        click.echo("Error: No astra.yaml found in current directory or parents.", err=True)
-        click.echo("Use --file to specify the analysis file.", err=True)
-        raise click.exceptions.Exit(FAILED)
-    from astra import api
-
-    with environment():
-        try:
-            analysis = api.resolve(found if found.is_dir() else found.parent)
-        except api.InvalidAnalysisError as error:
-            write_report(error.report, as_json)
-            raise click.exceptions.Exit(FAILED) from None
+    folder = file.parent if file is not None and not file.is_dir() else file
+    analysis = read(folder, as_json=as_json, err=as_json).analysis
     if as_json:
         write_json(analysis.to_json())
         return

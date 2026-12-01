@@ -1,10 +1,14 @@
 """The `astra` command line. Each command is a module of its own, imported when
 it is run, which imports only click until then: `astra --help` loads no library.
 
-Exit codes: 0; 1 when `validate` finds an error, `status` a planned result that isn't
-`unchanged`, `info`, `view`, `status` and `history` an analysis that breaks a `MUST`, `history`
-nothing in git of what it is asked for, a `paper` command a paper or a quote that isn't there,
-or `info` no analysis; 2 for a usage error, a broken environment or an internal error.
+The commands that read an analysis read the one at the top of the git repository that holds
+the folder they are given, and say so in a note where that folder is below the top (`note`).
+
+Exit codes: 0; 1 when `validate` finds an error or no `astra.yaml` under the current folder,
+`status` a planned result that isn't `unchanged`, `info`, `view`, `status` and `history` an
+analysis that breaks a `MUST`, `history` nothing in git of what it is asked for, or a `paper`
+command a paper or a quote that isn't there; 2 for a usage error, a broken environment or an
+internal error.
 """
 
 from __future__ import annotations
@@ -22,7 +26,10 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import click
 
 if TYPE_CHECKING:
+    from astra._internal.analysis.resolve import Resolved
     from astra._internal.analysis.stack import Stack
+    from astra._internal.sources.reader import Reader
+    from astra._internal.sources.remote import Remotes
     from astra.model.validation_report import ValidationReport
 
 COMMANDS = MappingProxyType(
@@ -89,25 +96,54 @@ def environment() -> Iterator[None]:
         fail(f"can't read {error.filename}: {error.strerror}")
 
 
-def find_analysis(start: Path | None = None) -> Path | None:
-    """The `astra.yaml` in `start`, the current folder by default, or the nearest folder above
-    it that has one; None where none has."""
-    folder = (Path.cwd() if start is None else start).resolve()
-    for candidate in (folder, *folder.parents):
-        if (candidate / "astra.yaml").is_file():
-            return candidate / "astra.yaml"
-    return None
+def note(reader: Reader, asked: str, stack: Stack | None, doing: str = "validating") -> str | None:
+    """Where `asked`, the folder a command was given as a path from the top of the repository
+    `reader` reads, isn't that top, the note that says what the folder is: the folder of one of
+    the sub-analyses of `stack`, the stack read there; one whose `astra.yaml` no declaration
+    reaches, so that isn't validated; or one that holds no `astra.yaml`. Then that the command
+    is `doing` its work on the analysis at the top, named by its path from the current folder
+    unless it is the current folder. None for the top itself."""
+    if asked == "":
+        return None
+    from astra._internal.analysis.stack import Identity
+
+    assert reader.repo is not None  # outside a repository, the folder is the top
+    entry = reader.stat(f"{asked}/astra.yaml")
+    if stack is not None and Identity(asked) in stack.analyses:
+        what = f"`{asked}` is a sub-analysis"
+    elif entry is not None and entry.kind == "file":
+        what = f"no declaration reaches `{asked}/astra.yaml`, so it isn't validated"
+    else:
+        what = f"`{asked}` holds no astra.yaml"
+    top = os.path.relpath(reader.repo.top)
+    where = "" if top == "." else f", `{top}`"
+    return f"Note: {what}; {doing} the analysis at the top of the repository{where}."
 
 
-def read_stack(path: Path | None) -> Stack | None:
-    """The stack whose root is the analysis in `path`, which needn't be valid; None where its
-    root's file isn't a valid document or it is in no repository. Stops with exit 2 where it
-    can't be read."""
-    from astra._internal.analysis.stack import bind
+def read(
+    path: Path | None, remotes: Remotes | None = None, *, as_json: bool, err: bool
+) -> Resolved:
+    """The analysis that `astra.api.resolve` reads from `path`, resolved, after the note on
+    `path` (`note`), printed to stderr where `err`. Where it breaks a `MUST`, stops with its
+    report, as `astra validate` prints it, or as JSON where `as_json`, and exit 1; and with exit
+    2 where it can't be read."""
+    from astra._internal.analysis.resolve import resolve
+    from astra._internal.analysis.validate import validated
     from astra._internal.sources.reader import worktree
+    from astra._internal.sources.remote import Remotes
 
     with environment():
-        return bind(*worktree(path))[0]
+        reader, asked = worktree(path)
+        report, context = validated(reader, remotes or Remotes())
+    said = note(reader, asked, None if context is None else context.stack, "reading")
+    if said is not None:
+        click.echo(said, err=err)
+    if not report.valid:
+        write_report(report, as_json)
+        raise click.exceptions.Exit(FAILED)
+    assert context is not None  # a valid analysis has a stack
+    with environment():
+        return resolve(context)
 
 
 def write_report(report: ValidationReport, as_json: bool) -> None:

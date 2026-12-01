@@ -129,16 +129,18 @@ __all__ = [
 def validate(
     path: str | os.PathLike[str] | None = None, *, offline: bool = False
 ) -> ValidationReport:
-    """The validator's report on the analysis whose folder is `path`, the current folder by
-    default. Nothing is searched for: the folder holds the analysis's `astra.yaml`.
+    """The validator's report on the analysis at the top of the git repository that holds the
+    folder `path`, the current folder by default: any folder of its working tree gives the
+    same analysis. Outside a repository, the analysis is the one whose `astra.yaml` is in
+    `path`.
 
-    It is read in the working tree of the git repository that holds it. A commit is got from a
-    remote into the cache, once; `offline`, nothing is fetched, and only the commits kept
-    from earlier fetches can be got. Raises NoAnalysisError where there is no analysis,
-    GitError where git can't be run, CacheError where the cache can't be used, and OSError
-    where a file can't be read.
+    It is read in the working tree of the repository. A commit is got from a remote into the
+    cache, once; `offline`, nothing is fetched, and only the commits kept from earlier fetches
+    can be got. Raises NoAnalysisError where `path` isn't a folder, or is in no repository and
+    holds no `astra.yaml`, GitError where git can't be run, CacheError where the cache can't
+    be used, and OSError where a file can't be read.
     """
-    return _validate(*_worktree(path), _Remotes(offline=offline))
+    return _validate(_worktree(path)[0], _Remotes(offline=offline))
 
 
 def resolve(
@@ -147,29 +149,30 @@ def resolve(
     offline: bool = False,
     commits: str | None = None,
 ) -> ResolvedAnalysis:
-    """The analysis whose folder is `path`, read as `validate` reads it, resolved
+    """The analysis that `validate` reads from `path`, resolved
     (`astra.model.resolved_analysis`), with `head`, the commit its repository is on.
 
     `commits` is for a runner that gives a recipe files from another commit: a folder, from the
-    analysis's folder, under which it puts each such file at `<commits>/<commit id>/<its path
-    in that commit's tree>`. Given it, a result that reads a file at a commit, an input's or a
-    result from a commit's bytes, has a command, in which its placeholder gives that path.
+    top of the repository, under which it puts each such file at `<commits>/<commit id>/<its
+    path in that commit's tree>`. Given it, a result that reads a file at a commit, an input's
+    or a result from a commit's bytes, has a command, in which its placeholder gives that path.
 
     Raises InvalidAnalysisError where the analysis breaks a `MUST`, ValueError where `commits`
-    isn't a relative path that stays inside the analysis's folder, and otherwise as `validate`
-    does."""
+    isn't a relative path that stays inside the repository, below its top, and otherwise as
+    `validate` does."""
     if commits is not None and (commits.startswith("/") or _paths.join("", commits) in (None, "")):
         raise ValueError(
-            f"commits is {commits!r}: give a folder inside the analysis's, as a relative path"
+            f"commits is {commits!r}: give a folder inside the repository, as a relative path "
+            "from its top"
         )
     return _read(path, _Remotes(offline=offline), commits=commits).analysis
 
 
 def status(path: str | os.PathLike[str] | None = None, *, offline: bool = False) -> StatusReport:
-    """How the results of the analysis whose folder is `path` stand, read as `validate` reads
-    it, with the records and bytes that are in the working tree: the status of each result
-    `resolve` gives, by the result's id and by the specification's check rules, and its
-    evidence's (`astra.model.status_report`).
+    """How the results of the analysis that `validate` reads from `path` stand, with the
+    records and bytes that are in the working tree: the status of each result `resolve` gives,
+    by the result's id and by the specification's check rules, and its evidence's
+    (`astra.model.status_report`).
 
     The report holds none of the analysis itself: `resolve` gives that. Both give `head`, the
     commit the repository was on, so a runner that asks for each can tell that nothing was

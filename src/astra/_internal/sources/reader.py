@@ -144,24 +144,25 @@ _KINDS: Mapping[str, Kind] = MappingProxyType(
 
 
 def worktree(path: str | os.PathLike[str] | None) -> tuple[Reader, str]:
-    """The reader of the working tree that holds the analysis whose folder is `path`, the
-    current folder by default, and that folder's path in it. Nothing is searched for: the folder
-    holds the analysis's `astra.yaml`. Raises NoAnalysisError where it holds none."""
+    """The reader of the working tree that holds the folder `path`, the current folder by
+    default, and that folder's path in it, as the folder a command was given. The analysis is
+    the one at the reader's top, "": inside a git repository, the top of its working tree, from
+    any folder of it, whether or not that holds an `astra.yaml`; outside one, the folder itself,
+    which must hold its `astra.yaml`. Raises NoAnalysisError where `path` isn't a folder, and,
+    outside a repository, where it holds no `astra.yaml` file."""
     folder = Path.cwd() if path is None else Path(path)
     if not folder.is_dir():
-        raise NoAnalysisError(f"{folder} isn't a folder: give the folder of an analysis")
+        raise NoAnalysisError(f"{folder} isn't a folder: give a folder of an analysis")
     repo = Repository.discover(folder)
-    reader: Reader
-    if repo is None:
-        # Outside a repository, a file's path is from the analysis's folder.
-        reader, root = WorktreeReader(folder, None), ""
-    else:
-        reader = WorktreeReader(repo.top, repo)
-        root = "/".join(folder.resolve().relative_to(repo.top).parts)
-    entry = reader.stat(posixpath.join(root, "astra.yaml"))
+    if repo is not None:
+        asked = "/".join(folder.resolve().relative_to(repo.top).parts)
+        return WorktreeReader(repo.top, repo), asked
+    # Outside a repository, the analysis is the one in the folder, and a path is from it.
+    reader = WorktreeReader(folder, None)
+    entry = reader.stat("astra.yaml")
     if entry is None or entry.kind != "file":  # a symlink isn't one
         raise NoAnalysisError(f"{folder} has no astra.yaml file: give the folder of an analysis")
-    return reader, root
+    return reader, ""
 
 
 @dataclass(frozen=True)

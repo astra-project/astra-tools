@@ -53,12 +53,12 @@ def test_a_path_inside_the_working_tree_keeps_it(tmp_path: Path) -> None:
     assert found(api.validate(repository(tmp_path, files))) == []
 
 
-def test_the_top_is_the_root_working_trees_not_the_roots_folder(tmp_path: Path) -> None:
-    """From a root below the top, `..` stays inside; and from a declared
-    analysis, a path above the top breaks the rule in its own file."""
+def test_a_path_above_the_top_breaks_the_rule_in_its_own_file(tmp_path: Path) -> None:
+    """From a declared analysis below the top, `..` stays inside, and a path above the top
+    breaks the rule in that analysis's file, whatever folder the validator is given."""
     files = {
+        "astra.yaml": declaring("{stage: {path: stage}}", "top_result"),
         "stage/astra.yaml": declaring("{parent: {path: ..}, inner: {path: inner}}"),
-        "astra.yaml": MINIMAL,
         "stage/inner/astra.yaml": declaring("{grand: {path: ../../..}}"),
     }
     report = api.validate(repository(tmp_path, files) / "stage")

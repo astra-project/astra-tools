@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, NoReturn
 
 import click
 
-from astra.cli import FAILED, environment, write_report
+from astra.cli import FAILED, environment, read
 
 if TYPE_CHECKING:
     from astra._internal.results.history import History
@@ -23,42 +23,40 @@ def command() -> None:
     """Show what git holds of the records of an analysis's planned results.
 
     ADDR is a result's address, as its record gives it (`output1#u1`, `output2`): `astra status`
-    lists them. PATH is the analysis's folder, the current one by default. A record's versions
-    are its file at each commit along HEAD's history that changed it, in the repository that
-    holds the analysis the result belongs to. Each command exits 0 when it answers; 1 when the
-    analysis breaks a MUST, which is shown as `astra validate` shows it, or what is asked for
-    isn't in git; and 2 where ADDR names no planned result, REV names no commit, or the
-    analysis can't be read.
+    lists them. The analysis is the one at the top of the git repository that holds PATH, the
+    current folder by default; a note says so where PATH is below the top, on stderr for `get`,
+    whose output is the bytes. A record's versions are its file at each commit along HEAD's
+    history that changed it, in the repository that holds the analysis the result belongs to.
+    Each command exits 0 when it answers; 1 when the analysis breaks a MUST, which is shown as
+    `astra validate` shows it, or what is asked for isn't in git; and 2 where ADDR names no
+    planned result, REV names no commit, or the analysis can't be read.
     """
 
 
 @contextlib.contextmanager
 def _answering(hint: str) -> Iterator[None]:
-    """Stop with exit 1 where the analysis breaks a MUST or what is asked for isn't in git, and
-    with exit 2 where `hint`, the argument, names nothing or the analysis can't be read."""
-    from astra import api
+    """Stop with exit 1 where what is asked for isn't in git, and with exit 2 where `hint`, the
+    argument, names nothing or the analysis can't be read."""
     from astra._internal.results.history import NotInHistoryError, RequestError
 
     with environment():
         try:
             yield
-        except api.InvalidAnalysisError as error:
-            write_report(error.report, False)
-            raise click.exceptions.Exit(FAILED) from None
         except RequestError as error:
             raise click.BadParameter(str(error), param_hint=hint) from None
         except NotInHistoryError as error:
             _missing(str(error))
 
 
-def _history(path: Path | None) -> History:
-    """The history of the records of the analysis in `path`, a valid one."""
-    from astra._internal.analysis.resolve import read
+def _history(path: Path | None, err: bool = False) -> History:
+    """The history of the records of the analysis read from `path`, after the note on `path`,
+    to stderr where `err`. Stops with the analysis's report, and exit 1, where it breaks a
+    MUST."""
     from astra._internal.results.history import History
     from astra._internal.sources.remote import Remotes
 
     remotes = Remotes()
-    return History(read(path, remotes), remotes)
+    return History(read(path, remotes, as_json=False, err=err), remotes)
 
 
 def _missing(message: str) -> NoReturn:
@@ -132,5 +130,5 @@ def get(asked: str, path: Path | None) -> None:
     if not (address and at and revision):
         raise click.BadParameter("give a result's address and a revision", param_hint="ADDR@REV")
     with _answering("ADDR@REV"):
-        data = _history(path).get(address, revision)
+        data = _history(path, err=True).get(address, revision)
     click.echo(data, nl=False)  # bytes, written as they are

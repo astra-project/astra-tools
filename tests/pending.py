@@ -35,11 +35,6 @@ CASES: dict[str, str] = {
         "still takes where each of its cases names an output (commit 14, `Validator: nothing "
         "lists, switches on or sets a decision through a commit`)"
     ),
-    "127-no-analysis-at-the-top": (
-        "it validates a folder below the top, where this branch raises NoAnalysisError for a "
-        "folder with no astra.yaml instead of judging the analysis at the top (commit 10, "
-        "`Validator: the analysis is the one at the top of the repository`)"
-    ),
     "129-sub-folder-declared-at-a-commit": (
         "it expects MISSING_DECLARED_ANALYSIS for a declaration with a `commit` whose `path` "
         "names a folder below the top of a repository, which this branch still follows (commit "

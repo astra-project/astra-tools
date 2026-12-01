@@ -6,9 +6,15 @@ reads them.
 
 ## Conventions
 
-- **PATH** is an analysis's folder, the current folder by default. Nothing is searched for: the
-  analysis is the `astra.yaml` in that folder. `astra validate` and `astra info` name the
-  analysis another way, each described below.
+- **PATH** is a folder, the current folder by default. The analysis is the one at the top of
+  the git repository that holds it: any folder of the repository, such as a sub-analysis's,
+  gives the same analysis. Outside a repository, the analysis is the `astra.yaml` in PATH.
+  `astra validate` and `astra info` name the folder another way, each described below.
+- **The note.** Where the folder isn't the top of its repository, `validate`, `info`, `view`,
+  `status` and `history` say so first, in a note that names the top and says what the folder
+  is to its analysis: the folder of one of its sub-analyses, one whose `astra.yaml` no
+  declaration reaches, which isn't validated, or one that holds no `astra.yaml`. The note is
+  printed on standard error beside JSON, and beside the bytes `astra history get` writes.
 - **A valid analysis.** `info`, `view`, `status` and `history` answer only for an analysis that
   breaks no `MUST`. For one that does, they print what `astra validate` prints, and exit 1.
 - **Exit codes:**
@@ -115,15 +121,18 @@ analysis it declares, each at its commit. It reads no results; `astra status` do
 every analysis is valid and 1 when one breaks a `MUST`. A `SHOULD` that is broken is a warning,
 and doesn't change the exit code.
 
-FILE is an analysis's `astra.yaml`, or its folder. With no FILE, every root analysis under the
-current folder is validated: each `astra.yaml` that no other one declares. Hidden folders,
-`node_modules`, `venv`, `__pycache__` and `results` aren't searched.
+FILE is an `astra.yaml`, or a folder, and the analysis is the one at the top of its
+repository, as for PATH. With no FILE, each `astra.yaml` under the current folder is found, and
+the analysis at the top of its repository is validated, once for each repository. Below the top
+of a repository whose top holds an `astra.yaml`, that analysis is validated too, with the note
+on the current folder first, as for FILE. A note names each one found that no declaration
+reaches, after its repository's report: it isn't validated. Hidden folders, `node_modules`, `venv`, `__pycache__` and `results` aren't searched.
 
 | Option | Meaning |
 |---|---|
-| `-e`, `--verify-evidence` | Also seek each quote of the analysis's evidence in the paper it cites, which must be in the paper cache ([`astra paper add`](#astra-paper)) |
+| `-e`, `--verify-evidence` | Also seek each quote of the evidence of each analysis in the working tree in the paper it cites, which must be in the paper cache ([`astra paper add`](#astra-paper)) |
 | `--skip-evidence` | Verify no evidence, and don't suggest it |
-| `--json` | Print the [`ValidationReport`](data-model.md#validationreport) as JSON: for FILE, the one report; with no FILE, a list of them, one for each root analysis |
+| `--json` | Print the [`ValidationReport`](data-model.md#validationreport) as JSON: for FILE, the one report; with no FILE, a list of them, one for each repository |
 | `--offline` | Fetch nothing: use only the commits fetched before |
 
 An analysis declared by `url` and `commit` is fetched into the cache, once.
@@ -184,13 +193,12 @@ universes and planned results it has, then its inputs, outputs, decisions and un
 universe with the option it selects for each decision it uses. Each other analysis of the stack
 follows, the same way, under its key and its file.
 
-The analysis is the `astra.yaml` in the current folder or the nearest folder above it that has
-one; `--file` names it instead, by its `astra.yaml` or its folder. Exits 1 where there is no
-analysis, or it breaks a `MUST`.
+The analysis is the one at the top of the repository that holds the current folder, or the
+`astra.yaml` or folder `--file` names. Exits 1 where it breaks a `MUST`.
 
 | Option | Meaning |
 |---|---|
-| `-f`, `--file FILE` | The analysis's `astra.yaml`, or its folder |
+| `-f`, `--file FILE` | An `astra.yaml`, or a folder, of the analysis's repository |
 | `-d`, `--decisions` | Show only the decisions |
 | `-i`, `--inputs` | Show only the inputs |
 | `-o`, `--outputs` | Show only the outputs |

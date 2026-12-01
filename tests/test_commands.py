@@ -4,39 +4,19 @@ promise: output, exit codes and what they leave on disk."""
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
 from click.testing import CliRunner, Result
 
 from astra import api
-from astra._internal.analysis.stack import bind
-from astra._internal.sources.reader import worktree
-from astra.cli import main, read_stack
-from tests.conftest import MINIMAL, analysis, git, git_init, repository
+from astra.cli import main
+from tests.conftest import MINIMAL, analysis, build, git, git_init, repository
 
 
 def astra(*args: str) -> Result:
     return CliRunner().invoke(main, list(args))
-
-
-# --- read_stack ---
-
-
-def test_read_stack_gives_the_stack_of_an_analysis_that_neednt_be_valid(tmp_path: Path) -> None:
-    """Every analysis of the stack of the analysis in a folder, the root first, with the schema
-    diagnostics of a declared file that isn't a valid document; none where the root's file
-    isn't one."""
-    root = MINIMAL + "analyses: {sub: {path: sub}}\n"
-    top = repository(tmp_path, {"astra.yaml": root, "sub/astra.yaml": MINIMAL + "name: x\n"})
-    stack = read_stack(top)
-    assert stack is not None
-    assert [str(identity) for identity in stack.analyses] == [".", "sub"]
-    assert [(d.code, d.location.file) for d in bind(*worktree(top))[1]] == [
-        ("UNKNOWN_FIELD", "sub/astra.yaml")
-    ]
-    (top / "astra.yaml").write_text(MINIMAL + "name: x\n")
-    assert read_stack(top) is None
 
 
 # --- info ---
@@ -151,24 +131,83 @@ def test_info_of_an_analysis_that_breaks_a_must_shows_why_and_exits_1(
         assert "error" in result.stdout
 
 
-def test_info_exits_1_where_there_is_no_analysis(
+def test_info_exits_1_where_the_top_of_the_repository_holds_no_analysis(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The analysis is the one at the top, which breaks MISSING_TOP_ANALYSIS."""
     monkeypatch.chdir(git_init(tmp_path))
     result = astra("info")
     assert result.exit_code == 1
-    assert result.stderr.startswith("Error: No astra.yaml found in current directory or parents.")
+    assert "MISSING_TOP_ANALYSIS" in result.stdout
 
 
-def test_info_reads_the_astra_yaml_here_or_above(
+def test_info_reads_the_analysis_at_the_top_from_any_folder_of_its_repository(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """With a note that says so, on stderr beside JSON."""
     top = repository(tmp_path, {"astra.yaml": MINIMAL})
     (top / "src").mkdir()
     monkeypatch.chdir(top / "src")
+    said = (
+        "Note: `src` holds no astra.yaml; reading the analysis at the top of the repository, `..`."
+    )
     result = astra("info")
     assert result.exit_code == 0
+    assert result.stdout.splitlines()[0] == said
     assert "Inputs: 0 | Outputs: 1 | Decisions: 0 | Universes: 0" in result.stdout
+    result = astra("info", "--json")
+    assert (json.loads(result.stdout), result.stderr) == (api.resolve(top).to_json(), said + "\n")
+
+
+NOTED = """\
+spec_version: "0.1.0"
+analyses:
+  stage: {path: stage}
+decisions:
+  method:
+    options: {a: {}}
+outputs:
+  result:
+    type: metric
+    format: json
+    decisions: [method]
+    recipe:
+      command: python make.py '{decisions.method}' '{output}'
+universes:
+  u1:
+    decisions: {method: a}
+"""
+
+
+@pytest.mark.parametrize(
+    "args, err",
+    [
+        (["view", "u1"], False),
+        (["status"], False),
+        (["status", "--json"], True),
+        (["history", "timeline", "result#u1"], False),
+        (["history", "get", "result#u1@HEAD"], True),
+    ],
+)
+def test_each_command_that_reads_an_analysis_notes_a_folder_below_the_top(
+    tmp_path: Path, args: list[str], err: bool
+) -> None:
+    """As `info` and `validate` do: first, on stdout, or on stderr beside JSON or bytes, and
+    the answer is the top's, as from the top."""
+    top = repository(tmp_path, {"astra.yaml": NOTED, "stage/astra.yaml": MINIMAL})
+    build(top)
+    git(top, "add", "--all")
+    git(top, "commit", "--quiet", "--message", "built")
+    said = (
+        "Note: `stage` is a sub-analysis; reading the analysis at the top of the repository, "
+        f"`{os.path.relpath(top.resolve())}`.\n"
+    )
+    below, above = astra(*args, str(top / "stage")), astra(*args, str(top))
+    assert below.exit_code == above.exit_code == 0, below.output
+    if err:
+        assert (below.stdout, below.stderr) == (above.stdout, said)
+    else:
+        assert (below.stdout, below.stderr) == (said + above.stdout, "")
 
 
 def test_info_shows_only_the_parts_asked_for(tmp_path: Path) -> None:

@@ -555,43 +555,43 @@ def reads_parent(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return repository(tmp_path_factory.mktemp("reads_parent"), files)
 
 
-def test_the_models_paths_are_from_the_driving_analysiss_folder(reads_parent: Path) -> None:
-    """Every path of the model is from the folder of the driving analysis, wherever that is in
-    its repository: with `stage` driving, its own files are named from its folder,
-    which is `.`, and its parent's, the analysis above it, climb out of it, as does the folder
-    its parent's result runs in. A note's location isn't such a path: the note on `#u1`, which
-    names the parent's `u1` as `stage` has none, names `stage`'s file from the top of the
-    repository, as a validator's does. The parent declares the driving analysis back, whose key
-    is "", and its finding cites `stage.output3`'s one result."""
+def test_the_models_paths_are_from_the_top_whatever_folder_is_given(reads_parent: Path) -> None:
+    """The analysis is the one at the top of the repository, from `stage`'s folder as from the
+    top, and every path of the model is from the top: `stage`'s files are named from it, as is
+    the folder its result runs in, from which its command's paths climb back to the top's. The
+    note on `#u1`, which names the top's `u1` as `stage` has none, is in `stage`'s file.
+    `stage` declares the top back, whose key is "", and the top's finding cites
+    `stage.output3`'s one result."""
     analysis = api.resolve(reads_parent / "stage")
-    driving, parent = analysis.analyses
+    assert analysis == api.resolve(reads_parent)
+    top, stage = analysis.analyses
     assert [(each.key, each.folder, dict(each.declares)) for each in analysis.analyses] == [
-        ("", ".", {"parent": "parent"}),
-        ("parent", "..", {"stage": ""}),
+        ("", ".", {"stage": "stage"}),
+        ("stage", "stage", {"parent": ""}),
     ]
-    assert driving.inputs == (api.Input("inputs.input3", "data/input3.csv"),)
-    assert parent.inputs == (api.Input("parent.inputs.input1", "../data/input1.csv"),)
-    (finding,) = parent.findings
+    assert top.inputs == (api.Input("inputs.input1", "data/input1.csv"),)
+    assert stage.inputs == (api.Input("stage.inputs.input3", "stage/data/input3.csv"),)
+    (finding,) = top.findings
     assert (finding.ref, [evidence.cites for evidence in finding.evidence]) == (
-        "parent.findings.insight1",
-        [("output3",)],
+        "findings.insight1",
+        [("stage:output3",)],
     )
     assert [
         (r.id, r.places[0].record_path, r.places[0].file_path, runs_in(analysis, r), r.command)
         for r in analysis.results
     ] == [
         (
-            "parent:output1#u1",
-            "../.astra/records/u1/output1.json",
-            "../results/u1/output1.json",
-            "..",
+            "output1#u1",
+            ".astra/records/u1/output1.json",
+            "results/u1/output1.json",
+            ".",
             "python src/output1.py 'data/input1.csv' 'a' 'results/u1/output1.json'",
         ),
         (
-            "output3",
-            ".astra/records/output3.json",
-            "results/output3.csv",
-            ".",
+            "stage:output3",
+            "stage/.astra/records/output3.json",
+            "stage/results/output3.csv",
+            "stage",
             "python src/output3.py 'data/input3.csv' '../data/input1.csv' "
             "'../results/u1/output1.json' 'results/output3.csv'",
         ),
@@ -1001,57 +1001,68 @@ outputs:
 """An analysis in a folder below its repository's top, which reads an input and a result of
 `lib`, beside it, at a commit, and an input of its own."""
 
+CITES_SUB = """\
+spec_version: "0.1.0"
+analyses:
+  sub: {path: sub}
+findings:
+  insight1:
+    claim: The analysis in `sub` reads `lib` at a commit.
+    evidence: [{artifact: sub.reads_input}, {artifact: sub.reads_result}, {artifact: sub.alone}]
+"""
+"""The top of a repository that declares `sub` (`READS_TABLES`), and whose finding cites each
+of its outputs, so that each has a result."""
+
 
 def test_a_result_that_reads_a_file_at_a_commit_has_no_command(tmp_path: Path) -> None:
     """A file of an analysis read at a commit is no file of the working tree: `lib`'s input and
-    its result are in that commit's tree, their paths from the top of its repository, whichever
-    folder the driving analysis is in, as is `lib`'s folder. A result that reads either isn't
-    built from the working tree alone and has no command, beside one that reads the driving
-    analysis's own input, from its folder."""
+    its result are in that commit's tree, their paths from the top of its repository, as is
+    `lib`'s folder. A result that reads either isn't built from the working tree alone and has
+    no command, beside one that reads `sub`'s own input, from `sub`'s folder."""
     files = {
         "astra.yaml": 'spec_version: "0.1.0"\n',
         "lib/astra.yaml": TABLES,
         "lib/data/table.csv": "1\n",
-        "sub/astra.yaml": MINIMAL,
         "sub/data/own.csv": "2\n",
     }
     top = repository(tmp_path, files)
     commit = git(top, "rev-parse", "HEAD").strip()
-    repository(top, {"sub/astra.yaml": READS_TABLES % commit})
+    repository(top, {"astra.yaml": CITES_SUB, "sub/astra.yaml": READS_TABLES % commit})
     assert api.validate(top / "sub").diagnostics == ()
     analysis = api.resolve(top / "sub")
-    driving, lib = analysis.analyses
-    assert (driving.folder, driving.commit, driving.inputs) == (
-        ".",
+    sub, lib = by_key(analysis)["sub"], by_key(analysis)["sub.lib"]
+    assert (sub.folder, sub.commit, sub.inputs) == (
+        "sub",
         None,
-        (api.Input("inputs.own", "data/own.csv"),),
+        (api.Input("sub.inputs.own", "sub/data/own.csv"),),
     )
-    assert (lib.key, lib.folder, lib.commit, lib.inputs) == (
-        "lib",
+    assert (lib.folder, lib.commit, lib.inputs) == (
         "lib",
         api.Commit(commit),
-        (api.Input("lib.inputs.table", "lib/data/table.csv"),),
+        (api.Input("sub.lib.inputs.table", "lib/data/table.csv"),),
     )
     assert {result.id: (result.inputs, result.command) for result in analysis.results} == {
-        "reads_input": (
+        "sub:reads_input": (
             (
-                api.Source("lib.table", input="lib.inputs.table"),
-                api.Source("own", input="inputs.own"),
+                api.Source("lib.table", input="sub.lib.inputs.table"),
+                api.Source("own", input="sub.inputs.own"),
             ),
             None,
         ),
-        "lib:once": ((api.Source("table", input="lib.inputs.table"),), None),
-        "reads_result": ((api.Source("lib.once", result="lib:once"),), None),
-        "alone": (
-            (api.Source("own", input="inputs.own"),),
+        "sub.lib:once": ((api.Source("table", input="sub.lib.inputs.table"),), None),
+        "sub:reads_result": ((api.Source("lib.once", result="sub.lib:once"),), None),
+        "sub:alone": (
+            (api.Source("own", input="sub.inputs.own"),),
             "python make.py data/own.csv 'results/alone.json'",
         ),
     }
-    assert by_id(analysis)["lib:once"].places == (
+    assert by_id(analysis)["sub.lib:once"].places == (
         api.Place("once", "lib/.astra/records/once.json", "lib/results/once.json"),
     )
-    assert by_id(analysis)["reads_result"].places == (
-        api.Place("reads_result", ".astra/records/reads_result.json", "results/reads_result.json"),
+    assert by_id(analysis)["sub:reads_result"].places == (
+        api.Place(
+            "reads_result", "sub/.astra/records/reads_result.json", "sub/results/reads_result.json"
+        ),
     )
 
 
@@ -1212,42 +1223,44 @@ outputs:
 def test_given_where_a_runner_puts_a_commits_files_a_result_that_reads_one_has_a_command(
     tmp_path: Path,
 ) -> None:
-    """The analysis is in `sub`, below its repository's top, and reads `lib`, beside it, at a
-    commit. Given `commits`, a folder from the analysis's own, a result that reads `lib`'s input
-    or its result has a command, naming each file at `<commits>/<commit id>/` and its path in
-    that commit's tree, from the top of its repository, as the recipe runs in `sub`. `lib`'s
-    result is still a result from a commit, which is never built, and has none."""
+    """`sub`, below its repository's top, reads `lib`, beside it, at a commit. Given `commits`,
+    a folder from the top of the repository, whatever folder the analysis is resolved from, a
+    result that reads `lib`'s input or its result has a command, naming each file at
+    `<commits>/<commit id>/` and its path in that commit's tree, from the top of its repository,
+    as the recipe runs in `sub`. `lib`'s result is still a result from a commit, which is never
+    built, and has none."""
     files = {
         "astra.yaml": 'spec_version: "0.1.0"\n',
         "lib/astra.yaml": TABLES,
         "lib/data/table.csv": "1\n",
-        "sub/astra.yaml": MINIMAL,
         "sub/data/own.csv": "2\n",
     }
     top = repository(tmp_path, files)
     commit = git(top, "rev-parse", "HEAD").strip()
-    repository(top, {"sub/astra.yaml": READS_TABLES % commit})
+    repository(top, {"astra.yaml": CITES_SUB, "sub/astra.yaml": READS_TABLES % commit})
     analysis = api.resolve(top / "sub", commits=".lightcone/commits")
-    at = f".lightcone/commits/{commit}"
+    assert api.resolve(top, commits=".lightcone/commits") == analysis
+    at = f"../.lightcone/commits/{commit}"
     assert {result.id: result.command for result in analysis.results} == {
-        "reads_input": f"python make.py {at}/lib/data/table.csv data/own.csv "
+        "sub:reads_input": f"python make.py {at}/lib/data/table.csv data/own.csv "
         "'results/reads_input.json'",
-        "lib:once": None,
-        "reads_result": f"python make.py {at}/lib/results/once.json 'results/reads_result.json'",
-        "alone": "python make.py data/own.csv 'results/alone.json'",
+        "sub.lib:once": None,
+        "sub:reads_result": f"python make.py {at}/lib/results/once.json "
+        "'results/reads_result.json'",
+        "sub:alone": "python make.py data/own.csv 'results/alone.json'",
     }
     assert api.resolve(top / "sub").results == tuple(
-        replace(result, command=None) if result.id.startswith("reads_") else result
+        replace(result, command=None) if result.id.startswith("sub:reads_") else result
         for result in analysis.results
     )
 
 
 @pytest.mark.parametrize("commits", ["", ".", "..", "../commits", "a/../..", "/abs/commits"])
-def test_where_a_commits_files_go_is_a_folder_inside_the_analysiss(
+def test_where_a_commits_files_go_is_a_folder_inside_the_repository(
     tmp_path: Path, commits: str
 ) -> None:
     top = repository(tmp_path, {"astra.yaml": MINIMAL})
-    with pytest.raises(ValueError, match="folder inside the analysis's"):
+    with pytest.raises(ValueError, match="folder inside the repository"):
         api.resolve(top, commits=commits)
 
 
@@ -1310,6 +1323,8 @@ def test_each_command_that_names_a_path_outside_its_folder_is_noted(tmp_path: Pa
 BUILDS = {
     "astra.yaml": """\
 spec_version: "0.1.0"
+analyses:
+  sub: {path: sub}
 inputs:
   input1: {path: data/input1.csv}
 decisions:
@@ -1329,6 +1344,10 @@ outputs:
       command: python ../tools/other.py '{output}'
 universes:
   u1: {decisions: {decision1: a}}
+findings:
+  insight1:
+    claim: The analysis in `sub` reads the top's input and result.
+    evidence: [{artifact: sub.read}]
 """,
     "data/input1.csv": "1\n",
     "sub/astra.yaml": """\
@@ -1357,23 +1376,21 @@ outputs:
       command: python ../pinned.py '{inputs.paper.result#u1}' '{output}'
 """,
 }
-"""`sub` reads from the analysis above it, none of whose decisions a universe of `sub` uses (it
-has none), so it has nothing to set and `sub` builds it without a key (Elements). It also builds
-`inner`, which has no decisions, and plans none of `inner`'s outputs. Both pin `paper.result#u1`
-by the fallback, and only `sub`'s pin is read through. A command of each climbs out of its
-folder."""
+"""`sub` reads from the analysis above it, the top, `paper` to it, whose finding cites `sub`'s
+`read`. `sub` declares `inner`, which has no decisions, and none of whose outputs has a result.
+Both pin `paper.result#u1` by the fallback, and only `sub`'s pin is read through. A command of
+the top and one of `inner` climb out of their folders."""
 
 
 def test_the_notes_are_those_that_concern_what_the_root_builds(tmp_path: Path) -> None:
     """A fallback pin is noted where a planned result reads through it, as `sub`'s does and
     `inner`'s doesn't; an output with no planned result, and a command naming a path outside its
     analysis, in every analysis read as the root is, each of which the root builds. Each names
-    its file from the top of the repository, whichever folder the driving analysis is in."""
+    its file from the top of the repository, whichever folder the analysis is resolved from."""
     sub = repository(tmp_path, BUILDS) / "sub"
     analysis = api.resolve(sub)
     assert [(note.code, note.location.file) for note in analysis.notes] == [
         ("FALLBACK_PIN", "sub/astra.yaml"),
-        ("UNPLANNED_OUTPUT", "astra.yaml"),
         ("UNPLANNED_OUTPUT", "sub/inner/astra.yaml"),
         ("CODE_OUTSIDE_ANALYSIS", "astra.yaml"),
         ("CODE_OUTSIDE_ANALYSIS", "sub/inner/astra.yaml"),
@@ -1381,41 +1398,41 @@ def test_the_notes_are_those_that_concern_what_the_root_builds(tmp_path: Path) -
 
 
 def test_a_command_gives_each_path_from_the_folder_its_recipe_runs_in(tmp_path: Path) -> None:
-    """With `sub` driving, the analysis above it is `paper`, in `..`. `read` reads `paper`'s
-    input and its `result` in `paper`'s own `u1`, a result that belongs to `paper`: the model
-    gives the place of each from `sub`'s folder, and each command gives its paths from the
-    folder its recipe runs in, `read`'s from `sub`'s and `result`'s from `paper`'s."""
+    """`sub`'s `read` reads the top's input and its `result` in the top's `u1`, a result that
+    belongs to the top: the model gives the place of each from the top, and each command gives
+    its paths from the folder its recipe runs in, `read`'s from `sub`'s and `result`'s from the
+    top's."""
     sub = repository(tmp_path, BUILDS) / "sub"
     analysis = api.resolve(sub)
     assert [(each.key, each.folder, dict(each.declares)) for each in analysis.analyses] == [
-        ("", ".", {"paper": "paper", "inner": "inner"}),
-        ("inner", "inner", {"paper": "paper"}),
-        ("paper", "..", {}),
+        ("", ".", {"sub": "sub"}),
+        ("sub", "sub", {"paper": "", "inner": "sub.inner"}),
+        ("sub.inner", "sub/inner", {"paper": ""}),
     ]
-    assert by_key(analysis)["paper"].inputs == (
-        api.Input("paper.inputs.input1", "../data/input1.csv"),
-    )
-    made, read = analysis.results
+    assert analysis.analyses[0].inputs == (api.Input("inputs.input1", "data/input1.csv"),)
+    made, other, read = analysis.results
     assert (made.id, made.output, made.universe, owner(analysis, made).key) == (
-        "paper:result#u1",
-        "paper.outputs.result",
-        "paper.universes.u1",
-        "paper",
+        "result#u1",
+        "outputs.result",
+        "universes.u1",
+        "",
     )
     assert made.places == (
-        api.Place("result#u1", "../.astra/records/u1/result.json", "../results/u1/result.json"),
+        api.Place("result#u1", ".astra/records/u1/result.json", "results/u1/result.json"),
     )
     assert (runs_in(analysis, made), made.command) == (
-        "..",
+        ".",
         "python make.py 'a' 'results/u1/result.json'",
     )
     assert read.inputs == (
-        api.Source("paper.input1", input="paper.inputs.input1"),
-        api.Source("paper.result#u1", result="paper:result#u1"),
+        api.Source("paper.input1", input="inputs.input1"),
+        api.Source("paper.result#u1", result="result#u1"),
     )
-    assert read.places == (api.Place("read", ".astra/records/read.json", "results/read.json"),)
+    assert read.places == (
+        api.Place("read", "sub/.astra/records/read.json", "sub/results/read.json"),
+    )
     assert (runs_in(analysis, read), read.command) == (
-        ".",
+        "sub",
         "python read.py '../data/input1.csv' '../results/u1/result.json' 'results/read.json'",
     )
 

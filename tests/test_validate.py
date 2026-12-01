@@ -43,30 +43,38 @@ def test_an_analysis_in_a_working_tree_keeps_it(tmp_path: Path) -> None:
     assert (report.diagnostics, report.valid) == ((), True)
 
 
-def test_an_analysis_in_a_subfolder_is_named_from_the_repository_top(tmp_path: Path) -> None:
-    analysis(git_init(tmp_path))
-    report = api.validate(analysis(tmp_path / "stage" / "one"))
-    assert (report.root, report.diagnostics) == ("stage/one/astra.yaml", ())
+def test_any_folder_of_a_repository_gives_the_analysis_at_its_top(tmp_path: Path) -> None:
+    """A sub-analysis's folder, one with an astra.yaml no declaration reaches, which isn't
+    validated, and one with none."""
+    analysis(git_init(tmp_path), MINIMAL + "analyses: {stage: {path: stage}}\n")
+    analysis(tmp_path / "stage")
+    analysis(tmp_path / "apart" / "one", MINIMAL + "name: x\n")
+    report = api.validate(tmp_path)
+    assert (report.root, report.diagnostics) == ("astra.yaml", ())
+    for folder in ("stage", "apart/one", "apart"):
+        assert api.validate(tmp_path / folder) == report
 
 
 # --- MISSING_TOP_ANALYSIS ---
 
 
-def test_a_root_below_a_top_with_no_astra_yaml_breaks_missing_top_analysis(
-    tmp_path: Path,
-) -> None:
-    """Reported in the root's file, as NOT_IN_REPOSITORY is, though that file is valid, naming
-    the top from the root's folder; one with only a `spec_version` at the top keeps it."""
-    report = api.validate(analysis(git_init(tmp_path) / "stage" / "one"))
+def test_a_top_with_no_astra_yaml_breaks_missing_top_analysis(tmp_path: Path) -> None:
+    """Reported at the top's `astra.yaml`, from the top or any folder below it, though a folder
+    below holds a valid analysis; one with only a `spec_version` at the top keeps it."""
+    analysis(git_init(tmp_path) / "stage" / "one")
+    report = api.validate(tmp_path / "stage" / "one")
     assert pairs(report) == [("MISSING_TOP_ANALYSIS", "")]
     diagnostic = report.diagnostics[0]
-    assert (diagnostic.level, diagnostic.location.file) == ("error", "stage/one/astra.yaml")
-    assert diagnostic.message.startswith(
-        "the top of this analysis's repository, `../..` from its folder, holds no astra.yaml file"
+    assert (report.root, diagnostic.level, diagnostic.location.file) == (
+        "astra.yaml",
+        "error",
+        "astra.yaml",
     )
+    assert diagnostic.message.startswith("the top of this repository holds no astra.yaml file")
     assert "put one there" in diagnostic.message
     assert "astra init" not in diagnostic.message
     assert not report.valid
+    assert api.validate(tmp_path) == report
     analysis(tmp_path, 'spec_version: "0.1.0"\n')
     assert api.validate(tmp_path / "stage" / "one").diagnostics == ()
 
@@ -91,10 +99,10 @@ def test_a_root_at_the_top_keeps_missing_top_analysis(tmp_path: Path) -> None:
     assert pairs(api.validate(tmp_path)) == [("UNKNOWN_FIELD", "")]
 
 
-def test_missing_top_analysis_is_checked_whatever_the_roots_file_breaks(tmp_path: Path) -> None:
-    """As NOT_IN_REPOSITORY is: beside a schema rule its file breaks."""
+def test_where_the_top_holds_no_astra_yaml_nothing_else_is_read(tmp_path: Path) -> None:
+    """There is no analysis to bind: a file below that breaks a schema rule isn't read."""
     report = api.validate(analysis(git_init(tmp_path) / "stage", MINIMAL + "name: Old\n"))
-    assert sorted(pairs(report)) == [("MISSING_TOP_ANALYSIS", ""), ("UNKNOWN_FIELD", "")]
+    assert pairs(report) == [("MISSING_TOP_ANALYSIS", "")]
 
 
 @pytest.mark.parametrize(
@@ -325,32 +333,36 @@ def test_the_report_as_json(outside: Path) -> None:
     }
 
 
-def test_a_folder_without_an_astra_yaml_is_no_analysis(tmp_path: Path) -> None:
+def test_a_folder_in_no_repository_without_an_astra_yaml_is_no_analysis(outside: Path) -> None:
+    """Inside a repository, there is always the analysis at its top; outside one, a folder is
+    an analysis only where it holds its astra.yaml. No path but a folder is one."""
     with pytest.raises(api.NoAnalysisError, match="no astra.yaml"):
-        api.validate(git_init(tmp_path))
-    (tmp_path / "astra.yaml").mkdir()
+        api.validate(outside)
+    (outside / "astra.yaml").mkdir()
     with pytest.raises(api.NoAnalysisError, match="no astra.yaml"):
-        api.validate(tmp_path)
+        api.validate(outside)
     with pytest.raises(api.NoAnalysisError, match="isn't a folder"):
-        api.validate(tmp_path / "missing")
+        api.validate(outside / "missing")
 
 
-def test_a_symlinked_astra_yaml_is_no_analysis(tmp_path: Path) -> None:
-    """A symlink is never followed."""
-    (git_init(tmp_path) / "elsewhere.yaml").write_text(MINIMAL)
-    (tmp_path / "astra.yaml").symlink_to("elsewhere.yaml")
+def test_a_symlinked_astra_yaml_is_no_analysis(outside: Path) -> None:
+    """A symlink is never followed: outside a repository, there is no analysis."""
+    (outside / "elsewhere.yaml").write_text(MINIMAL)
+    (outside / "astra.yaml").symlink_to("elsewhere.yaml")
     with pytest.raises(api.NoAnalysisError, match="no astra.yaml"):
-        api.validate(tmp_path)
+        api.validate(outside)
 
 
 # --- astra-spec's examples, and a worked example ---
 
 
-EXAMPLES = sorted(path.parent for path in (SPEC / "examples").glob("**/astra.yaml"))
+EXAMPLES = sorted(path.parent for path in (SPEC / "examples").glob("*/astra.yaml"))
+"""Each example at its top: a sub-analysis of one, such as `iris_pipeline/classification`, is
+validated with it."""
 
 
 def test_the_examples_are_found() -> None:
-    assert len(EXAMPLES) == 4
+    assert len(EXAMPLES) == 2
 
 
 @pytest.fixture(scope="module")

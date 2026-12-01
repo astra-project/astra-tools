@@ -24,6 +24,7 @@ from astra._internal.documents.catalogue import Catalogue
 from astra._internal.documents.contract import Contract
 from astra._internal.documents.load import ParseError, load_json
 from astra._internal.documents.scaffold import write_text
+from astra._internal.sources.git import Repository
 from astra._internal.sources.reader import Reader, read_at
 from astra.model import to_json
 from astra.model.diagnostic import Diagnostic, Location
@@ -90,17 +91,19 @@ def write_records(
     size: int,
     generated_by: Generation,
 ) -> None:
-    """Record `result`, a result of the analysis whose folder is `folder`, as a run made it: at
-    each of its places, a record with that place's address, the hash and size of the bytes the
-    recipe made, and the run, `generated_by`. Each is JSON with sorted keys, two-space
-    indentation and a final line break, written to a temporary file in the same folder, its
-    folders made if need be, then moved into place by `os.replace`.
+    """Record `result`, a result of the analysis at the top of the git repository that holds
+    the folder `folder`, any folder of its working tree, as a run made it: at each of its
+    places, a record with that place's address, the hash and size of the bytes the recipe made,
+    and the run, `generated_by`. Each is JSON with sorted keys, two-space indentation and a
+    final line break, written to a temporary file in the same folder, its folders made if need
+    be, then moved into place by `os.replace`.
 
     Raises ValueError, and writes nothing, where `result` is a result from a commit
     (`Result.commit`), which is never built and whose places aren't in the working tree; and
     where the record would be invalid: `generated_by` hasn't one item of `inputs` for each
     entry the result's output lists (`MISSING_RECORD_INPUTS`), or a field hasn't the form the
-    record schema asks for. Raises OSError where a record can't be written."""
+    record schema asks for. Raises GitError where git can't be run, and OSError where a record
+    can't be written."""
     if result.commit is not None:
         raise ValueError(
             f"`{result.id}` is a result from the commit {result.commit.id}: it is never built, "
@@ -111,6 +114,8 @@ def write_records(
         raise ValueError(
             f"`{result.id}` reads {listed}: a record gives one item of `inputs` for each"
         )
+    repo = Repository.discover(Path(folder))
+    top = Path(folder) if repo is None else repo.top  # where the analysis's paths are from
     contract = Contract.load(Catalogue.load())
     written: dict[Path, str] = {}
     for place in result.places:
@@ -119,6 +124,6 @@ def write_records(
         broken = contract.check_record(load_json(text.encode()), place.record_path)
         if broken:
             raise ValueError("; ".join(diagnostic.message for diagnostic in broken))
-        written[Path(folder, place.record_path)] = text
+        written[top / place.record_path] = text
     for path, text in written.items():
         write_text(path, text)

@@ -276,5 +276,10 @@ def test_astra_view_is_text_alone(top: Path) -> None:
     assert "No such option" in result.stderr
 
 
-def test_astra_view_exits_2_where_there_is_no_analysis(tmp_path: Path) -> None:
-    assert astra("view", "u1", str(git_init(tmp_path))).exit_code == 2
+def test_astra_view_exits_2_where_there_is_no_analysis(tmp_path: Path, outside: Path) -> None:
+    """A folder in no repository with no astra.yaml; a repository whose top holds none breaks
+    MISSING_TOP_ANALYSIS instead, and exits 1."""
+    assert astra("view", "u1", str(outside)).exit_code == 2
+    result = astra("view", "u1", str(git_init(tmp_path / "repo")))
+    assert result.exit_code == 1
+    assert "MISSING_TOP_ANALYSIS" in result.stdout

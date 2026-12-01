@@ -314,9 +314,13 @@ def test_an_invalid_analysis_has_no_history(tmp_path: Path) -> None:
 def test_a_result_of_an_analysis_from_a_commit_has_its_one_version(tmp_path: Path) -> None:
     """Its records are read at the declared commit, which is its one version, and
     `get` reads at a revision of the repository that holds it."""
-    files = {"astra.yaml": MINIMAL, "lib/astra.yaml": TABLES, "lib/data/table.csv": "1\n"}
+    files = {
+        "astra.yaml": FROM_COMMIT.replace(', commit: "%s"', ""),
+        "lib/astra.yaml": TABLES,
+        "lib/data/table.csv": "1\n",
+    }
     top = repository(tmp_path, files)
-    build(top, top / "lib")
+    build(top)
     holding = commit(top)
     repository(top, {"astra.yaml": FROM_COMMIT % holding})
     kept = history(top)

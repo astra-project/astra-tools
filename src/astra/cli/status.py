@@ -6,16 +6,17 @@ from pathlib import Path
 
 import click
 
-from astra.cli import FAILED, environment, write_json, write_report
+from astra.cli import FAILED, environment, read, write_json
 
 
 @click.command("status")
 @click.argument("path", required=False, type=click.Path(file_okay=False, path_type=Path))
 @click.option("--json", "as_json", is_flag=True, help="Print the report as JSON.")
 def command(path: Path | None, as_json: bool) -> None:
-    """Show how the results of the analysis in PATH stand.
+    """Show how the results of the analysis stand.
 
-    PATH is the analysis's folder, the current one by default. Each result is shown with its
+    The analysis is the one at the top of the git repository that holds PATH, the current
+    folder by default; a note says so where PATH is below the top. Each result is shown with its
     record's status, unchanged, stale or missing, and its bytes', present or absent, and why;
     then each evidence with the status of what it cites, and each input whose content isn't
     here. The records and bytes are those in the working tree.
@@ -28,18 +29,12 @@ def command(path: Path | None, as_json: bool) -> None:
     result and evidence is unchanged, 1 when one isn't or the analysis breaks a MUST, which is
     shown as `astra validate` shows it, and 2 where it can't be read.
     """
-    from astra import api
-    from astra._internal.analysis.resolve import read
     from astra._internal.results.status import status
     from astra._internal.sources.remote import Remotes
 
     # One reading gives both: the text names each result's record from the analysis.
+    resolved = read(path, remotes := Remotes(), as_json=as_json, err=as_json)
     with environment():
-        try:
-            resolved = read(path, remotes := Remotes())
-        except api.InvalidAnalysisError as error:
-            write_report(error.report, as_json)
-            raise click.exceptions.Exit(FAILED) from None
         report = status(resolved, remotes)
     if as_json:
         write_json(report.to_json())

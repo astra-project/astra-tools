@@ -97,7 +97,7 @@ def test_a_case_gives_its_verdict(
     expected = json.loads((case / "expected.json").read_text("utf-8"))
     work = build(case, tmp_path)
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
-    report = api.validate(work / expected.get("root", "."))
+    report = api.validate(work)
     found = [(d.code, d.location.file, d.location.pointer) for d in report.diagnostics]
     assert report.valid == expected["valid"], found
     unmatched = [

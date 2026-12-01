@@ -78,12 +78,12 @@ class Resolved:
 def read(
     path: str | os.PathLike[str] | None, remotes: Remotes, *, commits: str | None = None
 ) -> Resolved:
-    """The analysis whose folder is `path`, the current folder by default, resolved: read in the
-    working tree of the git repository that holds it, with `commits` as `resolve` takes it.
-    Raises NoAnalysisError where there is no analysis, InvalidAnalysisError where the analysis
-    breaks a `MUST`, GitError where git can't be run, CacheError where the cache can't be used,
-    and OSError where a file can't be read."""
-    report, context = validated(*worktree(path), remotes)
+    """The analysis at the top of the git repository that holds the folder `path`, the current
+    folder by default, resolved: read in its working tree, with `commits` as `resolve` takes
+    it. Raises NoAnalysisError where there is no analysis, InvalidAnalysisError where the
+    analysis breaks a `MUST`, GitError where git can't be run, CacheError where the cache can't
+    be used, and OSError where a file can't be read."""
+    report, context = validated(worktree(path)[0], remotes)
     if not report.valid:
         raise InvalidAnalysisError(report)
     assert context is not None  # a valid analysis has a stack
@@ -91,10 +91,10 @@ def read(
 
 
 def resolve(context: Context, *, commits: str | None = None) -> Resolved:
-    """The stack of `context`, a valid one, resolved. `commits`, a folder from the root's folder,
-    is where a runner puts the files it gives a recipe from another commit, each at
-    `<commits>/<commit id>/<its path in that commit's tree>`: given it, a result that reads such
-    a file has a command, in which its placeholder gives that path."""
+    """The stack of `context`, a valid one, resolved. `commits`, a folder from the top of the
+    root's repository, is where a runner puts the files it gives a recipe from another commit,
+    each at `<commits>/<commit id>/<its path in that commit's tree>`: given it, a result that
+    reads such a file has a command, in which its placeholder gives that path."""
     stack = context.stack
     keys = _keys(stack)
     ordered = _ordered(context)

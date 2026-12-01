@@ -9,7 +9,10 @@ if TYPE_CHECKING:
 
 
 class NoAnalysisError(Exception):
-    """No `astra.yaml` where an analysis is asked for: a usage error, not a broken rule."""
+    """No analysis where one is asked for: a path that isn't a folder, or a folder in no git
+    repository that holds no `astra.yaml`. A usage error, not a broken rule: inside a
+    repository, the analysis is the one at its top, and a top with no `astra.yaml` breaks
+    `MISSING_TOP_ANALYSIS`."""
 
 
 class InvalidAnalysisError(Exception):

@@ -132,20 +132,18 @@ def owner(analysis: api.ResolvedAnalysis, result: api.Result) -> api.Analysis:
 
 def build(
     top: Path,
-    folder: Path | None = None,
     *,
     commit: str | None = None,
     made: Callable[[api.Result], bytes] = lambda result: f"{result.places[0].address}\n".encode(),
 ) -> tuple[api.Result, ...]:
-    """Build the analysis in `folder`, `top` by default, a folder of the working tree whose top
-    is `top`, as a runner would but without running a recipe: each planned result that isn't a
-    result from a commit, each after what it reads, gets the bytes `made` gives it at each of
-    its default places, and a record at each of its places, naming `commit` (HEAD by default) as
-    the commit its recipe ran from. What an entry reads of a result from a commit is got from
-    git. Nothing is committed. Gives the planned results."""
-    root = folder or top
+    """Build the analysis at the top of the working tree `top`, as a runner would but without
+    running a recipe: each planned result that isn't a result from a commit, each after what it
+    reads, gets the bytes `made` gives it at each of its default places, and a record at each of
+    its places, naming `commit` (HEAD by default) as the commit its recipe ran from. What an
+    entry reads of a result from a commit is got from git. Nothing is committed. Gives the
+    planned results."""
     commit = commit or head(top)
-    analysis = api.resolve(root)
+    analysis = api.resolve(top)
     inputs = {each.ref: each for found in analysis.analyses for each in found.inputs}
     results = {result.id: result for result in analysis.results}
     for result in analysis.results:
@@ -153,26 +151,26 @@ def build(
             continue
         data = made(result)
         for place in result.places:
-            (root / place.file_path).parent.mkdir(parents=True, exist_ok=True)
-            (root / place.file_path).write_bytes(data)
+            (top / place.file_path).parent.mkdir(parents=True, exist_ok=True)
+            (top / place.file_path).write_bytes(data)
         read_ = []
         for source in result.inputs:
             found: Digest
             if source.input is not None:
-                found = digest_file(root / inputs[source.input].path)
+                found = digest_file(top / inputs[source.input].path)
             else:
                 upstream = results[source.result or ""]
                 at = owner(analysis, upstream).commit
                 if at is None:
-                    found = digest_file(root / upstream.places[0].file_path)
+                    found = digest_file(top / upstream.places[0].file_path)
                 else:
                     remotes = Remotes()
-                    history = History(read(root, remotes), remotes)
+                    history = History(read(top, remotes), remotes)
                     found = digest_bytes(history.get(upstream.places[0].address, at.id))
             read_.append(api.RecordedInput(source.entry, found.content_hash, found.size))
         hashed = digest_bytes(data)
         run = api.Generation(commit, ENVIRONMENT, RUNNER, tuple(read_))
-        api.write_records(root, result, hashed.content_hash, hashed.size, run)
+        api.write_records(top, result, hashed.content_hash, hashed.size, run)
     return analysis.results
 
 

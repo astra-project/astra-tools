@@ -241,6 +241,22 @@ def test_validate_reports_evidence_as_it_reports_rules(home: Path) -> None:
     assert "evidence" not in report
 
 
+def test_validate_verifies_the_evidence_of_each_analysis_in_the_working_tree(home: Path) -> None:
+    """A sub-analysis's evidence too, at its place in its own file, whether the folder given is
+    the top's or the sub-analysis's."""
+    top = analysis(git_init(home / "repo"), MINIMAL + "analyses: {stage: {path: stage}}\n")
+    analysis(top / "stage", MINIMAL + INSIGHT.format(quote="influence of outliers"))
+    for folder in (top, top / "stage"):
+        result = astra("validate", str(folder), "-e", "--json")
+        assert result.exit_code == 1
+        (diagnostic,) = json.loads(result.stdout)["diagnostics"]
+        assert (diagnostic["code"], diagnostic["location"]["file"]) == (
+            "EVIDENCE_PAPER_MISSING",
+            "stage/astra.yaml",
+        )
+        assert diagnostic["location"]["pointer"] == "/prior_insights/robust/evidence/0/doi"
+
+
 def test_a_wrong_quote_fails_every_time_it_is_verified(home: Path) -> None:
     """Each run seeks the quote again: nothing remembers an earlier answer."""
     source = home / "paper.pdf"
