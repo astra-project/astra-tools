@@ -5,6 +5,7 @@ Definitions only, a file for each:
 - `validation_report`: `ValidationReport`, what `validate` returns;
 - `resolved_analysis`: `ResolvedAnalysis`, what `resolve` returns, and the classes it is made of;
 - `status_report`: `StatusReport`, what `status` returns;
+- `requirements`: `Requirements`, what `requirements` returns;
 - `provenance_record`: `ProvenanceRecord`, a result's record, which a runner gives
   `write_records` and a status report holds;
 - `diagnostic`: `Diagnostic`, a rule broken and where, which the reports hold;

@@ -7,7 +7,7 @@ imports. Everything else is private and may change.
 from astra import api
 ```
 
-It holds eight functions, the classes they return ([Data model](data-model.md)) and the errors
+It holds ten functions, the classes they return ([Data model](data-model.md)) and the errors
 they raise ([Errors](#errors)).
 
 | Function | What it does | Returns |
@@ -15,15 +15,18 @@ they raise ([Errors](#errors)).
 | [`validate`](#validate) | Says whether an analysis is valid | [`ValidationReport`](data-model.md#validationreport) |
 | [`resolve`](#resolve) | Says what an analysis means | [`ResolvedAnalysis`](data-model.md#resolvedanalysis) |
 | [`status`](#status) | Says how each of its results stands: whether its record still holds | [`StatusReport`](data-model.md#statusreport) |
+| [`requirements`](#requirements) | Says which of its results a request requires | [`Requirements`](data-model.md#requirements) |
+| [`unread`](#unread) | Gives the request a runner makes by default | a tuple of ids |
 | [`init_analysis`](#init_analysis) | Makes a folder an analysis, where it isn't one | nothing |
 | [`write_records`](#write_records) | Writes a result's record at its place | nothing |
 | [`paper`](#paper) | Looks a paper up in the paper cache | [`Paper`](data-model.md#paper), or `None` |
 | [`add_paper`](#add_paper) | Puts a paper in the paper cache | [`Paper`](data-model.md#paper) |
 | [`verify_quote`](#verify_quote) | Seeks a quote in a cached paper | [`QuoteStatus`](data-model.md#quotestatus) |
 
-The first three are functions of the analysis's files and of git, and nothing else. None runs a
-recipe. What to build, in what order, where and in which environment is a runner's own
-business, and nothing here says it.
+The first three are functions of the analysis's files and of git, and nothing else;
+`requirements` and `unread` are functions of a resolved analysis alone. None runs a recipe.
+What to build, in what order, where and in which environment is a runner's own business, and
+nothing here says it.
 
 ## Reading an analysis
 
@@ -154,6 +157,63 @@ if report.head != analysis.head:
 `head` names the commit, not the files. A runner builds only from a committed tree, so for it
 the same `head` is the same files. Where the working tree has uncommitted changes, two readings
 at the same `head` can still differ.
+
+## `requirements`
+
+```python
+def requirements(analysis, asked) -> Requirements
+```
+
+Which results of `analysis`, a [`ResolvedAnalysis`](data-model.md#resolvedanalysis), the
+request `asked` requires. It reads only the resolved analysis: each result's `inputs`, each
+switch's cases and each universe's selection. Each item of `asked` is one of:
+
+- a result's id, as `analysis.results` gives it: `fit#u1`, `stage.fit#u1`, `upstream:fit#v1`,
+  `report`;
+- a switch's ref and a universe's id, such as `switches.model#u1`, which asks for what the
+  switch takes in that universe.
+
+The request's universes are those of the results and switches it asks for. Each result is then
+in one of the three lists of the [`Requirements`](data-model.md#requirements):
+
+- **required**: what is asked for, and everything it reads, transitively, through any pin and
+  the case each switch takes;
+- **not required**: of the rest, a result in a universe outside the request's, and one that is
+  off-branch;
+- **optional**: every other result, such as one that nothing reads, in a universe of the
+  request.
+
+A result is off-branch where, in a universe of the request, a case a switch doesn't take leads
+to it, and nothing on the branch does. On the branch is what a root reaches without passing
+through a case not taken: a root is a result, or a switch in a universe, that nothing reads or
+names, in a universe of the request, or a result built once that nothing reads or names. A
+case names its target whether it is taken or not. Evidence names nothing. Asking for a result
+makes it required, even off-branch.
+
+```python
+needed = api.requirements(analysis, ["summary#u1"])
+for id in needed.not_required:
+    print(id, "isn't needed")
+```
+
+Raises `ValueError`, naming each, for an item that is neither a result's id nor a switch's ref
+and a universe where it takes a case.
+
+## `unread`
+
+```python
+def unread(analysis) -> tuple[str, ...]
+```
+
+The request a runner makes by default, and `astra status` with no `--for`. It holds each
+result of the working tree that nothing reads or names, and each result that the working
+tree's evidence cites, in the results' order; then each switch in a universe of the top that
+nothing reads or names, where it takes a case. A result from a commit is in it only where such
+evidence cites it. Using it is the runner's choice:
+
+```python
+needed = api.requirements(analysis, api.unread(analysis))
+```
 
 ## `init_analysis`
 
@@ -341,5 +401,5 @@ After it, `astra status` reads the record back:
 $ astra status
 fit#baseline  unchanged  present  .astra/records/baseline/fit.json.json
   made in urn:example:python-3.13 by example-runner 0.1.0
-1 result(s), 1 unchanged, 0 stale, 0 missing; 0 absent
+1 result(s), 1 unchanged, 0 stale, 0 missing; 0 absent; 0 optional, 0 not required
 ```

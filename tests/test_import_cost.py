@@ -26,6 +26,7 @@ HEAVY = {"rich", "linkml_runtime", "pypdf", "rapidfuzz"}
 ALLOWED = {
     "astra._internal": (),
     "astra._internal.analysis": (),
+    "astra._internal.analysis.requirements": (),
     "astra._internal.analysis.resolve": ("ruamel.yaml",),
     "astra._internal.analysis.rules": ("ruamel.yaml",),
     "astra._internal.analysis.rules.commits": ("ruamel.yaml",),
@@ -91,6 +92,7 @@ ALLOWED = {
     "astra.model.diagnostic": (),
     "astra.model.paper": (),
     "astra.model.provenance_record": (),
+    "astra.model.requirements": (),
     "astra.model.resolved_analysis": (),
     "astra.model.validation_report": (),
 }

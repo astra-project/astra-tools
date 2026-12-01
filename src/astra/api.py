@@ -10,6 +10,9 @@ recipe, and each answered in plain data that writes as JSON (`astra.model`):
 - `status`: how do its results stand (`StatusReport`): for each result of the resolved
   analysis, whether its record still holds. It is what the specification's checker answers.
 
+Over a resolved analysis, and nothing else: `requirements`, which of its results a request
+requires (`Requirements`), and `unread`, the request a runner makes by default.
+
 What a tool writes: `init_analysis`, an empty analysis where a folder has none, and
 `write_records`, a result's record at its place.
 
@@ -27,6 +30,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from astra._internal.analysis.requirements import requirements, unread
 from astra._internal.analysis.resolve import read as _read
 from astra._internal.analysis.validate import validate as _validate
 from astra._internal.documents import scaffold as _scaffold
@@ -52,6 +56,7 @@ from astra.model.provenance_record import (
     RecordedInput,
     Runner,
 )
+from astra.model.requirements import Requirements
 from astra.model.resolved_analysis import (
     Analysis,
     AuthoredReference,
@@ -105,6 +110,7 @@ __all__ = [
     "ProvenanceRecord",
     "QuoteStatus",
     "RecordedInput",
+    "Requirements",
     "ResolvedAnalysis",
     "Resources",
     "Result",
@@ -118,8 +124,10 @@ __all__ = [
     "add_paper",
     "init_analysis",
     "paper",
+    "requirements",
     "resolve",
     "status",
+    "unread",
     "validate",
     "verify_quote",
     "write_records",

@@ -10,6 +10,7 @@ a file for each thing a function returns, and those files hold nothing else.
 | `validation_report.py` | [`ValidationReport`](#validationreport) | `validate` returns it |
 | `resolved_analysis.py` | [`ResolvedAnalysis`](#resolvedanalysis) and the classes it is made of | `resolve` returns it |
 | `status_report.py` | [`StatusReport`](#statusreport), [`Status`](#status), [`EvidenceStatus`](#evidencestatus) | `status` returns it |
+| `requirements.py` | [`Requirements`](#requirements) | `requirements` returns it |
 | `provenance_record.py` | [`ProvenanceRecord`](#provenancerecord), [`Generation`](#generation) and its parts | a runner gives `write_records` a `Generation`; a `Status` holds the record |
 | `diagnostic.py` | [`Diagnostic`](#diagnostic), [`Location`](#location) | the reports hold them |
 | `paper.py` | [`Paper`](#paper), [`QuoteStatus`](#quotestatus) | the paper functions return them |
@@ -26,8 +27,8 @@ Every class is imported from `astra.api`.
 - **Each fact once.** What a reader gets by following a reference isn't repeated.
 - **One JSON form.** Each class writes as a JSON object that holds every field under its name.
   An optional field is left out where it has no value, and is never `null`. A list or a map is
-  always there, empty or not. `ValidationReport`, `ResolvedAnalysis` and `StatusReport` have a
-  `to_json()` method that gives it.
+  always there, empty or not. `ValidationReport`, `ResolvedAnalysis`, `StatusReport` and
+  `Requirements` have a `to_json()` method that gives it.
 
 In the tables below, *optional* marks a field that can have no value.
 
@@ -890,6 +891,41 @@ For the analysis above, before anything is built, `status` gives:
   "inputs": {"inputs.catalog": {"state": "present"}},
   "schema_version": "astra-tools.status-report.v1"
 }
+```
+
+## What a request requires
+
+For a request, the results a runner asks for, `requirements` puts each result of the resolved
+analysis in one of three lists, by its id: required, optional or not required
+([`requirements`](api.md#requirements)). It holds no analysis and no status: `resolve` and
+`status` give those. It isn't a report, so it has no `schema_version`.
+
+```mermaid
+classDiagram
+  direction LR
+  class Requirements {
+    required : result id [*]
+    optional : result id [*]
+    not_required : result id [*]
+  }
+  class Result
+  Requirements o-- "*" Result : by id
+```
+
+### `Requirements`
+
+Each result of the analysis is in exactly one of the three lists, each in the results' order.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `required` | list of `str` | What the request asks for, and everything it reads, transitively |
+| `optional` | list of `str` | What is neither required nor not required: the runner's choice |
+| `not_required` | list of `str` | In a universe the request doesn't name, or off-branch: only a case a switch doesn't take leads to it |
+
+For the analysis above, asking for `fit#baseline`:
+
+```json
+{"required": ["fit#baseline"], "optional": [], "not_required": []}
 ```
 
 ## The provenance record

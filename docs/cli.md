@@ -19,8 +19,8 @@ reads them.
   breaks no `MUST`. For one that does, they print what `astra validate` prints, and exit 1.
 - **Exit codes:**
     - 0 when the command answers;
-    - 1 when the analysis breaks a `MUST`, a result isn't `unchanged`, or what was asked
-      for isn't there (no analysis, nothing in git, a paper or a quote);
+    - 1 when the analysis breaks a `MUST`, a required result isn't `unchanged`, or what was
+      asked for isn't there (no analysis, nothing in git, a paper or a quote);
     - 2 for a usage error, an analysis that can't be read, a broken environment (git or the
       cache unusable, a folder that can't be written), or an internal error.
 - **Diagnostics** are grouped by file, one per line, as `line:col level CODE message`. A code
@@ -262,7 +262,7 @@ fit#baseline  results/baseline/fit.json
 ## `astra status`
 
 ```text
-astra status [PATH] [--json]
+astra status [PATH] [--for ID]... [--json]
 ```
 
 Shows how each result of the analysis stands, by the specification's check rules, with the
@@ -274,18 +274,29 @@ bytes:
 - the bytes are `present` (the ones the record gives, at the result's place) or `absent`.
 
 Each result is shown with its state, its bytes' and where its record goes, and under it each
-rule it breaks. Then each evidence that cites an output gets the status of what it cites. Exits
-0 when every result and evidence is `unchanged`, and 1 otherwise.
+rule it breaks. Then each evidence that cites an output gets the status of what it cites.
+
+The request says which results count. Each `--for` asks for a result, by its id, or for what a
+switch takes in a universe (`switches.model#baseline`). With none, the request is
+[`unread`](api.md#unread)'s: each result of the working tree, and each switch in a universe of
+the top, that nothing reads or names, and each result the working tree's evidence cites.
+[`requirements`](api.md#requirements) then says which results it requires. A result it doesn't
+require is marked `optional` or `not required` after its bytes, and the last line counts both.
+
+Exits 0 when every required result is `unchanged`, and so is each evidence that cites only
+required results; 1 otherwise. Evidence that cites no result counts, and fails. A `--for` that
+names nothing is a usage error.
 
 | Option | Meaning |
 |---|---|
+| `--for ID` | Ask for a result, by its id, or for what a switch takes in a universe, by the switch's ref and the universe's id; repeat it to ask for more |
 | `--json` | Print the [`StatusReport`](data-model.md#statusreport) as JSON: the commit the repository is on, each result's status by its id, and the evidence's |
 
 ```console
 $ astra status
 fit#baseline  missing  absent  .astra/records/baseline/fit.json.json
   error MISSING_RECORD no record is at .astra/records/baseline/fit.json.json: build `fit#baseline`, and record it there
-1 result(s), 0 unchanged, 0 stale, 1 missing; 1 absent
+1 result(s), 0 unchanged, 0 stale, 1 missing; 1 absent; 0 optional, 0 not required
 ```
 
 Each result's bytes, and each input's, come with the tool that keeps them where a stand-in is

@@ -1259,7 +1259,9 @@ def test_astra_status_exits_0_when_every_result_is_unchanged(worked: Path) -> No
     # it, which is the one to say what that environment holds.
     assert lines[1] == f"  made in {ENVIRONMENT.iri} by {RUNNER.id} {RUNNER.version}"
     assert lines[6] == "findings.insight1 evidence 0  unchanged"
-    assert lines[-1] == "3 result(s), 3 unchanged, 0 stale, 0 missing; 0 absent"
+    assert lines[-1] == (
+        "3 result(s), 3 unchanged, 0 stale, 0 missing; 0 absent; 0 optional, 0 not required"
+    )
 
 
 def test_astra_status_exits_1_when_one_isnt(worked: Path) -> None:
@@ -1275,7 +1277,9 @@ def test_astra_status_exits_1_when_one_isnt(worked: Path) -> None:
         "  `output1#u1` reads `output1#u1`, which isn't what it was made from",
         "  `output1#u2` reads `output1#u2`, which isn't what it was made from",
     ]
-    assert lines[-1] == "3 result(s), 0 unchanged, 3 stale, 0 missing; 0 absent"
+    assert lines[-1] == (
+        "3 result(s), 0 unchanged, 3 stale, 0 missing; 0 absent; 0 optional, 0 not required"
+    )
     shape = json.loads(astra("status", str(worked), "--json").stdout)
     assert [status["state"] for status in shape["statuses"].values()] == ["stale"] * 3
     assert shape == api.status(worked).to_json()
@@ -1297,7 +1301,9 @@ def test_astra_status_names_the_environment_only_of_a_record_that_is_the_results
         lines.index("output1#u2  missing  absent  .astra/records/u2/output1.json.json") + 1
     ]
     assert broken.startswith("  1:2 error INVALID_RECORD ") and broken.endswith(" (INVALID_SYNTAX)")
-    assert lines[-1] == "3 result(s), 1 unchanged, 0 stale, 2 missing; 2 absent"
+    assert lines[-1] == (
+        "3 result(s), 1 unchanged, 0 stale, 2 missing; 2 absent; 0 optional, 0 not required"
+    )
 
 
 def test_astra_status_of_an_invalid_analysis_shows_why_and_exits_1(worked: Path) -> None:
