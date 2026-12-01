@@ -120,7 +120,7 @@ def test_the_worked_example_has_its_three_results_at_their_places(worked: Path) 
     one, two, compared = analysis.results
     (root,) = analysis.analyses
     assert (analysis.spec_version, root.key, root.folder, root.commit) == ("0.1.0", "", ".", None)
-    assert analysis.schema_version == "astra-tools.resolved-analysis.v2"
+    assert analysis.schema_version == "astra-tools.resolved-analysis.v1"
     assert [(owner(analysis, r).key, runs_in(analysis, r)) for r in analysis.results] == [
         ("", ".")
     ] * 3
@@ -1731,7 +1731,7 @@ def test_the_model_writes_as_json_with_no_optional_field_left_null(cited: Path) 
         "notes",
         "schema_version",
     ]
-    assert written["schema_version"] == "astra-tools.resolved-analysis.v2"
+    assert written["schema_version"] == "astra-tools.resolved-analysis.v1"
     (root,) = written["analyses"]
     assert root == {
         "key": "",

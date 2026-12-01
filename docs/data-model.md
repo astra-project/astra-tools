@@ -34,7 +34,7 @@ In the tables below, *optional* marks a field that can have no value.
 ### JSON report contract
 
 Each report carries a fixed `schema_version`: `astra-tools.validation-report.v1`,
-`astra-tools.resolved-analysis.v2` or `astra-tools.status-report.v1`. This identifies the JSON format,
+`astra-tools.resolved-analysis.v1` or `astra-tools.status-report.v1`. This identifies the JSON format,
 independently of the authored ASTRA `spec_version` and the astra-tools package version.
 The field is set by the report class and adds no constructor argument.
 
@@ -52,9 +52,10 @@ schema_json = files("astra.model").joinpath("reports.schema.json").read_text("ut
 
 Within a format version, producers may add optional fields; readers should ignore unknown
 fields. Removing or renaming a field, changing its type or meaning, adding a required field,
-or making an optional field required needs a new format version. Lists keep the ordering
-described below; JSON object member order is not part of the interchange contract. Optional
-fields remain omitted, never `null`.
+or making an optional field required needs a new format version, once astra-tools is out of its
+release candidates: until then, the `v1` formats still change with the specification. Lists
+keep the ordering described below; JSON object member order is not part of the interchange
+contract. Optional fields remain omitted, never `null`.
 
 Generate the schema from the Python model with
 `uv run --frozen python scripts/generate-report-schema.py`; tests check it for drift.
@@ -345,7 +346,7 @@ classDiagram
 | `analyses` | list of [`Analysis`](#analysis) | The analysis, then each `astra.yaml` it declares, directly or not, by key |
 | `results` | list of [`Result`](#result) | The results, each after every result it reads |
 | `notes` | list of [`Diagnostic`](#diagnostic) | What an author may want to tidy, which breaks no rule |
-| `schema_version` | `str` | Always `astra-tools.resolved-analysis.v2`; the JSON report format |
+| `schema_version` | `str` | Always `astra-tools.resolved-analysis.v1`; the JSON report format |
 
 The notes are `NO_RESULT`, at the level `note`, for an output of the analysis or of a
 sub-analysis that has no result in a universe of the analysis, as a switch on the way has no
@@ -721,7 +722,7 @@ universes:
     }
   ],
   "notes": [],
-  "schema_version": "astra-tools.resolved-analysis.v2"
+  "schema_version": "astra-tools.resolved-analysis.v1"
 }
 ```
 

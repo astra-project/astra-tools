@@ -276,8 +276,8 @@ class ResolvedAnalysis:
     # or not, by key
     results: tuple[Result, ...]  # each after every result it reads
     notes: tuple[Diagnostic, ...] = ()  # what an author may want to tidy, which breaks no rule
-    schema_version: Literal["astra-tools.resolved-analysis.v2"] = field(
-        default="astra-tools.resolved-analysis.v2", init=False
+    schema_version: Literal["astra-tools.resolved-analysis.v1"] = field(
+        default="astra-tools.resolved-analysis.v1", init=False
     )
 
     def to_json(self) -> dict[str, Any]:

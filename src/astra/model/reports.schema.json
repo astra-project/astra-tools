@@ -630,7 +630,7 @@
           }
         },
         "schema_version": {
-          "const": "astra-tools.resolved-analysis.v2"
+          "const": "astra-tools.resolved-analysis.v1"
         }
       },
       "required": [

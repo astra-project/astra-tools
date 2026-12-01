@@ -239,5 +239,5 @@
     }
   ],
   "notes": [],
-  "schema_version": "astra-tools.resolved-analysis.v2"
+  "schema_version": "astra-tools.resolved-analysis.v1"
 }

@@ -1,6 +1,6 @@
 {
   "format": "astra-report-fixtures.v1",
-  "contract_revision": "v2",
+  "contract_revision": "v1",
   "oracle": {
     "repository": "https://github.com/astra-project/astra-tools",
     "commit": "0000000000000000000000000000000000000000"
