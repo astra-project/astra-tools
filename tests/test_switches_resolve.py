@@ -108,14 +108,16 @@ def test_an_entry_naming_a_switch_reads_the_case_it_takes(running: Path) -> None
     output's."""
     analysis = api.resolve(running)
     six = result(analysis, "output6#u1")
-    assert six.inputs == (api.Source("switch1", result="stage:output3#u1"),)
+    assert six.inputs == (
+        api.Source("switch1", "stage/results/u1/output3.csv", result="stage:output3#u1"),
+    )
     assert six.command == (
         "python src/output6.py 'stage/results/u1/output3.csv' 'a' 'results/u1/output6.png'"
     )
     assert result(analysis, "output1#u1").inputs == (
-        api.Source("input1", input="inputs.input1"),
-        api.Source("stage.output3", result="stage:output3#u1"),
-        api.Source("upstream.output4", result="upstream:output4"),
+        api.Source("input1", "data/input1.csv", input="inputs.input1"),
+        api.Source("stage.output3", "stage/results/u1/output3.csv", result="stage:output3#u1"),
+        api.Source("upstream.output4", "upstream/results/output4.csv", result="upstream:output4"),
     )
 
 
@@ -160,19 +162,19 @@ def test_nested_switches_read_through_each_case_they_take(nested: Path) -> None:
     }
     assert reads == {
         "reader#ua": (
-            (api.Source("outer", result="fit#ua"),),
+            (api.Source("outer", "results/ua/fit.json", result="fit#ua"),),
             "python read.py 'results/ua/fit.json' 'results/ua/reader.csv'",
         ),
         "reader#ub": (
-            (api.Source("outer", result="fit#w"),),
+            (api.Source("outer", "results/w/fit.json", result="fit#w"),),
             "python read.py 'results/w/fit.json' 'results/ub/reader.csv'",
         ),
         "reader#uc": (
-            (api.Source("outer", input="inputs.input1"),),
+            (api.Source("outer", "data/input1.csv", input="inputs.input1"),),
             "python read.py 'data/input1.csv' 'results/uc/reader.csv'",
         ),
         "reader#w": (
-            (api.Source("outer", input="inputs.input1"),),
+            (api.Source("outer", "data/input1.csv", input="inputs.input1"),),
             "python read.py 'data/input1.csv' 'results/w/reader.csv'",
         ),
     }
@@ -282,14 +284,16 @@ def test_a_switch_between_sub_analyses_reads_the_one_it_takes(choosing: Path) ->
     ]
     refined = result(analysis, "refined#q")
     assert refined.inputs == (
-        api.Source("model", result="fast:fit#q"),
-        api.Source("tools.helper", result="tools:helper"),
+        api.Source("model", "fast/results/q/fit.csv", result="fast:fit#q"),
+        api.Source("tools.helper", "tools/results/helper.csv", result="tools:helper"),
     )
     assert refined.command == (
         "python refine.py fast/results/q/fit.csv tools/results/helper.csv flat "
         "results/q/refined.csv"
     )
-    assert result(analysis, "refined#c").inputs[0] == api.Source("model", result="slow:fit#c")
+    assert result(analysis, "refined#c").inputs[0] == api.Source(
+        "model", "slow/results/c/fit.csv", result="slow:fit#c"
+    )
     (note,) = noted(analysis, "NO_RESULT")
     assert note.location.pointer == "/outputs/refined"
     assert note.message == (
@@ -590,7 +594,9 @@ def test_another_option_selected_for_a_switchs_decision_makes_its_reader_stale(
         "`sw` switches on `decision1`, which selects `b` in `u1`, where it selected `a` at "
     )
     assert report.statuses["reader#u1"].stale_inputs == ()
-    assert result(api.resolve(checked), "reader#u1").inputs == (api.Source("sw", result="base"),)
+    assert result(api.resolve(checked), "reader#u1").inputs == (
+        api.Source("sw", "results/base.json", result="base"),
+    )
 
 
 def test_another_case_taken_makes_its_reader_stale(checked: Path) -> None:
@@ -746,10 +752,17 @@ def test_the_model_keeps_pins_by_the_universe_they_name(running: Path, tmp_path:
         api.AuthoredReference("child.reader#u2", "child.outputs.reader", "child.universes.u2"),
     )
     compared = result(analysis, "compared")
-    assert compared.inputs == (api.Source("child.reader#u2", result="child:reader#u2"),)
     read = result(analysis, "child:reader#u2")
+    assert compared.inputs == (
+        api.Source(
+            "child.reader#u2",
+            "results/u2/reader.json",
+            result="child:reader#u2",
+            commit=read.commit,
+        ),
+    )
     assert (read.commit is not None, read.command, read.inputs) == (
         True,
         None,
-        (api.Source("sw", result="child:other"),),
+        (api.Source("sw", "results/other.json", result="child:other", commit=read.commit),),
     )

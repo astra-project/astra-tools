@@ -93,7 +93,15 @@ result then has a command, in which the placeholder for the file gives that path
 
 ```python
 analysis = api.resolve("my-analysis", commits=".runner/commits")
+for result in analysis.results:
+    for source in result.inputs:
+        if source.staged_path is not None:
+            print(source.commit.id, source.path, source.staged_path)
 ```
+
+For example, a recipe running in `stage/` can read `data/table.csv` from an earlier commit.
+The source gives the commit and `data/table.csv` in that tree. Its `staged_path` starts with
+`.runner/commits/` at the project root, and its command refers to that file from `stage/`.
 
 Putting the files there, the right bytes at the right path, is the runner's. A result from a
 commit still has no command. Raises `ValueError` where `commits` isn't a relative path that

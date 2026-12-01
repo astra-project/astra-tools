@@ -23,7 +23,7 @@ Every class is imported from `astra.api`.
   mapping.
 - **A reference is an id, never an object.** Where one element names another, it holds the
   other's id as text, and a reader looks it up.
-- **Each fact once.** What a reader gets by following a reference isn't repeated.
+- **Resolved inputs.** Each recipe entry gives its target by id and the file the command reads, including its source revision.
 - **One JSON form.** Each class writes as a JSON object that holds every field under its name.
   An optional field is left out where it has no value, and is never `null`. A list or a map is
   always there, empty or not. `ValidationReport`, `ResolvedAnalysis` and `StatusReport` have a
@@ -174,9 +174,8 @@ each output's `inputs` and each switch's cases as written, resolved to refs, so 
 follow a branch no result takes. `derived_from` and recipe templates are not kept. What a file writes for people to read stays as written:
 labels, descriptions, rationales, claims, quotes.
 
-It holds **each fact once**. A result carries its place, what it reads and its command. It
-carries neither the options it is made with (its output's `decisions`, looked up in its
-universe's `selection`) nor the folder its recipe runs in (its output's analysis's `folder`).
+A result carries its place, its command, and the source of each recipe input. Its output and
+universe supply the options it was made with. Its output's analysis gives the working directory.
 
 ### References, ids and paths
 
@@ -221,6 +220,8 @@ classDiagram
   }
   class Source {
     entry : str
+    path : str
+    staged_path : str [0..1]
   }
   class Output
   class Universe
@@ -234,6 +235,7 @@ classDiagram
   Result *-- "0..1" Commit : commit
   Result o-- "1" Output : output
   Result o-- "0..1" Universe : universe
+  Source o-- Commit : commit
   Source o-- Input : input
   Source o-- Result : result
 ```
@@ -605,8 +607,11 @@ any pin and the case each switch on the way takes. It has `input` or `result`, n
 | Field | Type | Meaning |
 |---|---|---|
 | `entry` | `str` | The entry, as the output's `inputs` writes it |
+| `path` | `str` | The file's path from the root of its source repository |
 | `input` | `str`, optional | The input it reads, by ref |
 | `result` | `str`, optional | The result it reads, by id |
+| `commit` | [`Commit`](#commit), optional | The revision and repository that hold the file. Omitted for working-tree reads |
+| `staged_path` | `str`, optional | The destination relative to the project root when a working-tree recipe reads a historical file and the caller supplies `commits` |
 
 ### Example
 
@@ -715,6 +720,7 @@ universes:
       "inputs": [
         {
           "entry": "catalog",
+          "path": "data/catalog.csv",
           "input": "inputs.catalog"
         }
       ],

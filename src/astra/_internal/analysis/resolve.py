@@ -383,27 +383,31 @@ class _Builder:
         stack, (output, universe) = self.stack, at
         folder = output.analysis.folder or "."  # where its recipe runs: its output's file's
         own = place(stack, at)
-        here = {output.analysis.commit}
+        result_commit = self.commit(output.analysis)
+        runnable = result_commit is None
         sources: list[Source] = []
         given: dict[str, str] = {}
         for entry, through in reads(self.context, at):
             target = through.target
+            input_ref = result_id = None
             if target.kind == "input":
-                sources.append(Source(entry.written, input=self.ref(target)))
+                input_ref = self.ref(target)
                 path = input_path(stack, target)
             else:
                 read = (target, through.universe)
-                sources.append(Source(entry.written, result=self.ids[read]))
+                result_id = self.ids[read]
                 path = place(stack, read).bytes
-            read_at = target.analysis.commit
-            if read_at not in (None, stack.root.commit) and self.commits is not None:
-                # Where the runner puts it: in the working tree, as the recipe runs there.
-                path = posixpath.join(self.commits, read_at, path)
-            else:
-                here.add(read_at)
-            given[entry.written] = posixpath.relpath(path, folder)
+            commit = self.commit(target.analysis)
+            staged_path = None
+            if result_commit is None and commit is not None:
+                if self.commits is None:
+                    runnable = False
+                else:
+                    staged_path = posixpath.join(self.commits, commit.id, path)
+            sources.append(Source(entry.written, path, input_ref, result_id, commit, staged_path))
+            given[entry.written] = posixpath.relpath(staged_path or path, folder)
         command = None
-        if here == {stack.root.commit}:
+        if runnable:
             recipe = stack.analysis(output.analysis).outputs[output.id].recipe
             selection = None if universe is None else self.context.selections[universe]
             command = fill(
@@ -419,7 +423,7 @@ class _Builder:
             None if universe is None else self.ref(universe),
             tuple(sources),
             command,
-            self.commit(output.analysis),
+            result_commit,
         )
 
 

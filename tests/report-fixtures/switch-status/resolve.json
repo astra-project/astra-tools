@@ -274,6 +274,7 @@
       "inputs": [
         {
           "entry": "chosen",
+          "path": "results/present.txt",
           "result": "present"
         }
       ],
@@ -291,6 +292,7 @@
       "inputs": [
         {
           "entry": "chosen",
+          "path": "results/stale.txt",
           "result": "stale"
         }
       ],
@@ -307,6 +309,7 @@
       "inputs": [
         {
           "entry": "pipeline#baseline",
+          "path": "results/baseline/pipeline.txt",
           "result": "pipeline#baseline"
         }
       ],

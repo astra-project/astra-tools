@@ -34,7 +34,7 @@ RESULT = api.Result(
     "subanalysis1.outputs.output1",
     api.Place("subanalysis1.output1#u1", PLACE, "results/u1/subanalysis1.output1.json"),
     "universes.u1",
-    (api.Source("root.data", input="inputs.data"),),
+    (api.Source("root.data", "data", input="inputs.data"),),
 )
 """The result `RECORD` is the record of, with its address: one entry, which reads an input."""
 
