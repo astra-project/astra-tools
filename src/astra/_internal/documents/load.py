@@ -2,10 +2,11 @@
 
 An `astra.yaml` goes to ruamel.yaml's safe loader, pure Python, with a resolver holding YAML
 1.2.2's core schema table (§10.3.2), so that `2026-10-26` is a string. Every
-error the loader raises is `INVALID_SYNTAX`, a repeated key included, and so is a file with no
-document or more than one, a top level that isn't a map, and anything in the loaded value that
-isn't JSON: a key that isn't a string, a number that isn't finite, or a value only another tag
-than the core schema's makes. The composed node tree gives each value its line and column.
+error the loader raises is `INVALID_SYNTAX`, a repeated key included, and so is a second
+document and anything in the loaded value that isn't JSON: a key that isn't a string, a number
+that isn't finite, or a value only another tag than the core schema's makes. An empty file, or
+a list or a single value at the top, is the schema's to report (`WRONG_TYPE`). The composed
+node tree gives each value its line and column.
 
 A record is `json.loads`, with hooks that refuse a repeated name and the `NaN` and `Infinity` it
 would otherwise take, each `INVALID_SYNTAX`.
