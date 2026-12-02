@@ -456,7 +456,7 @@ def _resolve(
         return tuple(chain), None, False
     analysis = members[current].analysis
     assert analysis is not None  # a declaration that reaches an invalid file is `invalid`
-    found = [kind for kind in kinds if address.id in _elements(analysis, kind)]
+    found = [kind for kind in kinds if address.id in elements(analysis, kind)]
     element = Element(current, found[0], address.id) if len(found) == 1 else None
     return tuple(chain), element, False
 
@@ -479,7 +479,8 @@ def _switches(resolutions: Sequence[Resolution]) -> Mapping[Element, Switch]:
     )
 
 
-def _elements(analysis: Analysis, kind: Kind) -> Mapping[str, object]:
+def elements(analysis: Analysis, kind: Kind) -> Mapping[str, object]:
+    """The entries of `analysis` of kind `kind`, by id."""
     if kind == "input":
         return analysis.inputs
     if kind == "output":
