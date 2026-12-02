@@ -10,7 +10,7 @@
         {
           "code": "MISSING_RECORD",
           "level": "error",
-          "message": "no record is at stage/.astra/records/shared.txt.json: build `shared`, and record it there",
+          "message": "no record is at stage/.astra/records/shared.txt.json: build `stage.shared`, and record it there",
           "location": {
             "file": "stage/.astra/records/shared.txt.json",
             "pointer": ""
@@ -29,7 +29,7 @@
         {
           "code": "MISSING_RECORD",
           "level": "error",
-          "message": "no record is at stage/.astra/records/baseline/fit.json.json: build `fit#baseline`, and record it there",
+          "message": "no record is at stage/.astra/records/baseline/fit.json.json: build `stage.fit#baseline`, and record it there",
           "location": {
             "file": "stage/.astra/records/baseline/fit.json.json",
             "pointer": ""
@@ -67,7 +67,7 @@
         {
           "code": "MISSING_RECORD",
           "level": "error",
-          "message": "no record is at stage/.astra/records/alternate/fit.json.json: build `fit#alternate`, and record it there",
+          "message": "no record is at stage/.astra/records/alternate/fit.json.json: build `stage.fit#alternate`, and record it there",
           "location": {
             "file": "stage/.astra/records/alternate/fit.json.json",
             "pointer": ""

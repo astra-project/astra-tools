@@ -170,9 +170,7 @@ class _Checker:
         state: State = "missing"
         record = None
         if found is None:
-            message = (
-                f"no record is at {place.record}: build `{place.address}`, and record it there"
-            )
+            message = f"no record is at {place.record}: build `{result.id}`, and record it there"
             why.append(self.catalogue.diagnostic("MISSING_RECORD", message, at))
         elif isinstance(found, tuple):
             for broken in found:
