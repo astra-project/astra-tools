@@ -81,7 +81,7 @@ def test_an_entry_naming_a_shared_id_names_nothing(tmp_path: Path) -> None:
     top = repository(tmp_path, files)
     report = api.validate(top)
     assert [d.code for d in report.diagnostics] == ["AMBIGUOUS_ID"]
-    stack = bind(*worktree(top))[0]
+    stack = bind(worktree(top)[0])[0]
     assert stack is not None
     entries = [r for r in stack.resolutions if r.field == "inputs"]
     assert [(r.written, r.element) for r in entries] == [("sub.data1", None), ("data1", None)]

@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 from astra._internal.analysis.rules.context import Context
-from astra._internal.analysis.stack import TAKES, Identity, Resolution
+from astra._internal.analysis.stack import TAKES, Identity, Resolution, elements
 from astra.model.diagnostic import Diagnostic
 
 CODES = frozenset({"UNRESOLVED_ADDRESS"})
@@ -75,8 +75,7 @@ def _ambiguous(context: Context, resolution: Resolution) -> bool:
     if reached is None:
         return False
     analysis, id_ = context.stack.analysis(reached), resolution.address.id
-    maps = {"input": analysis.inputs, "output": analysis.outputs, "switch": analysis.switches}
-    return sum(id_ in maps[kind] for kind in TAKES[resolution.field] if kind in maps) > 1
+    return sum(id_ in elements(analysis, kind) for kind in TAKES[resolution.field]) > 1
 
 
 def _unresolved(context: Context, resolution: Resolution) -> Diagnostic:

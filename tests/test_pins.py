@@ -90,7 +90,7 @@ def test_outputs_with_results_per_universe_or_one_result(kept: Path) -> None:
     """`output1` and `output4` list `decisions`, and
     `output6` reads `output4` without a pin; `output2` reads `output1` pinned to each universe,
     and `output3` reads only `input1`, so both have one result."""
-    stack = bind(WorktreeReader(kept, Repository(kept)), "")[0]
+    stack = bind(WorktreeReader(kept, Repository(kept)))[0]
     assert stack is not None
     per_universe = Context(stack, Catalogue.load()).per_universe
     assert {element.id for element in per_universe} == {"output1", "output4", "output6"}
@@ -190,7 +190,7 @@ def test_a_pin_names_a_universe_of_the_top_of_its_elements_repository(pinning: P
     """`subanalysis.output1#u1` and `#v1` name `subanalysis`'s own `u1` and `v1`, as it is at the
     top of the repository `output1` is read from, though the root has a `u1` too; `output1#u2`
     names the root's `u2`, and a pin on an input names a universe too."""
-    stack = bind(WorktreeReader(pinning, Repository(pinning)), "")[0]
+    stack = bind(WorktreeReader(pinning, Repository(pinning)))[0]
     assert stack is not None
     root = Identity("")
     named = {

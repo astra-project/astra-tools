@@ -72,7 +72,7 @@ def validated(
     context = None
     found = _top(reader, catalogue) if reader.repo is not None else []
     if not found:
-        stack, diagnostics = bind(reader, "", catalogue, remotes)
+        stack, diagnostics = bind(reader, catalogue, remotes)
         found.extend(diagnostics)
         if reader.repo is None:
             # NOT_IN_REPOSITORY is about the folder, not the file, so it is reported beside the

@@ -155,8 +155,8 @@ def _validate_one(
     `as_json`. With `verify_evidence`, the report holds the evidence's diagnostics too. The
     notes (`note`), on stderr beside JSON, come before the report for `asked`, the folder FILE
     names, and after it for each of the folders `found` holding an astra.yaml that no
-    declaration reaches, each a path from that top. Gives whether it is valid, and the report
-    as JSON."""
+    declaration reaches, each a path from that top; none where the top can't be read, as what
+    it declares isn't known. Gives whether it is valid, and the report as JSON."""
     from astra._internal.analysis.stack import Identity
     from astra._internal.analysis.validate import validated
     from astra._internal.sources.remote import Remotes
@@ -164,9 +164,7 @@ def _validate_one(
     with environment():
         report, context = validated(reader, Remotes(offline=offline))
     judged = None if context is None else context.stack
-    unreached = [
-        folder for folder in found if judged is None or Identity(folder) not in judged.analyses
-    ]
+    unreached = [] if judged is None else [f for f in found if Identity(f) not in judged.analyses]
     said = None if asked is None else note(reader, asked, judged)
     if said is not None:
         click.echo(said, err=as_json)

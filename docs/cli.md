@@ -19,8 +19,8 @@ reads them.
   breaks no `MUST`. For one that does, they print what `astra validate` prints, and exit 1.
 - **Exit codes:**
     - 0 when the command answers;
-    - 1 when the analysis breaks a `MUST`, a required result isn't `unchanged`, or what was
-      asked for isn't there (no analysis, nothing in git, a paper or a quote);
+    - 1 when the analysis breaks a `MUST`, a result isn't `unchanged`, or what was asked
+      for isn't there (no analysis, nothing in git, a paper or a quote);
     - 2 for a usage error, an analysis that can't be read, a broken environment (git or the
       cache unusable, a folder that can't be written), or an internal error.
 - **Diagnostics** are grouped by file, one per line, as `line:col level CODE message`. A code
@@ -247,8 +247,8 @@ astra view UNIVERSE [PATH]
 
 Shows the analysis as it is in UNIVERSE, one of its universes: the option the universe selects
 for each decision, then each of its results, with its id, where its bytes go, what each entry
-of its output's `inputs` reads there, through any switch, and its command as it runs.
-Exits 2 where the analysis has no universe UNIVERSE.
+of its output's `inputs` reads there, through any switch, and its command as it runs, where it
+reads no file at a commit. Exits 2 where the analysis has no universe UNIVERSE.
 
 ```console
 $ astra view baseline
@@ -262,7 +262,7 @@ fit#baseline  results/baseline/fit.json
 ## `astra status`
 
 ```text
-astra status [PATH] [--for ID]... [--json]
+astra status [PATH] [--json]
 ```
 
 Shows how each result of the analysis stands, by the specification's check rules, with the
@@ -274,29 +274,18 @@ bytes:
 - the bytes are `present` (the ones the record gives, at the result's place) or `absent`.
 
 Each result is shown with its state, its bytes' and where its record goes, and under it each
-rule it breaks. Then each evidence that cites an output gets the status of what it cites.
-
-The request says which results count. Each `--for` asks for a result, by its id, or for what a
-switch takes in a universe (`switches.model#baseline`). With none, the request is
-[`unread`](api.md#unread)'s: each result of the working tree, and each switch in a universe of
-the top, that nothing reads or names, and each result the working tree's evidence cites.
-[`requirements`](api.md#requirements) then says which results it requires. A result it doesn't
-require is marked `optional` or `not required` after its bytes, and the last line counts both.
-
-Exits 0 when every required result is `unchanged`, and so is each evidence that cites only
-required results; 1 otherwise. Evidence that cites no result counts, and fails. A `--for` that
-names nothing is a usage error.
+rule it breaks. Then each evidence that cites an output gets the status of what it cites. Exits
+0 when every result and evidence is `unchanged`, and 1 otherwise.
 
 | Option | Meaning |
 |---|---|
-| `--for ID` | Ask for a result, by its id, or for what a switch takes in a universe, by the switch's ref and the universe's id; repeat it to ask for more |
 | `--json` | Print the [`StatusReport`](data-model.md#statusreport) as JSON: the commit the repository is on, each result's status by its id, and the evidence's |
 
 ```console
 $ astra status
 fit#baseline  missing  absent  .astra/records/baseline/fit.json.json
   error MISSING_RECORD no record is at .astra/records/baseline/fit.json.json: build `fit#baseline`, and record it there
-1 result(s), 0 unchanged, 0 stale, 1 missing; 1 absent; 0 optional, 0 not required
+1 result(s), 0 unchanged, 0 stale, 1 missing; 1 absent
 ```
 
 Each result's bytes, and each input's, come with the tool that keeps them where a stand-in is
@@ -304,10 +293,11 @@ at the file's path: `absent, kept by git-annex` says the content isn't in this c
 tool fetches it. An input whose content isn't here is listed after the results. `astra`
 fetches nothing. A result reads the same whether or not its own bytes are fetched.
 
-An input is another matter, as a result is made from it. git-annex links, with keys of a
-SHA-256 backend, and Git LFS pointers are compared by the hash they give, so such an input
-needn't be fetched. A DVC file gives no SHA-256: an input kept by DVC must be pulled, or the
-results made from it read `stale` and the command exits 1
+An input is compared through git, as a result is made from what its recipe read at the
+record's commit: git's object for the input's file, or for its stand-in's (a git-annex link
+or pointer, a Git LFS pointer, a DVC file), at that commit and now. So no input needs fetching,
+and none is hashed. An input with uncommitted changes counts as changed, and so does one kept
+another way since, a plain file become a git-annex link say, its content as it was
 ([Data model](data-model.md#bytes)).
 
 A link is followed only for a stand-in: a git-annex link to the file it leads to in an

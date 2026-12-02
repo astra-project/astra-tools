@@ -147,20 +147,8 @@ def selected(entries: tuple[Resolution, ...], selection: Selection | None) -> di
 def _keys(stack: Stack) -> dict[Identity, str]:
     """Each analysis's canonical address: the shortest chain of declarations that reaches it
     from the root, among equals the first in alphabetical order, its ids joined by dots; "" for
-    the root."""
-    chains: dict[Identity, tuple[str, ...]] = {stack.root: ()}
-    reached = [stack.root]
-    while reached:
-        found: dict[Identity, tuple[str, ...]] = {}
-        for owner in reached:
-            for id_, declaration in stack.analyses[owner].declarations.items():
-                target, chain = declaration.reached, (*chains[owner], id_)
-                assert target is not None  # every declaration of a valid stack reaches one
-                if target not in chains and (target not in found or chain < found[target]):
-                    found[target] = chain
-        chains |= found
-        reached = list(found)
-    return {identity: ".".join(chain) for identity, chain in chains.items()}
+    the root (`Stack.chains`)."""
+    return {identity: ".".join(chain) for identity, chain in stack.chains(stack.root).items()}
 
 
 def _id(keys: Mapping[Identity, str], result: Identified) -> str:
@@ -176,15 +164,6 @@ def _id(keys: Mapping[Identity, str], result: Identified) -> str:
     universe = () if result.universe is None else (result.universe.id,)
     address = "#".join((".".join(filter(None, (inner, result.output.id))), *universe))
     return f"{key}:{address}" if key else address
-
-
-def _from_root(stack: Stack, identity: Identity, path: str) -> str:
-    """`path`, from the top of the tree `identity` is read in, as the model gives a path: from
-    the root's folder, for a file read as the root is; and as it is, in its commit's tree, for
-    a file of an analysis read at another commit."""
-    if identity.commit != stack.root.commit:
-        return path or "."
-    return posixpath.relpath(path or ".", stack.root.folder or ".")
 
 
 class _Builder:
@@ -229,7 +208,7 @@ class _Builder:
         member, written = stack.analyses[identity], stack.analysis(identity)
         return Analysis(
             key,
-            _from_root(stack, identity, identity.folder),
+            identity.folder or ".",
             self.commit(identity),
             written.label,
             written.description,
@@ -238,7 +217,7 @@ class _Builder:
             tuple(
                 Input(
                     _ref(key, "inputs", id_),
-                    _from_root(stack, identity, input_path(stack, Element(identity, "input", id_))),
+                    input_path(stack, Element(identity, "input", id_)),
                     each.label,
                     each.description,
                     each.tags,
@@ -449,8 +428,8 @@ class _Builder:
             (
                 Place(
                     own.address,
-                    _from_root(stack, output.analysis, own.record),
-                    _from_root(stack, output.analysis, own.bytes),
+                    own.record,
+                    own.bytes,
                 ),
             ),
             None if identified.universe is None else self.ref(identified.universe),

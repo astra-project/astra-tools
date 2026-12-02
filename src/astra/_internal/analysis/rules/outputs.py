@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 
 from astra._internal.analysis.rules.context import Context
-from astra._internal.analysis.stack import Element
+from astra._internal.analysis.stack import Element, Kind, elements
 from astra.model.diagnostic import Diagnostic
 
 CODES = frozenset({"AMBIGUOUS_ID", "OUTPUT_CYCLE"})
@@ -27,21 +27,20 @@ def check(context: Context) -> Iterator[Diagnostic]:
     yield from _cycles(context)
 
 
-_KINDS = (("input", "inputs"), ("output", "outputs"), ("switch", "switches"))
-"""Each kind an address in `inputs` or `cases` can name, and the map of its entries."""
+_KINDS: tuple[tuple[Kind, str], ...] = (
+    ("input", "inputs"),
+    ("output", "outputs"),
+    ("switch", "switches"),
+)
+"""Each kind an address in `inputs` or `cases` can name, and the field of its entries."""
 
 
 def _ambiguous(context: Context) -> Iterator[Diagnostic]:
     """`AMBIGUOUS_ID` at the last entry that shares its id, related to the others."""
     for member, analysis in context.stack.determined():
-        maps: dict[str, Mapping[str, object]] = {
-            "inputs": analysis.inputs,
-            "outputs": analysis.outputs,
-            "switches": analysis.switches,
-        }
-        ids = dict.fromkeys(id_ for _, field in _KINDS for id_ in maps[field])
+        ids = dict.fromkeys(id_ for kind, _ in _KINDS for id_ in elements(analysis, kind))
         for id_ in ids:
-            sharing = [(kind, field) for kind, field in _KINDS if id_ in maps[field]]
+            sharing = [(kind, field) for kind, field in _KINDS if id_ in elements(analysis, kind)]
             if len(sharing) < 2:
                 continue
             kinds = " and the ".join(kind for kind, _ in sharing)

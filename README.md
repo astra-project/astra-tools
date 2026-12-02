@@ -83,8 +83,6 @@ from astra import api
 api.validate(folder)            # is it valid: every rule it breaks, and where
 analysis = api.resolve(folder)  # what it means, with every rule of the specification applied
 report = api.status(folder)     # how its results stand: each result's status, by its id
-api.unread(analysis)            # the request a runner makes by default
-api.requirements(analysis, asked)  # which results a request requires, optional or not required
 
 api.init_analysis(folder)       # an empty analysis where the folder has none; safe to call again
 api.write_records(folder, result, content_hash, size, generated_by)
@@ -112,9 +110,9 @@ between the two.
 
 The status report also says where the bytes of each result and each input are: `present`, or
 `absent` and which large-file tool keeps them. astra-tools never fetches them: that is a
-runner's to do. git-annex and Git LFS are read without their content, so a clone that has
-fetched nothing validates and reads as up to date. An input kept by DVC must be pulled for the
-results made from it to be compared, as DVC gives an MD5 and a record a SHA-256.
+runner's to do. git-annex, Git LFS and DVC are read without their content, so a clone that has
+fetched nothing validates and reads as up to date: an input is compared through git, by its
+file or its stand-in at the record's commit and now.
 
 The paper functions are apart from the rest: the paper cache is a folder of this machine,
 `add_paper` uses the network, and matching a quote against a PDF's text is astra-tools' own, as
@@ -131,7 +129,6 @@ a file for each, and those files hold nothing else:
 | `validation_report.py` | `ValidationReport` | `validate` returns it |
 | `resolved_analysis.py` | `ResolvedAnalysis`, and the classes it is made of: `Analysis`, `Input`, `Decision`, `Output`, `Insight`, `Universe`, `Result` and their parts | `resolve` returns it |
 | `status_report.py` | `StatusReport`, `Status`, `EvidenceStatus` | `status` returns it |
-| `requirements.py` | `Requirements` | `requirements` returns it |
 | `provenance_record.py` | `ProvenanceRecord`, `Generation` and its parts | a runner gives `write_records` a `Generation`; a `Status` holds the record |
 | `diagnostic.py` | `Diagnostic`, `Location` | the reports hold them |
 | `paper.py` | `Paper`, `QuoteStatus` | the paper functions return them |

@@ -1,10 +1,8 @@
-"""The status report as text: each result, by its id, with its statuses, `optional` or `not
-required` where the request doesn't require it, and where its record is; then why, as
-`line:col level CODE message`, each entry that reads a result that isn't unchanged, and the
-environment its record names with the runner that recorded it, which is the one to say what
-that environment holds; then the evidence, by the insight it backs, and each input whose
-content isn't here. Bytes come with the tool that keeps them, where one does. The last line
-counts the results by status, then by what the request requires."""
+"""The status report as text: each result, by its id, with its statuses and where its record
+is, then why, as `line:col level CODE message`, each entry that reads a result that isn't
+unchanged, and the environment its record names with the runner that recorded it, which is the
+one to say what that environment holds; then the evidence, by the insight it backs, and each
+input whose content isn't here. Bytes come with the tool that keeps them, where one does."""
 
 from __future__ import annotations
 
@@ -13,7 +11,6 @@ from types import MappingProxyType
 from rich.text import Text
 
 from astra.cli.text import console, rule_line
-from astra.model.requirements import Requirements
 from astra.model.resolved_analysis import ResolvedAnalysis
 from astra.model.status_report import Bytes, StatusReport
 
@@ -28,12 +25,8 @@ _STYLES = MappingProxyType(
 )
 
 
-def show(analysis: ResolvedAnalysis, report: StatusReport, needed: Requirements) -> None:
+def show(analysis: ResolvedAnalysis, report: StatusReport) -> None:
     out = console()
-    marks = {
-        **dict.fromkeys(needed.optional, "optional"),
-        **dict.fromkeys(needed.not_required, "not required"),
-    }
     counts = dict.fromkeys(("unchanged", "stale", "missing", "absent"), 0)
     for result in analysis.results:
         status = report.statuses[result.id]
@@ -45,9 +38,6 @@ def show(analysis: ResolvedAnalysis, report: StatusReport, needed: Requirements)
             line.append("  ")
             line.append_text(_bytes(status.bytes))
             counts["absent"] += status.bytes.state == "absent"
-        if result.id in marks:
-            line.append("  ")
-            line.append(marks[result.id], style="cyan")
         line.append("  " + ", ".join(place.record_path for place in result.places), style="dim")
         out.print(line)
         for broken in status.why:
@@ -71,8 +61,7 @@ def show(analysis: ResolvedAnalysis, report: StatusReport, needed: Requirements)
             out.print(Text.assemble((ref, "bold"), "  ", _bytes(content)))
     out.print(
         f"{len(report.statuses)} result(s), {counts['unchanged']} unchanged, "
-        f"{counts['stale']} stale, {counts['missing']} missing; {counts['absent']} absent; "
-        f"{len(needed.optional)} optional, {len(needed.not_required)} not required"
+        f"{counts['stale']} stale, {counts['missing']} missing; {counts['absent']} absent"
     )
 
 

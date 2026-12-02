@@ -31,7 +31,7 @@ id, None for one result."""
 
 
 def context(top: Path) -> Context:
-    stack = bind(WorktreeReader(top, Repository(top)), "")[0]
+    stack = bind(WorktreeReader(top, Repository(top)))[0]
     assert stack is not None
     return Context(stack, Catalogue.load())
 

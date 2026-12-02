@@ -10,7 +10,6 @@ a file for each thing a function returns, and those files hold nothing else.
 | `validation_report.py` | [`ValidationReport`](#validationreport) | `validate` returns it |
 | `resolved_analysis.py` | [`ResolvedAnalysis`](#resolvedanalysis) and the classes it is made of | `resolve` returns it |
 | `status_report.py` | [`StatusReport`](#statusreport), [`Status`](#status), [`EvidenceStatus`](#evidencestatus) | `status` returns it |
-| `requirements.py` | [`Requirements`](#requirements) | `requirements` returns it |
 | `provenance_record.py` | [`ProvenanceRecord`](#provenancerecord), [`Generation`](#generation) and its parts | a runner gives `write_records` a `Generation`; a `Status` holds the record |
 | `diagnostic.py` | [`Diagnostic`](#diagnostic), [`Location`](#location) | the reports hold them |
 | `paper.py` | [`Paper`](#paper), [`QuoteStatus`](#quotestatus) | the paper functions return them |
@@ -27,8 +26,8 @@ Every class is imported from `astra.api`.
 - **Resolved files.** Each recipe entry gives its target by id and the location of its bytes.
 - **One JSON form.** Each class writes as a JSON object that holds every field under its name.
   An optional field is left out where it has no value, and is never `null`. A list or a map is
-  always there, empty or not. `ValidationReport`, `ResolvedAnalysis`, `StatusReport` and
-  `Requirements` have a `to_json()` method that gives it.
+  always there, empty or not. `ValidationReport`, `ResolvedAnalysis` and `StatusReport` have a
+  `to_json()` method that gives it.
 
 In the tables below, *optional* marks a field that can have no value.
 
@@ -828,17 +827,19 @@ fetches: when and how is a runner's to decide.
 
 A **stand-in** is what a large-file tool keeps in a file's place. astra-tools reads three:
 
-| Tool | Its stand-in | The content is here when | Compared without the content |
+| Tool | Its stand-in | The content is here when | A result's bytes compared without the content |
 |---|---|---|---|
 | git-annex, locked file | A link at the path, into an `annex/objects` folder | The link leads to a file | Yes, for a key of a SHA-256 backend, which is the default |
 | git-annex, unlocked file | A pointer file at the path, only while the content isn't fetched | The path holds the content | Yes, the same |
 | Git LFS | A pointer file at the path, only while the content isn't fetched | The path holds the content | Yes |
 | DVC | A `.dvc` file beside the path | A file is at the path, or a link from DVC's cache | No: it gives an MD5, and a record a SHA-256 |
 
-So with git-annex and Git LFS, an analysis whose inputs and results aren't fetched validates,
-and its results read `unchanged`. With DVC, results that aren't fetched read `unchanged` too,
-but **an input kept by DVC must be pulled** for the results made from it to be compared: until
-then they read `stale`. The same holds for a git-annex key of a backend other than SHA-256.
+So an analysis whose inputs and results aren't fetched validates, and its results read
+`unchanged`, with each of the three. A result's bytes are compared by the hash a stand-in
+gives, where it gives one. An input isn't hashed at all: it is compared through git, by the
+object git holds for its file, or for its stand-in's, at the record's commit and now. An input
+with uncommitted changes counts as changed, and so does one kept another way since the
+record's commit, its content as it was.
 
 astra-tools follows a link only for a stand-in, as the operating system follows it:
 
@@ -898,41 +899,6 @@ For the analysis above, before anything is built, `status` gives:
   "inputs": {"inputs.catalog": {"state": "present"}},
   "schema_version": "astra-tools.status-report.v1"
 }
-```
-
-## What a request requires
-
-For a request, the results a runner asks for, `requirements` puts each result of the resolved
-analysis in one of three lists, by its id: required, optional or not required
-([`requirements`](api.md#requirements)). It holds no analysis and no status: `resolve` and
-`status` give those. It isn't a report, so it has no `schema_version`.
-
-```mermaid
-classDiagram
-  direction LR
-  class Requirements {
-    required : result id [*]
-    optional : result id [*]
-    not_required : result id [*]
-  }
-  class Result
-  Requirements o-- "*" Result : by id
-```
-
-### `Requirements`
-
-Each result of the analysis is in exactly one of the three lists, each in the results' order.
-
-| Field | Type | Meaning |
-|---|---|---|
-| `required` | list of `str` | What the request asks for, and everything it reads, transitively |
-| `optional` | list of `str` | What is neither required nor not required: the runner's choice |
-| `not_required` | list of `str` | In a universe the request doesn't name, or off-branch: only a case a switch doesn't take leads to it |
-
-For the analysis above, asking for `fit#baseline`:
-
-```json
-{"required": ["fit#baseline"], "optional": [], "not_required": []}
 ```
 
 ## The provenance record

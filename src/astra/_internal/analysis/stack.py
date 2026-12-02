@@ -25,7 +25,7 @@ Elements *switch*). Binding reports nothing about addresses or declarations: the
 from __future__ import annotations
 
 import posixpath
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Literal
@@ -206,6 +206,28 @@ class Stack:
             if member.analysis is not None:
                 yield member, member.analysis
 
+    def chains(
+        self, top: Identity, follow: Callable[[Declaration], bool] = lambda _: True
+    ) -> dict[Identity, tuple[str, ...]]:
+        """Each analysis `top` reaches through the declarations `follow` takes that reached a valid
+        file, with the ids of the shortest chain of them that reaches it, among equals the first
+        in alphabetical order; () for `top`. Breadth first, so shorter chains come first."""
+        chains: dict[Identity, tuple[str, ...]] = {top: ()}
+        reached = [top]
+        while reached:
+            found: dict[Identity, tuple[str, ...]] = {}
+            for owner in reached:
+                for id_, declaration in self.analyses[owner].declarations.items():
+                    if declaration.outcome != "reached" or not follow(declaration):
+                        continue
+                    target, chain = declaration.reached, (*chains[owner], id_)
+                    assert target is not None  # a declaration that reached a valid file
+                    if target not in chains and (target not in found or chain < found[target]):
+                        found[target] = chain
+            chains |= found
+            reached = list(found)
+        return chains
+
     def location(self, identity: Identity, pointer: Pointer, key: str | None = None) -> Location:
         """Where `pointer`, and its key `key`, are in `identity`'s astra.yaml."""
         member = self.analyses[identity]
@@ -226,13 +248,13 @@ class _Place:
 
 
 def bind(
-    reader: Reader, root: str, catalogue: Catalogue | None = None, remotes: Remotes | None = None
+    reader: Reader, catalogue: Catalogue | None = None, remotes: Remotes | None = None
 ) -> tuple[Stack | None, tuple[Diagnostic, ...]]:
-    """The stack whose root is the analysis in the folder `root` of `reader` ("" for its top),
-    and the parse and schema diagnostics of its files. The stack is None where the root's file
-    isn't a valid document, and where the root is in no repository, whose declarations aren't
-    followed. Commits are got from remotes through `remotes`. Raises OSError where a file that
-    is there can't be read."""
+    """The stack whose root is the analysis at the top of the tree `reader` reads, and the parse
+    and schema diagnostics of its files. The stack is None where the root's file isn't a valid
+    document, and where the root is in no repository, whose declarations aren't followed.
+    Commits are got from remotes through `remotes`. Raises OSError where a file that is there
+    can't be read."""
     catalogue = catalogue or Catalogue.load()
     contract = Contract.load(catalogue)
     remotes = remotes or Remotes()
@@ -254,7 +276,7 @@ def bind(
         return analysis
 
     commit, url = read_at(reader)
-    top = _Place(Identity(root, commit), reader, url)
+    top = _Place(Identity("", commit), reader, url)
     if read(top) is None or reader.repo is None:
         return None, tuple(diagnostics)
     todo = [top]
@@ -434,7 +456,7 @@ def _resolve(
         return tuple(chain), None, False
     analysis = members[current].analysis
     assert analysis is not None  # a declaration that reaches an invalid file is `invalid`
-    found = [kind for kind in kinds if address.id in _elements(analysis, kind)]
+    found = [kind for kind in kinds if address.id in elements(analysis, kind)]
     element = Element(current, found[0], address.id) if len(found) == 1 else None
     return tuple(chain), element, False
 
@@ -457,7 +479,8 @@ def _switches(resolutions: Sequence[Resolution]) -> Mapping[Element, Switch]:
     )
 
 
-def _elements(analysis: Analysis, kind: Kind) -> Mapping[str, object]:
+def elements(analysis: Analysis, kind: Kind) -> Mapping[str, object]:
+    """The entries of `analysis` of kind `kind`, by id."""
     if kind == "input":
         return analysis.inputs
     if kind == "output":

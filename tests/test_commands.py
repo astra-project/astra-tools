@@ -99,7 +99,8 @@ def test_info_shows_the_analysis_in_brief(tmp_path: Path) -> None:
 
 def test_info_shows_each_other_analysis_of_the_stack_after_the_top(tmp_path: Path) -> None:
     """Each analysis the one at the top declares, directly or not, by its key and its file, one
-    at a commit with the commit."""
+    at a commit with the commit. The layout line counts sub-analyses apart from analyses read
+    at a commit."""
     files = {"astra.yaml": MINIMAL, "subanalysis/astra.yaml": SUBANALYSIS, "data/input1.csv": "1\n"}
     top = repository(tmp_path, files)
     first = git(top, "rev-parse", "HEAD").strip()
@@ -108,6 +109,7 @@ def test_info_shows_each_other_analysis_of_the_stack_after_the_top(tmp_path: Pat
     result = astra("info", "-f", str(top / "astra.yaml"), "-o")
     assert result.exit_code == 0
     lines = result.stdout.splitlines()
+    assert "Layout: 1 sub-analysis in subanalysis/; 1 analysis at a commit" in lines
     assert "Analysis: subanalysis  subanalysis/astra.yaml" in lines
     assert f"Analysis: previous  astra.yaml at {first}" in lines
     assert result.stdout.count("\nOutputs:\n") == 3 and "\nDecisions:\n" not in result.stdout
