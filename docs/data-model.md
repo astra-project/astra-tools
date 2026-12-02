@@ -185,10 +185,10 @@ universe's `selection`) nor the folder its recipe runs in (its output's analysis
 - An analysis's **key** is its canonical address: the shortest address that leads to it from
   the analysis at the top, the first in alphabetical order among equals, and `""` for the
   analysis at the top itself.
-- A result's **id** is its address from the analysis it belongs to (`fit#baseline`,
-  `stage.fit#baseline`), after the key of that analysis and a colon where it isn't the analysis
-  at the top (`stage:fit`, `upstream:fit#v1`). A result per universe belongs to the analysis
-  whose universe it is in, and one result to its output's analysis.
+- A result's **id** is its pinned address from the analysis at the top, as the specification
+  names it: its output's analysis's key, its output's id, and its universe after `#` for a
+  result per universe (`fit#baseline`, `stage.fit#baseline`, `stage.fit`, `upstream.fit#v1`).
+  It is what an `astra.yaml` writes to name the result from the top.
 - Every **path** is a path from the top of the repository, the analysis's folder, with `/`
   between folders and `.` for the top itself. A file of an analysis read at a commit is in that
   commit's tree, from the top of the repository it is read in. A diagnostic's location names

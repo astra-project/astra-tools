@@ -1,7 +1,7 @@
 {
   "head": "8be1a960fbaf03717ae9e36be80b20c6bbd26a7c",
   "statuses": {
-    "stage:shared": {
+    "stage.shared": {
       "state": "missing",
       "bytes": {
         "state": "absent"

@@ -30,13 +30,8 @@ def astra(*args: str) -> Result:
 
 
 def results(analysis: api.ResolvedAnalysis) -> set[tuple[str, str]]:
-    """Each result: the key of the analysis it belongs to, and its address from that analysis,
-    which its id gives after that key (Results)."""
-    found = set()
-    for result in analysis.results:
-        key = owner(analysis, result).key
-        found.add((key, result.id.removeprefix(f"{key}:") if key else result.id))
-    return found
+    """Each result: the key of the analysis it belongs to, and its id (Results)."""
+    return {(owner(analysis, result).key, result.id) for result in analysis.results}
 
 
 def result(analysis: api.ResolvedAnalysis, id_: str) -> api.Result:
@@ -74,7 +69,7 @@ def test_the_running_example_plans_what_results_lists(running: Path) -> None:
         ("", "output6#u1"),
         ("", "stage.output3#u1"),
         ("", "stage.output3#u2"),
-        ("upstream", "output4"),
+        ("upstream", "upstream.output4"),
     }
     assert {r.id for r in analysis.results} == {
         "output2",
@@ -83,7 +78,7 @@ def test_the_running_example_plans_what_results_lists(running: Path) -> None:
         "output6#u1",
         "stage.output3#u1",
         "stage.output3#u2",
-        "upstream:output4",
+        "upstream.output4",
     }
 
 
@@ -113,7 +108,7 @@ def test_an_entry_naming_a_switch_reads_the_case_it_takes(running: Path) -> None
     assert result(analysis, "output1#u1").inputs == (
         api.Source("input1", input="inputs.input1"),
         api.Source("stage.output3", result="stage.output3#u1"),
-        api.Source("upstream.output4", result="upstream:output4"),
+        api.Source("upstream.output4", result="upstream.output4"),
     )
 
 
@@ -298,7 +293,7 @@ def test_a_switch_between_analyses_plans_the_one_it_takes(choosing: Path) -> Non
         ("", "report"),
         *(("", f"{fit}.fit#{u}") for fit in ("fast", "slow") for u in "qcm"),
         *(("", f"tools.unused#{u}") for u in "qcm"),
-        ("tools", "helper"),
+        ("tools", "tools.helper"),
     }
     assert {r.id for r in analysis.results if r.universe == "universes.m"} == {
         "fast.fit#m",
@@ -308,7 +303,7 @@ def test_a_switch_between_analyses_plans_the_one_it_takes(choosing: Path) -> Non
     refined = result(analysis, "refined#q")
     assert refined.inputs == (
         api.Source("model", result="fast.fit#q"),
-        api.Source("tools.helper", result="tools:helper"),
+        api.Source("tools.helper", result="tools.helper"),
     )
     assert refined.command == (
         "python refine.py fast/results/q/fit.csv tools/results/helper.csv flat "

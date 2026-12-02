@@ -149,7 +149,7 @@
   ],
   "results": [
     {
-      "id": "stage:shared",
+      "id": "stage.shared",
       "output": "stage.outputs.shared",
       "places": [
         {
@@ -180,7 +180,7 @@
       "inputs": [
         {
           "entry": "shared",
-          "result": "stage:shared"
+          "result": "stage.shared"
         }
       ],
       "command": "fit results/shared.txt a > results/baseline/fit.json"
@@ -199,7 +199,7 @@
       "inputs": [
         {
           "entry": "stage.shared",
-          "result": "stage:shared"
+          "result": "stage.shared"
         },
         {
           "entry": "stage.fit",
@@ -222,7 +222,7 @@
       "inputs": [
         {
           "entry": "shared",
-          "result": "stage:shared"
+          "result": "stage.shared"
         }
       ],
       "command": "fit results/shared.txt b > results/alternate/fit.json"
@@ -241,7 +241,7 @@
       "inputs": [
         {
           "entry": "stage.shared",
-          "result": "stage:shared"
+          "result": "stage.shared"
         },
         {
           "entry": "stage.fit",

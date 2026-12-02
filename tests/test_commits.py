@@ -238,11 +238,11 @@ def test_offline_no_question_of_an_analysis_fetches_from_a_remote(tmp_path: Path
     resolved = api.resolve(root, offline=True)
     # `up`'s result is a result from a commit, and the root's reads it there.
     assert [(r.id, r.places[0].address, r.command) for r in resolved.results] == [
-        ("up:result", "result", None),
+        ("up.result", "result", None),
         ("result", "result", None),
     ]
     assert resolved.analyses[1].commit == api.Commit(head, remote.as_uri())
-    assert list(api.status(root, offline=True).statuses) == ["up:result", "result"]
+    assert list(api.status(root, offline=True).statuses) == ["up.result", "result"]
     reached = bind(worktree(root)[0], remotes=Remotes(offline=True))[0]
     assert reached is not None and len(list(reached.determined())) == 2
     offline = Remotes(offline=True)

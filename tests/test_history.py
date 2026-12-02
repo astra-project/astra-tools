@@ -356,7 +356,7 @@ def test_an_invalid_analysis_has_no_history(tmp_path: Path) -> None:
 def test_a_result_of_an_analysis_from_a_commit_has_its_one_version(tmp_path: Path) -> None:
     """Its records are read at the declared commit, which is its one version, and
     `get` reads at a revision of the repository that holds it. It is named by its id,
-    `old.lib:once`, or by its address, `once`, which no other result has."""
+    `old.lib.once`, or by its address, `once`, which no other result has."""
     files = {
         "astra.yaml": FROM_COMMIT % ("lib: {path: lib}", "lib.once"),
         "lib/astra.yaml": TABLES,
@@ -369,7 +369,7 @@ def test_a_result_of_an_analysis_from_a_commit_has_its_one_version(tmp_path: Pat
     repository(top, {"astra.yaml": FROM_COMMIT % (old, "old.lib.once")})
     kept = history(top)
     (version,) = kept.timeline("once")
-    assert kept.timeline("old.lib:once") == (version,)
+    assert kept.timeline("old.lib.once") == (version,)
     assert (version.commit, version.place.record) == (holding, "lib/.astra/records/once.json.json")
     assert record(version).address == "once"
     assert kept.get("once", holding) == b"once\n"

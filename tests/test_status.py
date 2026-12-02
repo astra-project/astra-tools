@@ -766,7 +766,7 @@ def test_a_sub_analysiss_result_is_compared_with_its_records_commit_from_the_top
     commit = head(top)[:12]
     assert {id_: messages(report, id_) for id_ in report.statuses} == {
         "stage.out#u1": [f"`d` selects `b` in `u1`, where it selected `a` at {commit}"],
-        "stage:picked": [
+        "stage.picked": [
             f"`pick` switches on `d`, which selects `b` in `u1`, where it selected `a` at {commit}",
             f"the content of `pick#u1`, stage/second.csv, has changed since {commit}",
         ],
@@ -815,24 +815,24 @@ def test_results_of_an_analysis_from_a_commit_are_read_through_their_records(
     top = repository(tmp_path / "top", {"astra.yaml": text})
     report = api.status(top)
     assert statuses(report) == {
-        "lib:out#v1": ("unchanged", "present"),
+        "lib.out#v1": ("unchanged", "present"),
         "result": ("missing", "absent"),
-        "lib:once": ("unchanged", None),
+        "lib.once": ("unchanged", None),
     }
     resolved = api.resolve(top)
     results = {result.id: result for result in resolved.results}
-    assert owner(resolved, results["lib:out#v1"]).commit == api.Commit(holding, url)
+    assert owner(resolved, results["lib.out#v1"]).commit == api.Commit(holding, url)
     # A result says itself which tree its places are in: a commit's, or the working tree.
     assert {id_: result.commit for id_, result in results.items()} == {
-        "lib:out#v1": api.Commit(holding, url),
+        "lib.out#v1": api.Commit(holding, url),
         "result": None,
-        "lib:once": api.Commit(holding, url),
+        "lib.once": api.Commit(holding, url),
     }
     with pytest.raises(ValueError, match="is a result from the commit"):
         run = api.Generation(holding, ENVIRONMENT, api.Runner("a-runner", "1"))
-        api.write_records(top, results["lib:out#v1"], "sha256:" + "0" * 64, 1, run)
+        api.write_records(top, results["lib.out#v1"], "sha256:" + "0" * 64, 1, run)
     assert git(top, "status", "--porcelain") == ""
-    assert cited(api.resolve(top), report) == [("findings.insight1", 0, ("lib:once",), "unchanged")]
+    assert cited(api.resolve(top), report) == [("findings.insight1", 0, ("lib.once",), "unchanged")]
 
 
 CHAINED = LIB.replace(
@@ -864,11 +864,11 @@ def test_a_result_of_an_analysis_from_a_commit_that_a_result_reads_has_its_bytes
     root = FROM_COMMIT.split("findings:")[0] % (old, "old.lib.twice")
     report = api.status(repository(top, {"astra.yaml": root}))
     assert statuses(report) == {
-        "old.lib:twice": ("unchanged", "present"),
-        "old.lib:once": ("unchanged", "absent"),
+        "old.lib.twice": ("unchanged", "present"),
+        "old.lib.once": ("unchanged", "absent"),
         "result": ("missing", "absent"),
     }
-    (broken,) = report.statuses["old.lib:once"].why
+    (broken,) = report.statuses["old.lib.once"].why
     assert (broken.code, broken.location.file, broken.location.commit) == (
         "ABSENT_RESULT",
         "lib/results/once.json",
@@ -890,9 +890,9 @@ def test_a_result_of_an_analysis_from_a_commit_is_stale_where_its_commit_changed
     repository(top, {"astra.yaml": FROM_COMMIT % (old, "old.lib.twice", "old.lib.once")})
     build(top)
     report = api.status(top)
-    assert statuses(report)["old.lib:twice"] == ("stale", "present")
-    assert errors(report.statuses["old.lib:twice"]) == ["STALE_RESULT"]
-    assert statuses(report)["old.lib:once"] == ("unchanged", "present")
+    assert statuses(report)["old.lib.twice"] == ("stale", "present")
+    assert errors(report.statuses["old.lib.twice"]) == ["STALE_RESULT"]
+    assert statuses(report)["old.lib.once"] == ("unchanged", "present")
     found = report.statuses["result"]
     assert (found.state, found.why, found.stale_inputs) == ("stale", (), ("old.lib.twice",))
 

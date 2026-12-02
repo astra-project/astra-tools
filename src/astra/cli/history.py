@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 def command() -> None:
     """Show what git holds of the records of an analysis's results.
 
-    ADDR is a result's id (`output1#u1`, `stage:output2`), as `astra status` lists them, or its
+    ADDR is a result's id (`output1#u1`, `stage.output2`), as `astra status` lists them, or its
     address where no other result has it (`output2`). The analysis is the one at the top of the
     git repository that holds PATH, the current folder by default; a note says so where PATH is
     below the top, on stderr for `get`, whose output is the bytes. A record's versions are its

@@ -23,9 +23,9 @@ every field under its name, an optional one left out where it has no value, neve
   `stage.decisions.method`). An analysis's `key` is its canonical address: the shortest
   address that leads to it from the analysis at the top, among equals the first in
   alphabetical order, and "" for the analysis at the top itself.
-- A result's `id` is its address from the analysis it belongs to (`fit#baseline`,
-  `stage.fit#baseline`), after the key of that analysis and a colon where it isn't the analysis
-  at the top (`stage:fit`).
+- A result's `id` is its pinned address from the analysis at the top, as the specification
+  names it: its output's analysis's key, its output's id, and its universe after `#` for a result
+  per universe (`fit#baseline`, `stage.fit#baseline`, `stage.fit`, `upstream.fit#v1`).
 
 Every path is a path from the top of the repository, the analysis's folder, with `/` between
 folders and `.` for the top itself. A file of an analysis read at a commit is no file of the

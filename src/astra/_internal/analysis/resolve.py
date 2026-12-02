@@ -152,18 +152,12 @@ def _keys(stack: Stack) -> dict[Identity, str]:
 
 
 def _id(keys: Mapping[Identity, str], result: Identified) -> str:
-    """A result's id: its address from the analysis it belongs to, the ids of the declarations
-    from there to its output's analysis, as that analysis's key gives them, then its output's
-    id, pinned at its universe for results per universe; after the key of the analysis it
-    belongs to and a colon where that isn't the root."""
-    key, inner = keys[result.owner], keys[result.output.analysis]
-    if key:  # a top read at a commit, or the analysis of an output with one result
-        # Every chain into a tree read at a commit goes through its top.
-        assert inner == key or inner.startswith(f"{key}.")
-        inner = inner.removeprefix(key).removeprefix(".")
+    """A result's id: its pinned address from the root, as the specification names it (Results
+    *identity*): its output's analysis's key, then its output's id, pinned at its universe for
+    results per universe, such as `stage.fit#u1`, `clean.points` or `upstream.fit#v1`."""
     universe = () if result.universe is None else (result.universe.id,)
-    address = "#".join((".".join(filter(None, (inner, result.output.id))), *universe))
-    return f"{key}:{address}" if key else address
+    output = ".".join(filter(None, (keys[result.output.analysis], result.output.id)))
+    return "#".join((output, *universe))
 
 
 class _Builder:

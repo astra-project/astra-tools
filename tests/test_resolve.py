@@ -32,13 +32,8 @@ from tests.test_validate import WORKED_EXAMPLE
 
 
 def results(analysis: api.ResolvedAnalysis) -> list[tuple[str, str]]:
-    """Each result, in the order resolved: the key of the analysis it belongs to, and its
-    address from that analysis, which its id gives after that key."""
-    found = []
-    for result in analysis.results:
-        key = owner(analysis, result).key
-        found.append((key, result.id.removeprefix(f"{key}:") if key else result.id))
-    return found
+    """Each result, in the order resolved: the key of the analysis it belongs to, and its id."""
+    return [(owner(analysis, result).key, result.id) for result in analysis.results]
 
 
 def each_after_what_it_reads(analysis: api.ResolvedAnalysis) -> bool:
@@ -331,8 +326,8 @@ def test_output5s_three_pins_read_three_results_each_in_its_owners_folder(pinnin
     `upstream.output1#v1` reads `upstream`'s own, in its tree at its commit, under its universe's
     own id; `upstream.inner.output2#v1` reads `inner`'s `output2` in `upstream`'s `v1`, kept in
     `inner`'s folder, its address from `upstream` `inner.output2#v1`. Both of `upstream`'s are
-    results from a commit, with no command. A result that belongs to another analysis than the
-    one at the top has that analysis's key before its address, in its id. Every output of the
+    results from a commit, with no command. Each id is the result's pinned address from the
+    top. Every output of the
     working tree has its results, `subanalysis`'s `unread` and `inner`'s `output2`, which nothing
     reads, too; of `upstream`'s, only those the working tree reads."""
     analysis = api.resolve(pinning)
@@ -348,8 +343,8 @@ def test_output5s_three_pins_read_three_results_each_in_its_owners_folder(pinnin
         ("", "subanalysis.unread#u2"),
         ("", "subanalysis.inner.output2#u1"),
         ("", "subanalysis.inner.output2#u2"),
-        ("upstream", "output1#v1"),
-        ("upstream", "inner.output2#v1"),
+        ("upstream", "upstream.output1#v1"),
+        ("upstream", "upstream.inner.output2#v1"),
     }
     assert each_after_what_it_reads(analysis)
     found = by_id(analysis)
@@ -365,14 +360,14 @@ def test_output5s_three_pins_read_three_results_each_in_its_owners_folder(pinnin
         "subanalysis.unread#u2",
         "subanalysis.inner.output2#u1",
         "subanalysis.inner.output2#u2",
-        "upstream:output1#v1",
-        "upstream:inner.output2#v1",
+        "upstream.output1#v1",
+        "upstream.inner.output2#v1",
     }
     output5 = found["output5"]
     assert output5.inputs == (
         api.Source("subanalysis.output1#u1", result="subanalysis.output1#u1"),
-        api.Source("upstream.output1#v1", result="upstream:output1#v1"),
-        api.Source("upstream.inner.output2#v1", result="upstream:inner.output2#v1"),
+        api.Source("upstream.output1#v1", result="upstream.output1#v1"),
+        api.Source("upstream.inner.output2#v1", result="upstream.inner.output2#v1"),
     )
     reads = [found[read.result] for read in output5.inputs if read.result is not None]
     assert [owner(analysis, result).key for result in reads] == ["", "upstream", "upstream"]
@@ -545,8 +540,8 @@ def test_a_universes_selection_is_by_ref(pinning: Path) -> None:
         },
         "subanalysis.inner.output2#u1": {"subanalysis.inner.decisions.decision2": "a"},
         "subanalysis.inner.output2#u2": {"subanalysis.inner.decisions.decision2": "b"},
-        "upstream:output1#v1": {"upstream.decisions.decision1": "b"},
-        "upstream:inner.output2#v1": {"upstream.inner.decisions.decision2": "a"},
+        "upstream.output1#v1": {"upstream.decisions.decision1": "b"},
+        "upstream.inner.output2#v1": {"upstream.inner.decisions.decision2": "a"},
     }
 
 
@@ -624,7 +619,7 @@ def test_the_models_paths_are_from_the_top_whatever_folder_is_given(reads_parent
     (finding,) = top.findings
     assert (finding.ref, [evidence.cites for evidence in finding.evidence]) == (
         "findings.insight1",
-        [("stage:output3",)],
+        [("stage.output3",)],
     )
     assert [
         (r.id, r.places[0].record_path, r.places[0].file_path, runs_in(analysis, r), r.command)
@@ -638,7 +633,7 @@ def test_the_models_paths_are_from_the_top_whatever_folder_is_given(reads_parent
             "python src/output1.py 'data/input1.csv' 'a' 'results/u1/output1.json'",
         ),
         (
-            "stage:output3",
+            "stage.output3",
             "stage/.astra/records/output3.csv.json",
             "stage/results/output3.csv",
             "stage",
@@ -943,15 +938,15 @@ def test_among_chains_of_one_length_a_key_is_the_first_in_alphabetical_order(
         ("y", "y", {"z": "x.z"}),
     ]
     assert [(result.id, result.output) for result in analysis.results] == [
-        ("a:result", "a.outputs.result"),
-        ("x.z:result", "x.z.outputs.result"),
+        ("a.result", "a.outputs.result"),
+        ("x.z.result", "x.z.outputs.result"),
         ("result", "outputs.result"),
-        ("y:result", "y.outputs.result"),
-        ("x:result", "x.outputs.result"),
+        ("y.result", "y.outputs.result"),
+        ("x.result", "x.outputs.result"),
     ]
     assert analysis.results[2].inputs == (
-        api.Source("b.result", result="a:result"),
-        api.Source("y.z.result", result="x.z:result"),
+        api.Source("b.result", result="a.result"),
+        api.Source("y.z.result", result="x.z.result"),
     )
     assert analysis.results[2].command == (
         "python make.py shared/results/result.json z/results/result.json 'results/result.json'"
@@ -1090,24 +1085,24 @@ def test_a_result_that_reads_a_file_at_a_commit_has_no_command(tmp_path: Path) -
         (api.Input("sub.old.lib.inputs.table", "lib/data/table.csv"),),
     )
     assert {result.id: (result.inputs, result.command) for result in analysis.results} == {
-        "sub:reads_input": (
+        "sub.reads_input": (
             (
                 api.Source("old.lib.table", input="sub.old.lib.inputs.table"),
                 api.Source("own", input="sub.inputs.own"),
             ),
             None,
         ),
-        "sub.old.lib:once": ((api.Source("table", input="sub.old.lib.inputs.table"),), None),
-        "sub:reads_result": ((api.Source("old.lib.once", result="sub.old.lib:once"),), None),
-        "sub:alone": (
+        "sub.old.lib.once": ((api.Source("table", input="sub.old.lib.inputs.table"),), None),
+        "sub.reads_result": ((api.Source("old.lib.once", result="sub.old.lib.once"),), None),
+        "sub.alone": (
             (api.Source("own", input="sub.inputs.own"),),
             "python make.py data/own.csv 'results/alone.json'",
         ),
     }
-    assert by_id(analysis)["sub.old.lib:once"].places == (
+    assert by_id(analysis)["sub.old.lib.once"].places == (
         api.Place("once", "lib/.astra/records/once.json.json", "lib/results/once.json"),
     )
-    assert by_id(analysis)["sub:reads_result"].places == (
+    assert by_id(analysis)["sub.reads_result"].places == (
         api.Place(
             "reads_result",
             "sub/.astra/records/reads_result.json.json",
@@ -1259,15 +1254,15 @@ def test_given_where_a_runner_puts_a_commits_files_a_result_that_reads_one_has_a
     assert api.resolve(top, commits=".lightcone/commits") == analysis
     at = f"../.lightcone/commits/{commit}"
     assert {result.id: result.command for result in analysis.results} == {
-        "sub:reads_input": f"python make.py {at}/lib/data/table.csv data/own.csv "
+        "sub.reads_input": f"python make.py {at}/lib/data/table.csv data/own.csv "
         "'results/reads_input.json'",
-        "sub.old.lib:once": None,
-        "sub:reads_result": f"python make.py {at}/lib/results/once.json "
+        "sub.old.lib.once": None,
+        "sub.reads_result": f"python make.py {at}/lib/results/once.json "
         "'results/reads_result.json'",
-        "sub:alone": "python make.py data/own.csv 'results/alone.json'",
+        "sub.alone": "python make.py data/own.csv 'results/alone.json'",
     }
     assert api.resolve(top / "sub").results == tuple(
-        replace(result, command=None) if result.id.startswith("sub:reads_") else result
+        replace(result, command=None) if result.id.startswith("sub.reads_") else result
         for result in analysis.results
     )
 
@@ -1775,8 +1770,8 @@ decisions:
         ("lib", {"id": commit}),
     ]
     assert {result["id"]: "command" in result for result in written["results"]} == {
-        "lib:out#v1": False,
-        "lib:once": False,
+        "lib.out#v1": False,
+        "lib.once": False,
         "result": False,
         "alone": True,
     }
