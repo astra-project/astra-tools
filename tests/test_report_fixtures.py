@@ -19,10 +19,6 @@ FIXTURES = Path(__file__).parent / "report-fixtures"
 MANIFEST = json.loads((FIXTURES / "manifest.json").read_text("utf-8"))
 
 
-@pytest.mark.xfail(
-    reason="this branch runs on astra-spec #131 until 0.1.0rc3 is released (commit 23)",
-    strict=True,
-)
 def test_fixture_specification_release_is_installed() -> None:
     assert version("astra-spec") == MANIFEST["specification"]["release"]
 
