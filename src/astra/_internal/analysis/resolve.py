@@ -147,20 +147,8 @@ def selected(entries: tuple[Resolution, ...], selection: Selection | None) -> di
 def _keys(stack: Stack) -> dict[Identity, str]:
     """Each analysis's canonical address: the shortest chain of declarations that reaches it
     from the root, among equals the first in alphabetical order, its ids joined by dots; "" for
-    the root."""
-    chains: dict[Identity, tuple[str, ...]] = {stack.root: ()}
-    reached = [stack.root]
-    while reached:
-        found: dict[Identity, tuple[str, ...]] = {}
-        for owner in reached:
-            for id_, declaration in stack.analyses[owner].declarations.items():
-                target, chain = declaration.reached, (*chains[owner], id_)
-                assert target is not None  # every declaration of a valid stack reaches one
-                if target not in chains and (target not in found or chain < found[target]):
-                    found[target] = chain
-        chains |= found
-        reached = list(found)
-    return {identity: ".".join(chain) for identity, chain in chains.items()}
+    the root (`Stack.chains`)."""
+    return {identity: ".".join(chain) for identity, chain in stack.chains(stack.root).items()}
 
 
 def _id(keys: Mapping[Identity, str], result: Identified) -> str:

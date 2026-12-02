@@ -25,7 +25,7 @@ Elements *switch*). Binding reports nothing about addresses or declarations: the
 from __future__ import annotations
 
 import posixpath
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Literal
@@ -205,6 +205,28 @@ class Stack:
         for member in self.analyses.values():
             if member.analysis is not None:
                 yield member, member.analysis
+
+    def chains(
+        self, top: Identity, follow: Callable[[Declaration], bool] = lambda _: True
+    ) -> dict[Identity, tuple[str, ...]]:
+        """Each analysis `top` reaches through the declarations `follow` takes that reached a valid
+        file, with the ids of the shortest chain of them that reaches it, among equals the first
+        in alphabetical order; () for `top`. Breadth first, so shorter chains come first."""
+        chains: dict[Identity, tuple[str, ...]] = {top: ()}
+        reached = [top]
+        while reached:
+            found: dict[Identity, tuple[str, ...]] = {}
+            for owner in reached:
+                for id_, declaration in self.analyses[owner].declarations.items():
+                    if declaration.outcome != "reached" or not follow(declaration):
+                        continue
+                    target, chain = declaration.reached, (*chains[owner], id_)
+                    assert target is not None  # a declaration that reached a valid file
+                    if target not in chains and (target not in found or chain < found[target]):
+                        found[target] = chain
+            chains |= found
+            reached = list(found)
+        return chains
 
     def location(self, identity: Identity, pointer: Pointer, key: str | None = None) -> Location:
         """Where `pointer`, and its key `key`, are in `identity`'s astra.yaml."""

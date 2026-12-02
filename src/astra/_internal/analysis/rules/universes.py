@@ -180,19 +180,6 @@ def _missing(context: Context, top: Identity, analysis: document.Analysis) -> It
 def _addresses(stack: Stack, top: Identity) -> dict[Identity, tuple[str, ...]]:
     """Each analysis whose file is valid that `top` reaches through declarations without a
     `commit`, with the ids of the shortest chain of them that reaches it, among equals the first
-    in alphabetical order; () for `top`. In that order."""
-    chains: dict[Identity, tuple[str, ...]] = {top: ()}
-    reached = [top]
-    while reached:
-        found: dict[Identity, tuple[str, ...]] = {}
-        for owner in reached:
-            for id_, declaration in stack.analyses[owner].declarations.items():
-                target, chain = declaration.reached, (*chains[owner], id_)
-                if declaration.outcome != "reached" or declaration.declared.commit is not None:
-                    continue
-                assert target is not None  # a declaration that reached a valid file
-                if target not in chains and (target not in found or chain < found[target]):
-                    found[target] = chain
-        chains |= found
-        reached = list(found)
+    in alphabetical order; () for `top`. In that order (`Stack.chains`)."""
+    chains = stack.chains(top, lambda declaration: declaration.declared.commit is None)
     return dict(sorted(chains.items(), key=lambda item: (len(item[1]), item[1])))
