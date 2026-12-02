@@ -43,19 +43,20 @@ def _file(analysis: Analysis) -> str:
 
 
 def _layout(resolved: ResolvedAnalysis) -> str:
-    """One line on the analyses the one at the top declares, with the folders of those read in
-    its working tree."""
+    """One line on what the analysis at the top declares: its sub-analyses, with their folders,
+    and the analyses it reads at a commit."""
     top, by_key = resolved.analyses[0], {each.key: each for each in resolved.analyses}
     declared = [by_key[key] for key in top.declares.values()]
-    if not declared:
-        return ""
     folders = sorted(f"{each.folder}/" for each in declared if each.commit is None)
-    noun = "sub-analysis" if len(declared) == 1 else "sub-analyses"
-    if len(folders) == len(declared):
-        return f"Layout: {len(declared)} {noun} in {', '.join(folders)}"
+    at_commit = len(declared) - len(folders)
+    parts = []
     if folders:
-        return f"Layout: {len(declared)} {noun} ({len(folders)} in {', '.join(folders)})"
-    return f"Layout: {len(declared)} {noun}"
+        noun = "sub-analysis" if len(folders) == 1 else "sub-analyses"
+        parts.append(f"{len(folders)} {noun} in {', '.join(folders)}")
+    if at_commit:
+        noun = "analysis" if at_commit == 1 else "analyses"
+        parts.append(f"{at_commit} {noun} at a commit")
+    return f"Layout: {'; '.join(parts)}" if parts else ""
 
 
 def _id(ref: str) -> str:
