@@ -8,7 +8,7 @@ Exit codes: 0; 1 when `validate` finds an error or no `astra.yaml` under the cur
 `status` a result that isn't `unchanged`, `info`, `view`, `status` and `history` an
 analysis that breaks a `MUST`, `history` nothing in git of what it is asked for, or a `paper`
 command a paper or a quote that isn't there; 2 for a usage error, a broken environment or an
-internal error.
+internal error; 141, quietly, where what reads the output stops reading it, as `head` does.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import contextlib
 import importlib
 import json
 import os
+import sys
 import traceback
 from collections.abc import Iterator
 from pathlib import Path
@@ -50,6 +51,7 @@ COMMANDS = MappingProxyType(
 
 FAILED = 1
 USAGE = 2
+CLOSED = 141  # as a command stopped by SIGPIPE, the shell's 128 + 13
 
 
 class _Astra(click.Group):
@@ -68,6 +70,11 @@ class _Astra(click.Group):
             return super().invoke(ctx)
         except (click.ClickException, click.exceptions.Exit, click.Abort):
             raise
+        except BrokenPipeError:
+            # What reads the output stopped reading it, as `head` does: end quietly. Standard
+            # output now leads nowhere, so that Python's last flush of it fails on nothing.
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+            raise click.exceptions.Exit(CLOSED) from None
         except Exception as error:
             if os.environ.get("ASTRA_DEBUG"):
                 traceback.print_exception(error)

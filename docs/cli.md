@@ -22,7 +22,9 @@ reads them.
     - 1 when the analysis breaks a `MUST`, a result `astra status` checks isn't `unchanged`,
       or what was asked for isn't there (no analysis, nothing in git, a paper or a quote);
     - 2 for a usage error, an analysis that can't be read, a broken environment (git or the
-      cache unusable, a folder that can't be written), or an internal error.
+      cache unusable, a folder that can't be written), or an internal error;
+    - 141, with nothing on standard error, when what reads the output stops reading it, as
+      `astra status | head` does: the code of a command stopped by `SIGPIPE`.
 - **Diagnostics** are grouped by file, one per line, as `line:col level CODE message`. A code
   is a rule of the specification, listed under
   [Rules](https://astra-spec.org/0.1/specification/#rules), or one of astra-tools' own. The

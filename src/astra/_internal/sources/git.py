@@ -176,8 +176,11 @@ class Objects:
         """The type and content of the object `oid`, a full id; None where it is missing."""
         stdin, stdout = self._process.stdin, self._process.stdout
         assert stdin is not None and stdout is not None
-        stdin.write(oid.encode("ascii") + b"\n")
-        stdin.flush()
+        try:
+            stdin.write(oid.encode("ascii") + b"\n")
+            stdin.flush()
+        except BrokenPipeError:  # git stopped: no closed pipe of the command's output
+            raise GitError(f"git cat-file stopped reading {oid}") from None
         header = stdout.readline().split()  # "<oid> <type> <size>", or "<oid> missing"
         if not header:
             raise GitError(f"git cat-file stopped reading {oid}")

@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 from importlib.resources import files
 from pathlib import Path
 
@@ -314,3 +316,27 @@ def test_schema_export_writes_each_linkml_schema(tmp_path: Path) -> None:
     assert result.exit_code == 0
     written = {path.name for path in (tmp_path / "schemas").iterdir()}
     assert {"analysis.yaml", "insight.yaml"} <= written
+
+
+def test_a_closed_output_ends_the_command_quietly() -> None:
+    """Where what reads the output stops reading it, as `head` does, the command ends with 141,
+    the code of one stopped by SIGPIPE, and nothing on standard error."""
+    read, write = os.pipe()
+    os.close(read)  # a reader that has already stopped
+    try:
+        ended = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from astra.cli import main; main()",
+                "schema",
+                "show",
+                "analysis",
+            ],
+            stdout=write,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+    finally:
+        os.close(write)
+    assert (ended.returncode, ended.stderr) == (141, b"")
