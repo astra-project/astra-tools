@@ -195,6 +195,29 @@ def test_validate_with_no_file_below_the_top_validates_the_top_with_a_note(
         ]
 
 
+@pytest.mark.parametrize("top_file", [MINIMAL + "analyses: {stage: {path: stage}\n", None])
+def test_where_the_top_cant_be_read_no_note_says_what_declares_a_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, top_file: str | None
+) -> None:
+    """A top that isn't YAML, or holds no astra.yaml, declares nothing anyone can read, so no
+    note says that no declaration reaches `stage`: from the top, there is none; given `stage`,
+    the note says only which analysis is validated."""
+    top = git_init(tmp_path)
+    if top_file is not None:
+        analysis(top, top_file)
+    analysis(top / "stage")
+    monkeypatch.chdir(top)
+    result = astra("validate")
+    assert result.exit_code == 1, result.output
+    assert "Note:" not in result.output
+    monkeypatch.chdir(top / "stage")
+    result = astra("validate", ".")
+    assert result.exit_code == 1, result.output
+    assert result.stdout.splitlines()[0] == (
+        "Note: validating the analysis at the top of the repository, `..`."
+    )
+
+
 def test_validate_with_no_file_and_no_analysis_here_exits_1(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

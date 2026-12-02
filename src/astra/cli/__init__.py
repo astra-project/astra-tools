@@ -100,24 +100,28 @@ def note(reader: Reader, asked: str, stack: Stack | None, doing: str = "validati
     """Where `asked`, the folder a command was given as a path from the top of the repository
     `reader` reads, isn't that top, the note that says what the folder is: the folder of one of
     the sub-analyses of `stack`, the stack read there; one whose `astra.yaml` no declaration
-    reaches, so that isn't validated; or one that holds no `astra.yaml`. Then that the command
-    is `doing` its work on the analysis at the top, named by its path from the current folder
-    unless it is the current folder. None for the top itself."""
+    reaches, so that isn't validated; or one that holds no `astra.yaml`. Where `stack` is None,
+    the top can't be read, so what declares the folder isn't known and the note doesn't say.
+    Then that the command is `doing` its work on the analysis at the top, named by its path
+    from the current folder unless it is the current folder. None for the top itself."""
     if asked == "":
         return None
     from astra._internal.analysis.stack import Identity
 
     assert reader.repo is not None  # outside a repository, the folder is the top
     entry = reader.stat(f"{asked}/astra.yaml")
+    found = entry is not None and entry.kind == "file"
     if stack is not None and Identity(asked) in stack.analyses:
-        what = f"`{asked}` is a sub-analysis"
-    elif entry is not None and entry.kind == "file":
-        what = f"no declaration reaches `{asked}/astra.yaml`, so it isn't validated"
+        what = f"`{asked}` is a sub-analysis; "
+    elif found and stack is None:
+        what = ""
+    elif found:
+        what = f"no declaration reaches `{asked}/astra.yaml`, so it isn't validated; "
     else:
-        what = f"`{asked}` holds no astra.yaml"
+        what = f"`{asked}` holds no astra.yaml; "
     top = os.path.relpath(reader.repo.top)
     where = "" if top == "." else f", `{top}`"
-    return f"Note: {what}; {doing} the analysis at the top of the repository{where}."
+    return f"Note: {what}{doing} the analysis at the top of the repository{where}."
 
 
 def read(
