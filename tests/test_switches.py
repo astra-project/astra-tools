@@ -332,7 +332,7 @@ def test_a_switch_is_an_element_of_its_own_kind(running: Path) -> None:
     """Elements: a switch is an entry of `switches`, bound as an element of kind `switch`, never
     `output`: it has no result, record, name or place of its own. An `inputs` entry may name
     one."""
-    stack = bind(*worktree(running))[0]
+    stack = bind(worktree(running)[0])[0]
     assert stack is not None
     switch1 = Element(ROOT, "switch", "switch1")
     assert stack.element("switch1", "switch") == switch1
@@ -349,7 +349,7 @@ def test_a_switchs_decision_and_cases_are_resolved_where_they_are_written(
     """Elements: a switch's `decision` is a decision's address, and each value of its `cases` a
     reference, to an input, an output or a switch, which may be pinned. Each is resolved, its
     switch its owner: `decision` first, then each case in the order written, keyed by its option."""
-    stack = bind(*worktree(repository(tmp_path, NESTED_FILES)))[0]
+    stack = bind(worktree(repository(tmp_path, NESTED_FILES))[0])[0]
     assert stack is not None
     outer = Element(ROOT, "switch", "outer")
     written = [r for r in stack.resolutions if r.owner == outer]
@@ -629,7 +629,7 @@ def test_a_taken_pinned_case_gives_a_switch_its_result(tmp_path: Path) -> None:
     report = api.validate(top)
     assert ("PIN_NOT_IDENTIFIED", "astra.yaml", "/switches/relay/cases/a", None) in found(report)
     assert all(not d.location.pointer.endswith("evidence/1/artifact") for d in report.diagnostics)
-    stack = bind(*worktree(top))[0]
+    stack = bind(worktree(top)[0])[0]
     assert stack is not None
     meaning = Context(stack, Catalogue.load()).meaning
     u1 = Element(ROOT, "universe", "u1")
@@ -791,7 +791,7 @@ def test_a_switch_of_an_analysis_from_a_commit_takes_the_case_written_there(
     repository(remote, {"astra.yaml": changed})
     top = repository(tmp_path / "root", {"astra.yaml": FROM_COMMIT % (remote.as_uri(), commit)})
     assert found(api.validate(top)) == []
-    stack = bind(*worktree(top))[0]
+    stack = bind(worktree(top)[0])[0]
     assert stack is not None
     lib = Identity("", commit)
     (entry,) = [r for r in stack.resolutions if r.field == "inputs" and r.written == "lib.sw#v1"]

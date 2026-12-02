@@ -237,7 +237,7 @@ class _Checker:
         reader = CommitReader(repo, commit, url, self.remotes)
         entry = reader.stat("astra.yaml")
         if entry is not None and entry.kind == "file":
-            stack, _ = bind(reader, "", self.catalogue, self.remotes)
+            stack, _ = bind(reader, self.catalogue, self.remotes)
             if stack is not None:
                 return Context(stack, self.catalogue)
         return f"at {commit[:12]}, the record's commit, astra.yaml isn't valid: rebuild it"

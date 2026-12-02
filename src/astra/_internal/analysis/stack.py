@@ -248,13 +248,13 @@ class _Place:
 
 
 def bind(
-    reader: Reader, root: str, catalogue: Catalogue | None = None, remotes: Remotes | None = None
+    reader: Reader, catalogue: Catalogue | None = None, remotes: Remotes | None = None
 ) -> tuple[Stack | None, tuple[Diagnostic, ...]]:
-    """The stack whose root is the analysis in the folder `root` of `reader` ("" for its top),
-    and the parse and schema diagnostics of its files. The stack is None where the root's file
-    isn't a valid document, and where the root is in no repository, whose declarations aren't
-    followed. Commits are got from remotes through `remotes`. Raises OSError where a file that
-    is there can't be read."""
+    """The stack whose root is the analysis at the top of the tree `reader` reads, and the parse
+    and schema diagnostics of its files. The stack is None where the root's file isn't a valid
+    document, and where the root is in no repository, whose declarations aren't followed.
+    Commits are got from remotes through `remotes`. Raises OSError where a file that is there
+    can't be read."""
     catalogue = catalogue or Catalogue.load()
     contract = Contract.load(catalogue)
     remotes = remotes or Remotes()
@@ -276,7 +276,7 @@ def bind(
         return analysis
 
     commit, url = read_at(reader)
-    top = _Place(Identity(root, commit), reader, url)
+    top = _Place(Identity("", commit), reader, url)
     if read(top) is None or reader.repo is None:
         return None, tuple(diagnostics)
     todo = [top]

@@ -166,15 +166,6 @@ def _id(keys: Mapping[Identity, str], result: Identified) -> str:
     return f"{key}:{address}" if key else address
 
 
-def _from_root(stack: Stack, identity: Identity, path: str) -> str:
-    """`path`, from the top of the tree `identity` is read in, as the model gives a path: from
-    the root's folder, for a file read as the root is; and as it is, in its commit's tree, for
-    a file of an analysis read at another commit."""
-    if identity.commit != stack.root.commit:
-        return path or "."
-    return posixpath.relpath(path or ".", stack.root.folder or ".")
-
-
 class _Builder:
     """What builds the model's analyses and results: the stack, and the names the model gives
     its analyses and results."""
@@ -217,7 +208,7 @@ class _Builder:
         member, written = stack.analyses[identity], stack.analysis(identity)
         return Analysis(
             key,
-            _from_root(stack, identity, identity.folder),
+            identity.folder or ".",
             self.commit(identity),
             written.label,
             written.description,
@@ -226,7 +217,7 @@ class _Builder:
             tuple(
                 Input(
                     _ref(key, "inputs", id_),
-                    _from_root(stack, identity, input_path(stack, Element(identity, "input", id_))),
+                    input_path(stack, Element(identity, "input", id_)),
                     each.label,
                     each.description,
                     each.tags,
@@ -411,8 +402,8 @@ class _Builder:
                 path = place(stack, read).bytes
             read_at = target.analysis.commit
             if read_at not in (None, stack.root.commit) and self.commits is not None:
-                # Where the runner puts it: in the root's tree, as the recipe runs there.
-                path = posixpath.join(stack.root.folder, self.commits, read_at, path)
+                # Where the runner puts it: in the working tree, as the recipe runs there.
+                path = posixpath.join(self.commits, read_at, path)
             else:
                 here.add(read_at)
             given[entry.written] = posixpath.relpath(path, folder)
@@ -433,8 +424,8 @@ class _Builder:
             (
                 Place(
                     own.address,
-                    _from_root(stack, output.analysis, own.record),
-                    _from_root(stack, output.analysis, own.bytes),
+                    own.record,
+                    own.bytes,
                 ),
             ),
             None if identified.universe is None else self.ref(identified.universe),

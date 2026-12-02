@@ -231,7 +231,7 @@ def test_offline_no_question_of_an_analysis_fetches_from_a_remote(tmp_path: Path
         api.status(root, offline=True)
     errors = [d.code for d in raised.value.report.diagnostics if d.level == "error"]
     assert errors == ["REMOTE_UNREACHABLE"]
-    unreached = bind(*worktree(root), remotes=Remotes(offline=True))[0]
+    unreached = bind(worktree(root)[0], remotes=Remotes(offline=True))[0]
     assert unreached is not None and len(list(unreached.determined())) == 1
     assert len(api.resolve(root).results) == 2  # fetched
     remote.rename(tmp_path / "gone")
@@ -243,7 +243,7 @@ def test_offline_no_question_of_an_analysis_fetches_from_a_remote(tmp_path: Path
     ]
     assert resolved.analyses[1].commit == api.Commit(head, remote.as_uri())
     assert list(api.status(root, offline=True).statuses) == ["up:result", "result"]
-    reached = bind(*worktree(root), remotes=Remotes(offline=True))[0]
+    reached = bind(worktree(root)[0], remotes=Remotes(offline=True))[0]
     assert reached is not None and len(list(reached.determined())) == 2
     offline = Remotes(offline=True)
     assert History(read(root, offline), offline).timeline("result") == ()

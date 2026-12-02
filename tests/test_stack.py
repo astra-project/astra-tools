@@ -53,12 +53,12 @@ outputs:
 """
 
 
-def bound(top: Path, folder: str = "") -> tuple[Stack | None, tuple[Diagnostic, ...]]:
-    return bind(WorktreeReader(top, Repository(top)), folder)
+def bound(top: Path) -> tuple[Stack | None, tuple[Diagnostic, ...]]:
+    return bind(WorktreeReader(top, Repository(top)))
 
 
-def stack(top: Path, folder: str = "") -> Stack:
-    found, diagnostics = bound(top, folder)
+def stack(top: Path) -> Stack:
+    found, diagnostics = bound(top)
     assert found is not None, diagnostics
     return found
 
@@ -84,18 +84,24 @@ def test_each_analysis_is_read_once_by_its_identity(tmp_path: Path) -> None:
 
 
 def test_an_identity_is_a_folder_from_the_top_of_the_working_tree(tmp_path: Path) -> None:
-    """Elements *identity*: read in the working tree, from the top of the root's working tree,
-    and each file named from there."""
+    """Elements *identity*: read in the working tree, from the top of the working tree, and
+    each file named from there, however it is declared: `stage` declares `sub` as `../sub`."""
     top = repository(
-        tmp_path, {"stage/astra.yaml": root("{sub: {path: ../sub}}"), "sub/astra.yaml": SUB}
+        tmp_path,
+        {
+            "astra.yaml": root("{stage: {path: stage}}"),
+            "stage/astra.yaml": root("{sub: {path: ../sub}}"),
+            "sub/astra.yaml": SUB,
+        },
     )
-    found = stack(top, "stage")
-    assert found.root == Identity("stage")
+    found = stack(top)
+    assert found.root == Identity("")
     assert [member.file for member in found.analyses.values()] == [
+        "astra.yaml",
         "stage/astra.yaml",
         "sub/astra.yaml",
     ]
-    assert found.analyses[Identity("sub")].declarations["parent"].outcome == "missing"
+    assert found.analyses[Identity("stage")].declarations["sub"].reached == Identity("sub")
 
 
 def test_self_names_the_analysis_itself(tmp_path: Path) -> None:

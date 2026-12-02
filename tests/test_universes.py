@@ -144,7 +144,7 @@ def found(report: api.ValidationReport) -> list[tuple[str, str, str | None]]:
 
 def effective(top: Path) -> Mapping[Element, Selection | None]:
     """Every universe's effective selection, in the stack whose root is `top`."""
-    stack = bind(WorktreeReader(top, Repository(top)), "")[0]
+    stack = bind(WorktreeReader(top, Repository(top)))[0]
     assert stack is not None
     return selections(stack, written(stack))
 
