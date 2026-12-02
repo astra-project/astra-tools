@@ -34,7 +34,7 @@ RESULT = api.Result(
     "subanalysis1.outputs.output1",
     (api.Place("subanalysis1.output1#u1", PLACE, "results/u1/subanalysis1.output1.json"),),
     "universes.u1",
-    (api.Source("root.data", input="inputs.data"),),
+    (api.Source("root.data", "data/input.csv", input="inputs.data"),),
 )
 """The result `RECORD` is the record of: one place, and one entry, which reads an input."""
 
@@ -215,6 +215,14 @@ def test_a_record_is_written_from_the_top_whatever_folder_of_the_repository_is_g
     api.write_records(top / "stage", RESULT, RECORD["content_hash"], RECORD["size"], RUN)
     assert json.loads((top / PLACE).read_text("utf-8")) == RECORD
     assert list((top / "stage").iterdir()) == []
+
+
+def test_a_runner_with_the_root_writes_without_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", "")
+    api.write_records(tmp_path, RESULT, RECORD["content_hash"], RECORD["size"], RUN, at_root=True)
+    assert json.loads((tmp_path / PLACE).read_text("utf-8")) == RECORD
 
 
 def test_a_record_of_a_run_holds_what_the_runner_gives_it(

@@ -161,6 +161,7 @@
       "inputs": [
         {
           "entry": "seed",
+          "path": "stage/data/seed.txt",
           "input": "stage.inputs.seed"
         }
       ],
@@ -180,6 +181,7 @@
       "inputs": [
         {
           "entry": "shared",
+          "path": "stage/results/shared.txt",
           "result": "stage:shared"
         }
       ],
@@ -199,10 +201,12 @@
       "inputs": [
         {
           "entry": "stage.shared",
+          "path": "stage/results/shared.txt",
           "result": "stage:shared"
         },
         {
           "entry": "stage.fit",
+          "path": "stage/results/baseline/fit.json",
           "result": "stage.fit#baseline"
         }
       ],
@@ -222,6 +226,7 @@
       "inputs": [
         {
           "entry": "shared",
+          "path": "stage/results/shared.txt",
           "result": "stage:shared"
         }
       ],
@@ -241,10 +246,12 @@
       "inputs": [
         {
           "entry": "stage.shared",
+          "path": "stage/results/shared.txt",
           "result": "stage:shared"
         },
         {
           "entry": "stage.fit",
+          "path": "stage/results/alternate/fit.json",
           "result": "stage.fit#alternate"
         }
       ],

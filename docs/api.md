@@ -97,6 +97,10 @@ result then has a command, in which the placeholder for the file gives that path
 
 ```python
 analysis = api.resolve("my-analysis", commits=".runner/commits")
+for result in analysis.results:
+    for source in result.inputs:
+        if source.staged_path is not None:
+            print(source.commit.id, source.path, source.staged_path)
 ```
 
 Putting the files there, the right bytes at the right path, is the runner's. A result from a
@@ -236,7 +240,7 @@ Raises `OSError` where the file can't be written.
 ## `write_records`
 
 ```python
-def write_records(folder, result, content_hash, size, generated_by) -> None
+def write_records(folder, result, content_hash, size, generated_by, *, at_root=False) -> None
 ```
 
 Records a result as a run made it. `folder` is a folder of the analysis's repository, its
@@ -249,8 +253,8 @@ A [`ProvenanceRecord`](data-model.md#provenancerecord) is written at the result'
 the folder of its output's analysis, with the place's address. It is JSON with sorted keys,
 written to a temporary file and moved into place.
 
-What a record says is the runner's to find out, and true of its run: this function hashes no
-file and reads no checkout.
+A runner that already has the root of its staged tree passes that folder with `at_root=True`.
+The writer resolves the record path directly under it, including on a worker without Git.
 
 Raises `ValueError`, and writes nothing, where:
 

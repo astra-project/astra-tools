@@ -722,15 +722,25 @@
         "entry": {
           "type": "string"
         },
+        "path": {
+          "type": "string"
+        },
         "input": {
           "type": "string"
         },
         "result": {
           "type": "string"
+        },
+        "commit": {
+          "$ref": "#/$defs/Commit"
+        },
+        "staged_path": {
+          "type": "string"
         }
       },
       "required": [
-        "entry"
+        "entry",
+        "path"
       ]
     },
     "Status": {

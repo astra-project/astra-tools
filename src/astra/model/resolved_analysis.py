@@ -9,11 +9,9 @@ selection and no `derived_from`, the file each entry of an output's `inputs` rea
 switch, and a rendered command and no template. What a file writes to be read by people stays as
 written: labels, descriptions, rationales, claims, quotes.
 
-It holds each fact once. A derived fact is here only if working it out takes a rule of the
-specification: where a result's record and bytes go, what each entry reads, the command as it
-runs. What a reader gets by following a reference isn't repeated: a result carries neither the
-options it is made with (its output's `decisions`, in its universe's `selection`) nor the
-folder its recipe runs in (its output's analysis's `folder`).
+Each recipe input names the file and revision it reads, and where the command expects a
+staged file. A result refers to its output and universe for decisions and selections, and
+its output's analysis gives the folder its recipe runs in.
 
 A reference is an id, never an object, so the model writes as JSON (`to_json`): the JSON holds
 every field under its name, an optional one left out where it has no value, never null.
@@ -232,8 +230,11 @@ class Source:
     through any pin and the case each switch on the way takes."""
 
     entry: str  # as the output's `inputs` writes it
+    path: str  # from the top of the repository tree that holds the file
     input: str | None = None  # the input it reads, by ref
     result: str | None = None  # or the result it reads, by id
+    commit: Commit | None = None  # the source tree; None for a working-tree file
+    staged_path: str | None = None  # working-tree destination of a historical file, if supplied
 
 
 @dataclass(frozen=True)
