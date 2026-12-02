@@ -20,8 +20,8 @@ class Requirements:
     """Each result of an analysis, by its id, as a request requires it."""
 
     required: tuple[str, ...]  # asked for, or read by one that is, transitively
-    optional: tuple[str, ...]  # neither required nor not required
-    not_required: tuple[str, ...]  # in a universe the request doesn't name, or off-branch
+    optional: tuple[str, ...]  # of the rest, what a root of the request reaches
+    not_required: tuple[str, ...]  # every other result
 
     def to_json(self) -> dict[str, Any]:
         """The requirements as JSON (`astra.model.to_json`)."""

@@ -178,17 +178,14 @@ in one of the three lists of the [`Requirements`](data-model.md#requirements):
 
 - **required**: what is asked for, and everything it reads, transitively, through any pin and
   the case each switch takes;
-- **not required**: of the rest, a result in a universe outside the request's, and one that is
-  off-branch;
-- **optional**: every other result, such as one that nothing reads, in a universe of the
-  request.
+- **optional**: of the rest, what a root of the request reaches, the same way;
+- **not required**: every other result.
 
-A result is off-branch where, in a universe of the request, a case a switch doesn't take leads
-to it, and nothing on the branch does. On the branch is what a root reaches without passing
-through a case not taken: a root is a result, or a switch in a universe, that nothing reads or
-names, in a universe of the request, or an output's one result that nothing reads or names. A
-case names its target whether it is taken or not. Evidence names nothing. Asking for a result
-makes it required, even off-branch.
+A root of the request is a result, or a switch in a universe, that nothing reads or names, in
+a universe of the request, or an output's one result that nothing reads or names. A case names
+its target whether it is taken or not, and evidence names nothing. A case not taken is never
+followed, so a result that only such cases lead to is not required, unless it is asked for; so
+is a result in a universe that nothing asked for reaches.
 
 ```python
 needed = api.requirements(analysis, ["summary#u1"])

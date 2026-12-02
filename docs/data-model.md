@@ -919,8 +919,8 @@ Each result of the analysis is in exactly one of the three lists, each in the re
 | Field | Type | Meaning |
 |---|---|---|
 | `required` | list of `str` | What the request asks for, and everything it reads, transitively |
-| `optional` | list of `str` | What is neither required nor not required: the runner's choice |
-| `not_required` | list of `str` | In a universe the request doesn't name, or off-branch: only a case a switch doesn't take leads to it |
+| `optional` | list of `str` | Of the rest, what a root of the request reaches: the runner's choice |
+| `not_required` | list of `str` | Every other result, such as one that only a case not taken leads to |
 
 For the analysis above, asking for `fit#baseline`:
 

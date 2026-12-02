@@ -6,27 +6,25 @@ takes and each pin; each switch's cases, those not taken too; and each universe'
 So another implementation, over the same JSON, gives the same answer.
 
 A request asks for results by id, and for switches in a universe (`switches.s#u1`), which ask
-for what the switch takes there. Its universes, U, are those of the results and switches it
-asks for. Then each result is:
+for what the switch takes there. Its universes are those of the results and switches it asks
+for. Then each result is:
 
-- required: asked for, taken by a switch asked for, or read by a required result, through any
-  pin, transitively;
-- not required, of the rest: a result per universe in a universe outside U, and a result that
-  is off-branch. That is one a case a switch doesn't take, in a universe of U, leads to, and
-  nothing on the branch does;
-- optional: every other result.
+- required: asked for, taken by a switch asked for, or read by a required result, through the
+  cases taken and any pin, transitively;
+- optional: of the rest, what a root of the request reaches, the same way;
+- not required: every other result.
 
-A case leads to its target, in its pin's universe where it has one, and to what that reads.
-On the branch is what a root reaches without passing through a case not taken: a root is a
-result, or a switch in a universe, that nothing reads or names, in a universe of U, or a result
-of an output with one result that nothing reads or names. A result names what it reads; an
-output's entry names a switch, pinned in its pin's universe, and otherwise in each universe the
-output has a result in; and a case names its target, taken or not. Evidence names nothing.
+A root of the request is a result, or a switch in a universe, that nothing reads or names, in
+one of its universes, or an output's one result that nothing reads or names. A result names what
+it reads; an output's entry names a switch, pinned in its pin's universe, and otherwise in each
+universe the output has a result in; and a case names its target, taken or not. Evidence names
+nothing. A case not taken is never followed, so what only such cases lead to is not required,
+unless it is asked for.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 
 from astra.model.requirements import Requirements
 from astra.model.resolved_analysis import ResolvedAnalysis
@@ -76,19 +74,12 @@ def requirements(analysis: ResolvedAnalysis, asked: Iterable[str]) -> Requiremen
             if universe in universes and (ref, universe) not in switches
         ),
     )
-    branch = graph.closure(roots)
-    led = graph.closure(target for universe in universes for target in graph.untaken(universe))
-    outside = {
-        result.id
-        for result in analysis.results
-        if result.universe is not None and result.universe not in universes
-    }
-    not_required = (outside | led - branch) - required
+    reached = graph.closure(roots)
     ids = [result.id for result in analysis.results]
     return Requirements(
         tuple(id_ for id_ in ids if id_ in required),
-        tuple(id_ for id_ in ids if id_ not in required and id_ not in not_required),
-        tuple(id_ for id_ in ids if id_ in not_required),
+        tuple(id_ for id_ in ids if id_ not in required and id_ in reached),
+        tuple(id_ for id_ in ids if id_ not in required and id_ not in reached),
     )
 
 
@@ -213,17 +204,6 @@ class _Graph:
                     else:
                         results.update(filter(None, (self.result(case.target, there),)))
         return results, switches
-
-    def untaken(self, universe: str) -> Iterator[str]:
-        """Each result a case that a switch doesn't take in `universe` leads to."""
-        selection = self.selections[universe]
-        for switch in self.switches.values():
-            if switch.decision in selection:
-                for option, case in switch.cases.items():
-                    if option != selection[switch.decision]:
-                        found = self.result(case.target, case.universe or universe)
-                        if found is not None:
-                            yield found
 
     def closure(self, ids: Iterable[str]) -> set[str]:
         """`ids`, and every result they read, transitively."""

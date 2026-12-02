@@ -2,9 +2,10 @@
 (`api.unread`), and `astra status` for a request: its marks, its last line and its exit code.
 
 A request asks for results by id and for switches in a universe; U is the universes it names.
-A result is required where it is asked for or a required result reads it, through any pin; not
-required where it is in a universe outside U, or off-branch, where only cases not taken lead to
-it; and optional otherwise.
+A result is required where it is asked for or a required result reads it, through the cases
+taken and any pin; optional where a root of the request reaches it the same way, a root being
+what nothing reads or names in a universe of U, or an output's one result that nothing reads or
+names; and not required otherwise, as where it is off-branch: only cases not taken lead to it.
 
 The stacks are the specification's fast/slow switch, asked for in three ways, and with evidence
 citing a fit the switch doesn't take, built, for `astra status`; the same where two results
@@ -216,10 +217,11 @@ def shared(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def test_a_result_an_optional_one_reads_is_optional(shared: Path) -> None:
     """`slow.prep#u1` is read by `slow.fit#u1`, off-branch, and by `extra#u1`, which nothing
-    reads: `extra#u1` reaches it without passing through a case not taken, so it is on the
-    branch, and optional."""
+    reads: `extra#u1` reaches it without passing through a case not taken, so it is optional.
+    So are `slow.fit#u2` and `slow.prep#u2`, though `u2` is outside U: `compare#u1`, which
+    nothing reads, pins `slow.fit#u2`."""
     _, optional, not_required = asked(shared, "summary#u1")
-    assert optional == ["slow.prep#u1", "extra#u1", "compare#u1"]
+    assert optional == ["slow.prep#u2", "slow.fit#u2", "slow.prep#u1", "extra#u1", "compare#u1"]
     assert "slow.fit#u1" in not_required
 
 
