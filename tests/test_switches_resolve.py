@@ -107,15 +107,17 @@ def test_an_entry_naming_a_switch_reads_the_case_it_takes(running: Path) -> None
     analysis = api.resolve(running)
     six = result(analysis, "output6#u1")
     assert six.inputs == (
-        api.Source("switch1", "stage/results/u1/output3.csv", result="stage.output3#u1"),
+        api.Source("switch1", result="stage.output3#u1", path="stage/results/u1/output3.csv"),
     )
     assert six.command == (
         "python src/output6.py 'stage/results/u1/output3.csv' 'a' 'results/u1/output6.png'"
     )
     assert result(analysis, "output1#u1").inputs == (
-        api.Source("input1", "data/input1.csv", input="inputs.input1"),
-        api.Source("stage.output3", "stage/results/u1/output3.csv", result="stage.output3#u1"),
-        api.Source("upstream.output4", "upstream/results/output4.csv", result="upstream:output4"),
+        api.Source("input1", input="inputs.input1", path="data/input1.csv"),
+        api.Source("stage.output3", result="stage.output3#u1", path="stage/results/u1/output3.csv"),
+        api.Source(
+            "upstream.output4", result="upstream:output4", path="upstream/results/output4.csv"
+        ),
     )
 
 
@@ -162,19 +164,19 @@ def test_nested_switches_read_through_each_case_they_take(nested: Path) -> None:
     }
     assert reads == {
         "reader#ua": (
-            (api.Source("outer", "results/ua/fit.json", result="fit#ua"),),
+            (api.Source("outer", result="fit#ua", path="results/ua/fit.json"),),
             "python read.py 'results/ua/fit.json' 'results/ua/reader.csv'",
         ),
         "reader#ub": (
-            (api.Source("outer", "results/w/fit.json", result="fit#w"),),
+            (api.Source("outer", result="fit#w", path="results/w/fit.json"),),
             "python read.py 'results/w/fit.json' 'results/ub/reader.csv'",
         ),
         "reader#uc": (
-            (api.Source("outer", "data/input1.csv", input="inputs.input1"),),
+            (api.Source("outer", input="inputs.input1", path="data/input1.csv"),),
             "python read.py 'data/input1.csv' 'results/uc/reader.csv'",
         ),
         "reader#w": (
-            (api.Source("outer", "data/input1.csv", input="inputs.input1"),),
+            (api.Source("outer", input="inputs.input1", path="data/input1.csv"),),
             "python read.py 'data/input1.csv' 'results/w/reader.csv'",
         ),
     }
@@ -309,15 +311,15 @@ def test_a_switch_between_analyses_plans_the_one_it_takes(choosing: Path) -> Non
     }
     refined = result(analysis, "refined#q")
     assert refined.inputs == (
-        api.Source("model", "fast/results/q/fit.csv", result="fast.fit#q"),
-        api.Source("tools.helper", "tools/results/helper.csv", result="tools:helper"),
+        api.Source("model", result="fast.fit#q", path="fast/results/q/fit.csv"),
+        api.Source("tools.helper", result="tools:helper", path="tools/results/helper.csv"),
     )
     assert refined.command == (
         "python refine.py fast/results/q/fit.csv tools/results/helper.csv flat "
         "results/q/refined.csv"
     )
     assert result(analysis, "refined#c").inputs[0] == api.Source(
-        "model", "slow/results/c/fit.csv", result="slow.fit#c"
+        "model", result="slow.fit#c", path="slow/results/c/fit.csv"
     )
     (note,) = noted(analysis, "NOT_BUILT")
     assert note.location.pointer == "/outputs/refined"
@@ -588,7 +590,7 @@ def test_another_option_selected_for_a_switchs_decision_makes_its_reader_stale(
     )
     assert report.statuses["reader#u1"].stale_inputs == ()
     assert result(api.resolve(checked), "reader#u1").inputs == (
-        api.Source("sw", "results/base.json", result="base"),
+        api.Source("sw", result="base", path="results/base.json"),
     )
 
 

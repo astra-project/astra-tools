@@ -34,7 +34,7 @@ A diagnostic's `location` names its file the same way, as a validator's does.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import KW_ONLY, dataclass, field
 from typing import Any, Literal
 
 from astra.model import to_json
@@ -230,9 +230,10 @@ class Source:
     through any pin and the case each switch on the way takes."""
 
     entry: str  # as the output's `inputs` writes it
-    path: str  # from the top of the repository tree that holds the file
     input: str | None = None  # the input it reads, by ref
     result: str | None = None  # or the result it reads, by id
+    _: KW_ONLY
+    path: str | None = None  # resolve always supplies the path in the source tree
     commit: Commit | None = None  # the source tree; None for a working-tree file
     staged_path: str | None = None  # working-tree destination of a historical file, if supplied
 

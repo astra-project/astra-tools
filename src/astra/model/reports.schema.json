@@ -722,13 +722,13 @@
         "entry": {
           "type": "string"
         },
-        "path": {
-          "type": "string"
-        },
         "input": {
           "type": "string"
         },
         "result": {
+          "type": "string"
+        },
+        "path": {
           "type": "string"
         },
         "commit": {
@@ -739,8 +739,7 @@
         }
       },
       "required": [
-        "entry",
-        "path"
+        "entry"
       ]
     },
     "Status": {

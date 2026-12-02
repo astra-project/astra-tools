@@ -38,6 +38,27 @@ def test_the_schema_is_valid(schema: dict[str, Any]) -> None:
     Draft201909Validator.check_schema(schema)
 
 
+def test_v1_sources_keep_their_positional_targets() -> None:
+    assert to_json(api.Source("catalog", "inputs.catalog")) == {
+        "entry": "catalog",
+        "input": "inputs.catalog",
+    }
+    assert to_json(api.Source("fit", None, "fit#baseline")) == {
+        "entry": "fit",
+        "result": "fit#baseline",
+    }
+
+
+def test_v1_resolved_reports_can_omit_source_locations(schema: dict[str, Any]) -> None:
+    fixture = ROOT / "tests" / "report-fixtures" / "sub-analysis" / "resolve.json"
+    report = json.loads(fixture.read_text("utf-8"))
+    for result in report["results"]:
+        for source in result.get("inputs", []):
+            for field in ("path", "commit", "staged_path"):
+                source.pop(field, None)
+    Draft201909Validator(schema).validate(report)
+
+
 def test_real_reports_validate_before_and_after_building(
     schema: dict[str, Any], tmp_path: Path
 ) -> None:
@@ -117,7 +138,7 @@ def examples() -> dict[str, dict[str, Any]]:
         "outputs.fit",
         (api.Place("fit#baseline", "fit.json", "fit.csv"),),
         "universes.baseline",
-        (api.Source("catalog", "catalog.csv", input="inputs.catalog"),),
+        (api.Source("catalog", input="inputs.catalog", path="catalog.csv"),),
         "python fit.py",
         api.Commit("abc"),
     )

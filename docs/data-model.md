@@ -222,7 +222,7 @@ classDiagram
   }
   class Source {
     entry : str
-    path : str
+    path : str [0..1]
     staged_path : str [0..1]
   }
   class Output
@@ -606,12 +606,15 @@ where `{id}` is its output's id, each without `{universe}/` for an output with o
 What one entry of an output's `inputs` reads for a result: an input, or another result, through
 any pin and the case each switch on the way takes. It has `input` or `result`, never both.
 
+In Python, `Source(entry, input, result)` accepts the target fields positionally.
+Pass `path`, `commit` and `staged_path` by keyword.
+
 | Field | Type | Meaning |
 |---|---|---|
 | `entry` | `str` | The entry, as the output's `inputs` writes it |
-| `path` | `str` | The file's path from the root of its source repository |
 | `input` | `str`, optional | The input it reads, by ref |
 | `result` | `str`, optional | The result it reads, by id |
+| `path` | `str`, optional | The file's path from the root of its source repository. Current `resolve()` supplies it for every input. Earlier v1 reports can omit it. |
 | `commit` | [`Commit`](#commit), optional | The revision and repository that hold the file. Omitted for working-tree reads |
 | `staged_path` | `str`, optional | The destination relative to the project root when a working-tree recipe reads a historical file and the caller supplies `commits` |
 
@@ -724,8 +727,8 @@ universes:
       "inputs": [
         {
           "entry": "catalog",
-          "path": "data/catalog.csv",
-          "input": "inputs.catalog"
+          "input": "inputs.catalog",
+          "path": "data/catalog.csv"
         }
       ],
       "command": "python fit.py data/catalog.csv ols results/baseline/fit.json"

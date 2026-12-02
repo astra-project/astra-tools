@@ -161,8 +161,8 @@
       "inputs": [
         {
           "entry": "seed",
-          "path": "stage/data/seed.txt",
-          "input": "stage.inputs.seed"
+          "input": "stage.inputs.seed",
+          "path": "stage/data/seed.txt"
         }
       ],
       "command": "cat data/seed.txt > results/shared.txt"
@@ -181,8 +181,8 @@
       "inputs": [
         {
           "entry": "shared",
-          "path": "stage/results/shared.txt",
-          "result": "stage:shared"
+          "result": "stage:shared",
+          "path": "stage/results/shared.txt"
         }
       ],
       "command": "fit results/shared.txt a > results/baseline/fit.json"
@@ -201,13 +201,13 @@
       "inputs": [
         {
           "entry": "stage.shared",
-          "path": "stage/results/shared.txt",
-          "result": "stage:shared"
+          "result": "stage:shared",
+          "path": "stage/results/shared.txt"
         },
         {
           "entry": "stage.fit",
-          "path": "stage/results/baseline/fit.json",
-          "result": "stage.fit#baseline"
+          "result": "stage.fit#baseline",
+          "path": "stage/results/baseline/fit.json"
         }
       ],
       "command": "cat stage/results/shared.txt stage/results/baseline/fit.json > results/baseline/comparison.txt"
@@ -226,8 +226,8 @@
       "inputs": [
         {
           "entry": "shared",
-          "path": "stage/results/shared.txt",
-          "result": "stage:shared"
+          "result": "stage:shared",
+          "path": "stage/results/shared.txt"
         }
       ],
       "command": "fit results/shared.txt b > results/alternate/fit.json"
@@ -246,13 +246,13 @@
       "inputs": [
         {
           "entry": "stage.shared",
-          "path": "stage/results/shared.txt",
-          "result": "stage:shared"
+          "result": "stage:shared",
+          "path": "stage/results/shared.txt"
         },
         {
           "entry": "stage.fit",
-          "path": "stage/results/alternate/fit.json",
-          "result": "stage.fit#alternate"
+          "result": "stage.fit#alternate",
+          "path": "stage/results/alternate/fit.json"
         }
       ],
       "command": "cat stage/results/shared.txt stage/results/alternate/fit.json > results/alternate/comparison.txt"

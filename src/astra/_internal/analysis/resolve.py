@@ -408,9 +408,16 @@ class _Builder:
                     runnable = False
                 else:
                     staged_path = posixpath.join(self.commits, commit.id, path)
-            source = Source(entry.written, path, input_ref, result_id, commit, staged_path)
+            source = Source(
+                entry.written,
+                input=input_ref,
+                result=result_id,
+                path=path,
+                commit=commit,
+                staged_path=staged_path,
+            )
             sources.append(source)
-            given[source.entry] = posixpath.relpath(source.staged_path or source.path, folder)
+            given[source.entry] = posixpath.relpath(staged_path or path, folder)
         command = None
         if runnable:
             recipe = stack.analysis(output.analysis).outputs[output.id].recipe
