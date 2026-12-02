@@ -228,12 +228,12 @@ def test_astra_view_shows_what_an_entry_reads_through_a_switch(tmp_path: Path) -
     ]
 
 
-def test_astra_view_shows_no_command_for_what_isnt_built_from_the_working_tree_alone(
+def test_astra_view_notes_no_command_for_what_isnt_built_from_the_working_tree_alone(
     tmp_path: Path,
 ) -> None:
     """`result#u1` reads `lib`'s own result, from the commit `lib` is read at, by the id
-    `old.lib:once`, which a runner reads at that commit and doesn't build: it has no command to
-    show."""
+    `old.lib:once`, which a runner reads at that commit and doesn't build: its command has no
+    path for it here, so a note stands in its place."""
     files = {
         "astra.yaml": MINIMAL + "analyses: {lib: {path: lib}}\n",
         "lib/astra.yaml": TABLES,
@@ -249,6 +249,7 @@ def test_astra_view_shows_no_command_for_what_isnt_built_from_the_working_tree_a
         "  decisions.method = a",
         "result#u1  results/u1/result.csv",
         "  old.lib.once reads old.lib:once",
+        "  (command not shown: it reads a file at a commit)",
     ]
 
 

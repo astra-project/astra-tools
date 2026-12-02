@@ -247,8 +247,8 @@ astra view UNIVERSE [PATH]
 
 Shows the analysis as it is in UNIVERSE, one of its universes: the option the universe selects
 for each decision, then each of its results, with its id, where its bytes go, what each entry
-of its output's `inputs` reads there, through any switch, and its command as it runs.
-Exits 2 where the analysis has no universe UNIVERSE.
+of its output's `inputs` reads there, through any switch, and its command as it runs, where it
+reads no file at a commit. Exits 2 where the analysis has no universe UNIVERSE.
 
 ```console
 $ astra view baseline
