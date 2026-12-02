@@ -1,8 +1,7 @@
-"""Switches (Elements *switch*, *takes*), what a universe uses (Results *reaches*, *uses*), and
-the validator's rules on them (Rules): `UNRESOLVED_ADDRESS`, `UNKNOWN_OPTION`, `OUTPUT_CYCLE`,
-`MISSING_DECISION` and `PIN_NOT_IDENTIFIED`, with what a name that names nothing, a switch
-undetermined in a universe and an output on a cycle leave unchecked; and a universe setting
-decisions it doesn't use, which breaks no rule.
+"""Switches (Elements *switch*, *takes*; Results *has a result*) and the validator's rules on
+them (Rules): `UNRESOLVED_ADDRESS`, `UNKNOWN_OPTION`, `OUTPUT_CYCLE`, `MISSING_DECISION` and
+`PIN_NOT_IDENTIFIED`, with what a name that names nothing, a switch undetermined in a universe
+and an output on a cycle leave unchecked.
 
 Binding first (`stack.bind`), then the validator (`api.validate`). Which files are valid is the
 conformance suite's to say; these tests pin astra-tools' own part: where each diagnostic is
@@ -270,9 +269,9 @@ universes:
       {method: manual, prior: flat, fast.decision5: x, slow.decision5: y, tools.decision6: p}
 """
 """`model` takes `fast.fit` in `q`, `slow.fit` in `c` and nothing in `m`, where `method`
-selects `manual`, which has no case: `refined` has a result in `q` and `c` only, and `m` uses
-`method` alone. `report`, with one result, pins `refined` in `q`. Every universe sets every
-decision of the root, `fast`, `slow` and `tools`."""
+selects `manual`, which has no case: `refined` has a result in `q` and `c` only. `report`,
+with one result, pins `refined` in `q`. Every universe sets every decision of the analysis,
+`fast`, `slow` and `tools`."""
 
 FIT = """\
 spec_version: "0.1.0"
@@ -525,97 +524,14 @@ def test_an_output_reading_a_switch_that_doesnt_read_it_keeps_output_cycle(tmp_p
     assert found(report) == []
 
 
-# --- keys for decisions a universe doesn't use ---
-
-UNUSED = """\
-spec_version: "0.1.0"
-decisions:
-  decision1:
-    options: {a: {}, b: {}}
-  decision2:
-    options: {a: {}, b: {}}
-  decision3:
-    options: {a: {}, b: {}}
-outputs:
-  output1:
-    type: metric
-    format: json
-    recipe:
-      command: python make.py '{output}'
-  output4:
-    type: figure
-    format: png
-    inputs: [gate]
-    decisions: [decision3]
-    recipe:
-      command: python make.py '{inputs.gate}' '{decisions.decision3}' '{output}'
-switches:
-  gate:
-    decision: decision1
-    cases: {b: output1}
-universes:
-  u1:
-    decisions: {decision1: a, decision2: a, decision3: a}
-"""
-"""`u1` sets `decision2`, which nothing lists or switches on, and `decision3`, which `output4`
-lists, where `gate` takes nothing, so `output4` has no result in `u1`."""
-
-
-def test_a_universe_may_set_decisions_it_doesnt_use(tmp_path: Path) -> None:
-    """No rule bars a key for a decision its universe doesn't use: `u1`'s keys for `decision2`,
-    which nothing uses, and `decision3`, which only `output4` lists, with no result in `u1`,
-    break none."""
-    report = validated(tmp_path, {"astra.yaml": UNUSED})
-    assert found(report) == []
-    assert report.valid
-
-
-# --- what a universe uses ---
+# --- the running example ---
 
 
 def test_the_running_example_breaks_no_rule(running: Path) -> None:
-    """Elements and Results: `u1` uses `decision1`, `decision3` and `stage.decision2`; `u2`
-    uses `decision1`, as `switch1` is reached there, and `stage.decision2`, and inherits
-    `decision3`, which it doesn't use, without a diagnostic."""
+    """Elements and Results: each universe sets every decision, `u2` keeping `u1`'s
+    `decision3` and `stage.decision2` though `output6` has no result there, without a
+    diagnostic."""
     assert found(api.validate(running)) == []
-
-
-GATED = """\
-spec_version: "0.1.0"
-decisions:
-  decision1:
-    options: {a: {}, b: {}}
-outputs:
-  output1:
-    type: metric
-    format: json
-    recipe:
-      command: python make.py '{output}'
-  output4:
-    type: figure
-    format: png
-    inputs: [gate]
-    recipe:
-      command: python make.py '{inputs.gate}' '{output}'
-switches:
-  gate:
-    decision: decision1
-    cases: {b: output1}
-universes:
-  u1:
-    decisions: {decision1: b}
-  u2: {}
-"""
-"""`decision1` turns `output4` off where it selects `a`; `u2` sets nothing."""
-
-
-def test_the_decision_that_turns_an_output_off_is_used(tmp_path: Path) -> None:
-    """A universe sets every decision, so `u2`, which sets nothing, must set `decision1`
-    (`MISSING_DECISION`), though only `gate` switches on it and no output lists it."""
-    report = validated(tmp_path, {"astra.yaml": GATED})
-    assert found(report) == [("MISSING_DECISION", "astra.yaml", "/universes/u2", None)]
-    (diagnostic,) = report.diagnostics
-    assert "selects nothing for `decision1`" in diagnostic.message
 
 
 # --- PIN_NOT_IDENTIFIED ---
@@ -724,8 +640,7 @@ def test_a_taken_pinned_case_gives_a_switch_its_result(tmp_path: Path) -> None:
 
 def test_a_pin_to_an_undetermined_switch_is_reported_by_its_cause(tmp_path: Path) -> None:
     """`u3` leaves `gate`'s decision unset, so whether `gate` has a result there is undetermined,
-    and `PIN_NOT_IDENTIFIED` isn't judged; the pin reaches `gate` in `u3`, which so uses
-    `decision1`: `MISSING_DECISION`."""
+    and `PIN_NOT_IDENTIFIED` isn't judged: only the cause, `MISSING_DECISION`, is reported."""
     text = """\
 spec_version: "0.1.0"
 decisions:
