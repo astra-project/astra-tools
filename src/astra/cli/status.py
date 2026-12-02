@@ -22,8 +22,9 @@ def command(path: Path | None, as_json: bool) -> None:
     here. The records and bytes are those in the working tree.
 
     Bytes a large-file tool keeps are shown with the tool, and nothing is fetched. A result
-    reads the same whether or not its own bytes are fetched, and so does one whose input isn't,
-    with git-annex or Git LFS. An input kept by DVC must be pulled, or its results read stale.
+    reads the same whether or not its own bytes, or its inputs' content, are fetched: an input
+    is compared through git, by its file or its stand-in at the record's commit and now, and
+    one with uncommitted changes counts as changed.
 
     With --json, the report is printed as `astra.api.status` gives it. Exits 0 when every
     result and evidence is unchanged, 1 when one isn't or the analysis breaks a MUST, which is

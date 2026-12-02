@@ -293,10 +293,11 @@ at the file's path: `absent, kept by git-annex` says the content isn't in this c
 tool fetches it. An input whose content isn't here is listed after the results. `astra`
 fetches nothing. A result reads the same whether or not its own bytes are fetched.
 
-An input is another matter, as a result is made from it. git-annex links, with keys of a
-SHA-256 backend, and Git LFS pointers are compared by the hash they give, so such an input
-needn't be fetched. A DVC file gives no SHA-256: an input kept by DVC must be pulled, or the
-results made from it read `stale` and the command exits 1
+An input is compared through git, as a result is made from what its recipe read at the
+record's commit: git's object for the input's file, or for its stand-in's (a git-annex link
+or pointer, a Git LFS pointer, a DVC file), at that commit and now. So no input needs fetching,
+and none is hashed. An input with uncommitted changes counts as changed, and so does one kept
+another way since, a plain file become a git-annex link say, its content as it was
 ([Data model](data-model.md#bytes)).
 
 A link is followed only for a stand-in: a git-annex link to the file it leads to in an

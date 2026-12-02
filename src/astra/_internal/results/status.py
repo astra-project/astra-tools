@@ -14,7 +14,9 @@ A checker reads records only through the results the resolved analysis gives
   repository, or where that commit can't be read or has no such output;
   for each switch an entry reads through, that is the decision it switches on, the option
   selected for it where it is read and the case it takes, whatever bytes result (Results *made
-  from*); otherwise it is `unchanged`;
+  from*); otherwise it is `unchanged`. An input is compared through git: the object git holds
+  for its file, or its stand-in's, at the record's commit and now, as a recipe reads the
+  commit's file; one with uncommitted changes counts as changed, and none is hashed;
 - its bytes are `present` where reading its default place gives the record's, through a
   stand-in's link too (`standins.look`), and `absent` otherwise. `ABSENT_RESULT` is for bytes
   that are neither there nor stood in for there, where it has a valid record: a stand-in for
@@ -147,6 +149,8 @@ class _Checker:
         self.standins = standins.registered()
         self._bound: dict[tuple[Repository, str], Context | str] = {}
         self._found: dict[tuple[Identity, str], tuple[Found, hashing.Digest | None]] = {}
+        self._heads: dict[Repository, tuple[CommitReader, frozenset[str]] | None] = {}
+        self._seen: dict[tuple[Identity, str], Found] = {}
 
     def place(
         self,
@@ -330,15 +334,13 @@ class _Checker:
             )
             if source.result is None:
                 path = input_path(self.stack, through.target)
-                _, found = self._look(through.target.analysis, path)
-                if found is None:  # stale, since it can't be compared
+                if read_then is None:  # an entry its output didn't list then: a change above
+                    continue
+                if read_then.target.kind != "input":
+                    changes.append(f"`{source.entry}` read no input at {commit}")
+                elif not self._same(through.target, path, then, read_then.target):
                     changes.append(
-                        f"the content of `{source.entry}` can't be read at {path}: no file is "
-                        "there, or only a stand-in that gives no SHA-256"
-                    )
-                elif found != hashing.recorded(item):
-                    changes.append(
-                        f"the content of `{source.entry}`, {path}, isn't what the recipe read"
+                        f"the content of `{source.entry}`, {path}, has changed since {commit}"
                     )
                 continue
             status = statuses[source.result]
@@ -347,6 +349,45 @@ class _Checker:
             if status.state != "unchanged" or remade:
                 stale.append(source.entry)
         return changes, stale
+
+    def _same(self, now: Element, path: str, then: _Then, was: Element) -> bool:
+        """Whether the input `now`, at `path`, holds what the input `was` held at the commit of
+        `then`, by git's object for each: the file's own, or where a stand-in is there now, the
+        file of that stand-in, such as DVC's `<path>.dvc`. What a recipe read at that commit is
+        the file git holds there. An input of the working tree with uncommitted changes counts
+        as changed. Nothing is hashed, and of a commit only its trees are read."""
+        standin = self._where(now.analysis, path).standin
+        tracked = (lambda each: each) if standin is None else standin.place
+        reader = then.context.stack.analyses[was.analysis].reader
+        assert isinstance(reader, CommitReader)  # the stack there is read at a commit
+        before = reader.oid(tracked(input_path(then.context.stack, was)))
+        if before is None:
+            return False
+        member = self.stack.analyses[now.analysis]
+        if isinstance(member.reader, CommitReader):
+            return member.reader.oid(tracked(path)) == before
+        repo = member.reader.repo
+        assert repo is not None  # NOT_IN_REPOSITORY
+        if repo not in self._heads:
+            head = repo.head()
+            self._heads[repo] = (
+                None
+                if head is None
+                else (CommitReader(repo, head, None, self.remotes), repo.changed())
+            )
+        found = self._heads[repo]
+        if found is None:
+            return False
+        head_reader, changed = found
+        return tracked(path) not in changed and head_reader.oid(tracked(path)) == before
+
+    def _where(self, analysis: Identity, path: str) -> Found:
+        """What is at `path`, an input of `analysis`: looked at once, however many results read
+        it."""
+        if (analysis, path) not in self._seen:
+            reader = self.stack.analyses[analysis].reader
+            self._seen[analysis, path] = standins.look(reader, path, self.standins)
+        return self._seen[analysis, path]
 
     def _look(self, analysis: Identity, path: str) -> tuple[Found, hashing.Digest | None]:
         """What is at `path`, a file of `analysis`, an input's or a result's bytes, and its
@@ -364,7 +405,7 @@ class _Checker:
         for analysis, identity in zip(resolved.analysis.analyses, identities, strict=True):
             for input_ in analysis.inputs:
                 element = Element(identity, "input", input_.ref.rpartition(".")[2])
-                found, _ = self._look(identity, input_path(self.stack, element))
+                found = self._where(identity, input_path(self.stack, element))
                 inputs[input_.ref] = Bytes("present" if found.here else "absent", found.kept_by)
         return inputs
 

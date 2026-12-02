@@ -820,17 +820,19 @@ fetches: when and how is a runner's to decide.
 
 A **stand-in** is what a large-file tool keeps in a file's place. astra-tools reads three:
 
-| Tool | Its stand-in | The content is here when | Compared without the content |
+| Tool | Its stand-in | The content is here when | A result's bytes compared without the content |
 |---|---|---|---|
 | git-annex, locked file | A link at the path, into an `annex/objects` folder | The link leads to a file | Yes, for a key of a SHA-256 backend, which is the default |
 | git-annex, unlocked file | A pointer file at the path, only while the content isn't fetched | The path holds the content | Yes, the same |
 | Git LFS | A pointer file at the path, only while the content isn't fetched | The path holds the content | Yes |
 | DVC | A `.dvc` file beside the path | A file is at the path, or a link from DVC's cache | No: it gives an MD5, and a record a SHA-256 |
 
-So with git-annex and Git LFS, an analysis whose inputs and results aren't fetched validates,
-and its results read `unchanged`. With DVC, results that aren't fetched read `unchanged` too,
-but **an input kept by DVC must be pulled** for the results made from it to be compared: until
-then they read `stale`. The same holds for a git-annex key of a backend other than SHA-256.
+So an analysis whose inputs and results aren't fetched validates, and its results read
+`unchanged`, with each of the three. A result's bytes are compared by the hash a stand-in
+gives, where it gives one. An input isn't hashed at all: it is compared through git, by the
+object git holds for its file, or for its stand-in's, at the record's commit and now. An input
+with uncommitted changes counts as changed, and so does one kept another way since the
+record's commit, its content as it was.
 
 astra-tools follows a link only for a stand-in, as the operating system follows it:
 

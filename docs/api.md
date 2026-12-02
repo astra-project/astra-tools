@@ -126,8 +126,8 @@ for ref, content in report.inputs.items():
         print(f"{ref} needs fetching with {content.kept_by}")
 ```
 
-git-annex and Git LFS are read without their content. An input kept by DVC must be pulled for
-the results made from it to be compared ([why](data-model.md#bytes)).
+git-annex, Git LFS and DVC are read without their content: an input is compared through git
+([how](data-model.md#bytes)).
 
 The report holds none of the analysis: `resolve` gives that. Raises
 [`InvalidAnalysisError`](#errors) where the analysis breaks a `MUST`.
