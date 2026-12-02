@@ -1260,9 +1260,7 @@ def test_astra_status_exits_0_when_every_result_is_unchanged(worked: Path) -> No
     # it, which is the one to say what that environment holds.
     assert lines[1] == f"  made in {ENVIRONMENT.iri} by {RUNNER.id} {RUNNER.version}"
     assert lines[6] == "findings.insight1 evidence 0  unchanged"
-    assert lines[-1] == (
-        "3 result(s), 3 unchanged, 0 stale, 0 missing; 0 absent; 0 optional, 0 not required"
-    )
+    assert lines[-1] == "3 result(s), 3 unchanged, 0 stale, 0 missing; 0 absent"
 
 
 def test_astra_status_exits_1_when_one_isnt(worked: Path) -> None:
@@ -1278,12 +1276,53 @@ def test_astra_status_exits_1_when_one_isnt(worked: Path) -> None:
         "  `output1#u1` reads `output1#u1`, which isn't what it was made from",
         "  `output1#u2` reads `output1#u2`, which isn't what it was made from",
     ]
-    assert lines[-1] == (
-        "3 result(s), 0 unchanged, 3 stale, 0 missing; 0 absent; 0 optional, 0 not required"
-    )
+    assert lines[-1] == "3 result(s), 0 unchanged, 3 stale, 0 missing; 0 absent"
     shape = json.loads(astra("status", str(worked), "--json").stdout)
     assert [status["state"] for status in shape["statuses"].values()] == ["stale"] * 3
     assert shape == api.status(worked).to_json()
+
+
+GHOST = """\
+spec_version: "0.1.0"
+decisions:
+  d:
+    options: {a: {}, b: {}}
+outputs:
+  fit:
+    type: metric
+    format: json
+    decisions: [d]
+    recipe:
+      command: python fit.py '{output}'
+  ghost:
+    type: metric
+    format: json
+    inputs: [gate]
+    recipe:
+      command: python ghost.py '{inputs.gate}' '{output}'
+switches:
+  gate:
+    decision: d
+    cases: {b: fit}
+universes:
+  u1:
+    decisions: {d: a}
+findings:
+  ghost:
+    claim: ghost is cited.
+    evidence: [{artifact: ghost}]
+"""
+"""`gate` takes no case in `u1`, the only universe, so `ghost` has no result, and the evidence
+that cites it cites none."""
+
+
+def test_astra_status_exits_1_where_evidence_cites_no_result(tmp_path: Path) -> None:
+    """Evidence citing an output with no result is a sign of an incomplete astra.yaml: every
+    result is unchanged, and the check still fails."""
+    top = repository(tmp_path, {"astra.yaml": GHOST})
+    build(top)
+    assert [status.state for status in api.status(top).statuses.values()] == ["unchanged"]
+    assert astra("status", str(top)).exit_code == 1
 
 
 def test_astra_status_names_the_environment_only_of_a_record_that_is_the_results(
@@ -1302,9 +1341,7 @@ def test_astra_status_names_the_environment_only_of_a_record_that_is_the_results
         lines.index("output1#u2  missing  absent  .astra/records/u2/output1.json.json") + 1
     ]
     assert broken.startswith("  1:2 error INVALID_RECORD ") and broken.endswith(" (INVALID_SYNTAX)")
-    assert lines[-1] == (
-        "3 result(s), 1 unchanged, 0 stale, 2 missing; 2 absent; 0 optional, 0 not required"
-    )
+    assert lines[-1] == "3 result(s), 1 unchanged, 0 stale, 2 missing; 2 absent"
 
 
 def test_astra_status_of_an_invalid_analysis_shows_why_and_exits_1(worked: Path) -> None:
