@@ -39,9 +39,10 @@ def command(path: Path | None, asked: tuple[str, ...], as_json: bool) -> None:
     evidence cites. A result the request doesn't require is marked optional or not required.
 
     With --json, the report is printed as `astra.api.status` gives it. Exits 0 when every
-    required result is unchanged, and so is each evidence that cites only required results; 1
-    when one isn't or the analysis breaks a MUST, which is shown as `astra validate` shows it;
-    and 2 where it can't be read or --for names nothing.
+    required result is unchanged, and so is each evidence that cites only required results,
+    and, with no --for, each that cites no result; 1 when one isn't or the analysis breaks a
+    MUST, which is shown as `astra validate` shows it; and 2 where it can't be read or --for
+    names nothing.
     """
     from astra._internal.analysis.requirements import requirements, unread
     from astra._internal.results.status import status
@@ -69,10 +70,11 @@ def command(path: Path | None, asked: tuple[str, ...], as_json: bool) -> None:
         for insight in (*each.prior_insights, *each.findings)
     }
     states = [report.statuses[id_].state for id_ in needed.required]
-    states += [
-        evidence.state
-        for evidence in report.evidence
-        if required.issuperset(insights[evidence.insight].evidence[evidence.index].cites or ())
-    ]
+    for evidence in report.evidence:
+        cites = insights[evidence.insight].evidence[evidence.index].cites or ()
+        # Evidence that cites no result is a sign of an incomplete astra.yaml: it fails the
+        # check by default, but not a request, which it has nothing to do with.
+        if required.issuperset(cites) if cites else not asked:
+            states.append(evidence.state)
     if any(state != "unchanged" for state in states):
         raise click.exceptions.Exit(FAILED)

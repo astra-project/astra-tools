@@ -443,6 +443,53 @@ def test_astra_status_for_a_request_counts_only_what_it_requires(citing: Path) -
     assert astra("status", str(citing), "--for", "extra#u1").exit_code == 0
 
 
+GHOST = """\
+spec_version: "0.1.0"
+decisions:
+  d:
+    options: {a: {}, b: {}}
+outputs:
+  fit:
+    type: metric
+    format: json
+    decisions: [d]
+    recipe:
+      command: python fit.py '{output}'
+  ghost:
+    type: metric
+    format: json
+    inputs: [gate]
+    recipe:
+      command: python ghost.py '{inputs.gate}' '{output}'
+switches:
+  gate:
+    decision: d
+    cases: {b: fit}
+universes:
+  u1:
+    decisions: {d: a}
+findings:
+  ghost:
+    claim: ghost is cited.
+    evidence: [{artifact: ghost}]
+"""
+"""`gate` takes no case in `u1`, the only universe, so `ghost` has no result, and the evidence
+that cites it cites none."""
+
+
+def test_evidence_that_cites_no_result_fails_astra_status_but_not_a_request(
+    tmp_path: Path,
+) -> None:
+    """Evidence citing an output with no result is a sign of an incomplete astra.yaml: it fails
+    the check by default, and doesn't count for `--for fit#u1`, which it has nothing to do
+    with."""
+    top = repository(tmp_path, {"astra.yaml": GHOST})
+    build(top)
+    assert astra("status", str(top)).exit_code == 1
+    result = astra("status", str(top), "--for", "fit#u1")
+    assert result.exit_code == 0, result.output
+
+
 def test_astra_status_json_is_the_report_and_its_exit_code_follows_the_request(
     citing: Path,
 ) -> None:

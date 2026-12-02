@@ -284,8 +284,8 @@ the top, that nothing reads or names, and each result the working tree's evidenc
 require is marked `optional` or `not required` after its bytes, and the last line counts both.
 
 Exits 0 when every required result is `unchanged`, and so is each evidence that cites only
-required results; 1 otherwise. Evidence that cites no result counts, and fails. A `--for` that
-names nothing is a usage error.
+required results; 1 otherwise. With no `--for`, evidence that cites no result counts too, and
+fails: the `astra.yaml` is likely incomplete. A `--for` that names nothing is a usage error.
 
 | Option | Meaning |
 |---|---|
