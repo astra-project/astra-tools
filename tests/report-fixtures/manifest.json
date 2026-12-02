@@ -3,7 +3,7 @@
   "contract_revision": "v1",
   "oracle": {
     "repository": "https://github.com/astra-project/astra-tools",
-    "commit": "0000000000000000000000000000000000000000"
+    "commit": "153a840396eaace236c939f12363a04aa42d9549"
   },
   "specification": {
     "repository": "https://github.com/astra-project/astra-spec",
