@@ -91,7 +91,7 @@ def write_records(
     size: int,
     generated_by: Generation,
     *,
-    at_root: bool = False,
+    at_top: bool = False,
 ) -> None:
     """Record `result`, a result of the analysis at the top of the git repository that holds
     the folder `folder`, any folder of its working tree, as a run made it: at its place, in the
@@ -99,7 +99,7 @@ def write_records(
     record with the place's address, the hash and size of the bytes the recipe made, and the
     run, `generated_by`. It is JSON with sorted keys, two-space indentation and a final line
     break, written to a temporary file in the same folder, its folders made if need be, then
-    moved into place by `os.replace`. With `at_root=True`, the caller supplies the root
+    moved into place by `os.replace`. With `at_top=True`, the caller supplies the top directory
     that the result paths are relative to. Writing then needs no git executable.
 
     Raises ValueError, and writes nothing, where `result` is a result from a commit
@@ -119,7 +119,7 @@ def write_records(
             f"`{result.id}` reads {listed}: a record gives one item of `inputs` for each"
         )
     top = Path(folder)
-    if not at_root and (repo := Repository.discover(top)) is not None:
+    if not at_top and (repo := Repository.discover(top)) is not None:
         top = repo.top
     contract = Contract.load(Catalogue.load())
     written: dict[Path, str] = {}

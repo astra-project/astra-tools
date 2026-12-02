@@ -727,15 +727,6 @@
         },
         "result": {
           "type": "string"
-        },
-        "path": {
-          "type": "string"
-        },
-        "commit": {
-          "$ref": "#/$defs/Commit"
-        },
-        "staged_path": {
-          "type": "string"
         }
       },
       "required": [

@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import pickle
 import shutil
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -132,15 +133,15 @@ def test_the_worked_example_plans_its_three_results_at_their_places(worked: Path
         ("", ".")
     ] * 3
     assert root.inputs == (api.Input("inputs.input1", "data/input1.csv"),)
-    assert one.inputs == (api.Source("input1", input="inputs.input1", path="data/input1.csv"),)
+    assert one.inputs == (api.Source("input1", input="inputs.input1"),)
     assert (
         made_with(analysis, one),
         made_with(analysis, two),
         made_with(analysis, compared),
     ) == ({"decisions.decision1": "a"}, {"decisions.decision1": "b"}, {})
     assert compared.inputs == (
-        api.Source("output1#u1", result="output1#u1", path="results/u1/output1.json"),
-        api.Source("output1#u2", result="output1#u2", path="results/u2/output1.json"),
+        api.Source("output1#u1", result="output1#u1"),
+        api.Source("output1#u2", result="output1#u2"),
     )
     assert compared.command == (
         "python src/output2.py 'results/u1/output1.json' 'results/u2/output1.json' "
@@ -267,12 +268,8 @@ def test_iris_pipeline_plans_with_its_results_names_and_owners(tmp_path: Path) -
     }
     predictions = found["classification.predictions#mlp_svm"]
     assert predictions.inputs == (
-        api.Source(
-            "feature_extraction.features",
-            result="feature_extraction.features#mlp_svm",
-            path="feature_extraction/results/mlp_svm/features.npy",
-        ),
-        api.Source("iris.split", result="split#mlp_svm", path="results/mlp_svm/split.json"),
+        api.Source("feature_extraction.features", result="feature_extraction.features#mlp_svm"),
+        api.Source("iris.split", result="split#mlp_svm"),
     )
     assert predictions.command == (
         "python src/classify.py --features ../feature_extraction/results/mlp_svm/features.npy "
@@ -373,23 +370,9 @@ def test_output5s_three_pins_read_three_results_each_in_its_owners_folder(pinnin
     }
     output5 = found["output5"]
     assert output5.inputs == (
-        api.Source(
-            "subanalysis.output1#u1",
-            result="subanalysis.output1#u1",
-            path="subanalysis/results/u1/output1.json",
-        ),
-        api.Source(
-            "upstream.output1#v1",
-            result="upstream:output1#v1",
-            path="results/v1/output1.json",
-            commit=by_key(analysis)["upstream"].commit,
-        ),
-        api.Source(
-            "upstream.inner.output2#v1",
-            result="upstream:inner.output2#v1",
-            path="inner/results/v1/output2.json",
-            commit=by_key(analysis)["upstream"].commit,
-        ),
+        api.Source("subanalysis.output1#u1", result="subanalysis.output1#u1"),
+        api.Source("upstream.output1#v1", result="upstream:output1#v1"),
+        api.Source("upstream.inner.output2#v1", result="upstream:inner.output2#v1"),
     )
     reads = [found[read.result] for read in output5.inputs if read.result is not None]
     assert [owner(analysis, result).key for result in reads] == ["", "upstream", "upstream"]
@@ -455,9 +438,7 @@ def test_a_sub_analysiss_recipe_runs_in_its_own_folder(pinning: Path) -> None:
         "subanalysis.outputs.output1",
         "subanalysis",
     )
-    assert built.inputs == (
-        api.Source("input1", input="subanalysis.inputs.input1", path="subanalysis/data/input1.csv"),
-    )
+    assert built.inputs == (api.Source("input1", input="subanalysis.inputs.input1"),)
     assert by_key(analysis)["subanalysis"].inputs == (
         api.Input("subanalysis.inputs.input1", "subanalysis/data/input1.csv"),
     )
@@ -839,33 +820,15 @@ def test_a_result_reached_through_two_chains_has_one_place_in_its_outputs_folder
         for id_ in ("through_inner#u1", "through_stage#u1", "stage.staged#u1")
     } == {
         "through_inner#u1": (
-            (
-                api.Source(
-                    "inner.output1",
-                    result="inner.output1#u1",
-                    path="stage/inner/results/u1/output1.json",
-                ),
-            ),
+            (api.Source("inner.output1", result="inner.output1#u1"),),
             "python make.py 'stage/inner/results/u1/output1.json' 'results/u1/through_inner.json'",
         ),
         "through_stage#u1": (
-            (
-                api.Source(
-                    "stage.inner.output1",
-                    result="inner.output1#u1",
-                    path="stage/inner/results/u1/output1.json",
-                ),
-            ),
+            (api.Source("stage.inner.output1", result="inner.output1#u1"),),
             "python make.py 'stage/inner/results/u1/output1.json' 'results/u1/through_stage.json'",
         ),
         "stage.staged#u1": (
-            (
-                api.Source(
-                    "inner.output1",
-                    result="inner.output1#u1",
-                    path="stage/inner/results/u1/output1.json",
-                ),
-            ),
+            (api.Source("inner.output1", result="inner.output1#u1"),),
             "python make.py 'inner/results/u1/output1.json' 'results/u1/staged.json'",
         ),
     }
@@ -987,8 +950,8 @@ def test_among_chains_of_one_length_a_key_is_the_first_in_alphabetical_order(
         ("x:result", "x.outputs.result"),
     ]
     assert analysis.results[2].inputs == (
-        api.Source("b.result", result="a:result", path="shared/results/result.json"),
-        api.Source("y.z.result", result="x.z:result", path="z/results/result.json"),
+        api.Source("b.result", result="a:result"),
+        api.Source("y.z.result", result="x.z:result"),
     )
     assert analysis.results[2].command == (
         "python make.py shared/results/result.json z/results/result.json 'results/result.json'"
@@ -1129,40 +1092,15 @@ def test_a_result_that_reads_a_file_at_a_commit_has_no_command(tmp_path: Path) -
     assert {result.id: (result.inputs, result.command) for result in analysis.results} == {
         "sub:reads_input": (
             (
-                api.Source(
-                    "old.lib.table",
-                    input="sub.old.lib.inputs.table",
-                    path="lib/data/table.csv",
-                    commit=api.Commit(commit),
-                ),
-                api.Source("own", input="sub.inputs.own", path="sub/data/own.csv"),
+                api.Source("old.lib.table", input="sub.old.lib.inputs.table"),
+                api.Source("own", input="sub.inputs.own"),
             ),
             None,
         ),
-        "sub.old.lib:once": (
-            (
-                api.Source(
-                    "table",
-                    input="sub.old.lib.inputs.table",
-                    path="lib/data/table.csv",
-                    commit=api.Commit(commit),
-                ),
-            ),
-            None,
-        ),
-        "sub:reads_result": (
-            (
-                api.Source(
-                    "old.lib.once",
-                    result="sub.old.lib:once",
-                    path="lib/results/once.json",
-                    commit=api.Commit(commit),
-                ),
-            ),
-            None,
-        ),
+        "sub.old.lib:once": ((api.Source("table", input="sub.old.lib.inputs.table"),), None),
+        "sub:reads_result": ((api.Source("old.lib.once", result="sub.old.lib:once"),), None),
         "sub:alone": (
-            (api.Source("own", input="sub.inputs.own", path="sub/data/own.csv"),),
+            (api.Source("own", input="sub.inputs.own"),),
             "python make.py data/own.csv 'results/alone.json'",
         ),
     }
@@ -1328,21 +1266,10 @@ def test_given_where_a_runner_puts_a_commits_files_a_result_that_reads_one_has_a
         "'results/reads_result.json'",
         "sub:alone": "python make.py data/own.csv 'results/alone.json'",
     }
-    staged = by_id(analysis)
-    for id_, entry, path in (
-        ("sub:reads_input", "old.lib.table", "lib/data/table.csv"),
-        ("sub:reads_result", "old.lib.once", "lib/results/once.json"),
-    ):
-        source = staged[id_].inputs[0]
-        assert (source.entry, source.path, source.commit, source.staged_path) == (
-            entry,
-            path,
-            api.Commit(commit),
-            f".lightcone/commits/{commit}/{path}",
-        )
-    assert staged["sub:reads_input"].inputs[1].staged_path is None
-    assert staged["sub.old.lib:once"].inputs[0].staged_path is None
-    assert api.resolve(top, commits=".lightcone/tmp/../commits") == analysis
+    assert api.resolve(top / "sub").results == tuple(
+        replace(result, command=None) if result.id.startswith("sub:reads_") else result
+        for result in analysis.results
+    )
 
 
 @pytest.mark.parametrize("commits", ["", ".", "..", "../commits", "a/../..", "/abs/commits"])
@@ -1511,8 +1438,8 @@ def test_a_command_gives_each_path_from_the_folder_its_recipe_runs_in(tmp_path: 
         "python make.py 'a' 'results/u1/result.json'",
     )
     assert read.inputs == (
-        api.Source("paper.input1", input="inputs.input1", path="data/input1.csv"),
-        api.Source("paper.result#u1", result="result#u1", path="results/u1/result.json"),
+        api.Source("paper.input1", input="inputs.input1"),
+        api.Source("paper.result#u1", result="result#u1"),
     )
     assert read.places == (
         api.Place("read", "sub/.astra/records/read.json.json", "sub/results/read.json"),
@@ -1801,7 +1728,7 @@ def test_the_model_writes_as_json_with_no_optional_field_left_null(cited: Path) 
                 }
             ],
             "universe": "universes.u1",
-            "inputs": [{"entry": "input1", "path": "data/input1.csv", "input": "inputs.input1"}],
+            "inputs": [{"entry": "input1", "input": "inputs.input1"}],
             "command": "python make.py 'data/input1.csv' 'a' 'results/u1/output1.json'",
         },
         {

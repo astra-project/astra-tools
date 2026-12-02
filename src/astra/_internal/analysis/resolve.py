@@ -388,38 +388,27 @@ class _Builder:
         stack, output = self.stack, identified.output
         folder = output.analysis.folder or "."  # where its recipe runs: its output's analysis's
         own = place(stack, identified)
-        result_commit = self.commit(output.analysis)
-        runnable = result_commit is None
+        here = {output.analysis.commit}
         sources: list[Source] = []
         given: dict[str, str] = {}
         for entry, through in reads(self.context, identified):
             target = through.target
             if target.kind == "input":
-                input_ref, result_id = self.ref(target), None
+                sources.append(Source(entry.written, input=self.ref(target)))
                 path = input_path(stack, target)
             else:
                 read = Identified(target, through.universe)
-                input_ref, result_id = None, self.ids[read]
+                sources.append(Source(entry.written, result=self.ids[read]))
                 path = place(stack, read).bytes
-            commit = self.commit(target.analysis)
-            staged_path = None
-            if result_commit is None and commit is not None:
-                if self.commits is None:
-                    runnable = False
-                else:
-                    staged_path = posixpath.join(self.commits, commit.id, path)
-            source = Source(
-                entry.written,
-                input=input_ref,
-                result=result_id,
-                path=path,
-                commit=commit,
-                staged_path=staged_path,
-            )
-            sources.append(source)
-            given[source.entry] = posixpath.relpath(staged_path or path, folder)
+            read_at = target.analysis.commit
+            if read_at not in (None, stack.root.commit) and self.commits is not None:
+                # Where the runner puts it: in the working tree, as the recipe runs there.
+                path = posixpath.join(self.commits, read_at, path)
+            else:
+                here.add(read_at)
+            given[entry.written] = posixpath.relpath(path, folder)
         command = None
-        if runnable:
+        if here == {stack.root.commit}:
             recipe = stack.analysis(output.analysis).outputs[output.id].recipe
             universe = identified.universe
             selection = None if universe is None else self.context.selections[universe]
@@ -442,7 +431,7 @@ class _Builder:
             None if identified.universe is None else self.ref(identified.universe),
             tuple(sources),
             command,
-            result_commit,
+            self.commit(output.analysis),
         )
 
 

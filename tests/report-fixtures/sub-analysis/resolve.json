@@ -161,8 +161,7 @@
       "inputs": [
         {
           "entry": "seed",
-          "input": "stage.inputs.seed",
-          "path": "stage/data/seed.txt"
+          "input": "stage.inputs.seed"
         }
       ],
       "command": "cat data/seed.txt > results/shared.txt"
@@ -181,8 +180,7 @@
       "inputs": [
         {
           "entry": "shared",
-          "result": "stage:shared",
-          "path": "stage/results/shared.txt"
+          "result": "stage:shared"
         }
       ],
       "command": "fit results/shared.txt a > results/baseline/fit.json"
@@ -201,13 +199,11 @@
       "inputs": [
         {
           "entry": "stage.shared",
-          "result": "stage:shared",
-          "path": "stage/results/shared.txt"
+          "result": "stage:shared"
         },
         {
           "entry": "stage.fit",
-          "result": "stage.fit#baseline",
-          "path": "stage/results/baseline/fit.json"
+          "result": "stage.fit#baseline"
         }
       ],
       "command": "cat stage/results/shared.txt stage/results/baseline/fit.json > results/baseline/comparison.txt"
@@ -226,8 +222,7 @@
       "inputs": [
         {
           "entry": "shared",
-          "result": "stage:shared",
-          "path": "stage/results/shared.txt"
+          "result": "stage:shared"
         }
       ],
       "command": "fit results/shared.txt b > results/alternate/fit.json"
@@ -246,13 +241,11 @@
       "inputs": [
         {
           "entry": "stage.shared",
-          "result": "stage:shared",
-          "path": "stage/results/shared.txt"
+          "result": "stage:shared"
         },
         {
           "entry": "stage.fit",
-          "result": "stage.fit#alternate",
-          "path": "stage/results/alternate/fit.json"
+          "result": "stage.fit#alternate"
         }
       ],
       "command": "cat stage/results/shared.txt stage/results/alternate/fit.json > results/alternate/comparison.txt"

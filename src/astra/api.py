@@ -155,20 +155,16 @@ def resolve(
     `commits` is for a runner that gives a recipe files from another commit: a folder, from the
     top of the repository, under which it puts each such file at `<commits>/<commit id>/<its
     path in that commit's tree>`. Given it, a result that reads a file at a commit, an input's
-    or a result from a commit's bytes, has a command. Each source gives its repository path,
-    its commit when historical, and its staged path when the command reads it there.
+    or a result from a commit's bytes, has a command, in which its placeholder gives that path.
 
     Raises InvalidAnalysisError where the analysis breaks a `MUST`, ValueError where `commits`
     isn't a relative path that stays inside the repository, below its top, and otherwise as
     `validate` does."""
-    if commits is not None:
-        folder = _paths.join("", commits)
-        if commits.startswith("/") or not folder:
-            raise ValueError(
-                f"commits is {commits!r}: give a folder inside the repository, as a relative path "
-                "from its top"
-            )
-        commits = folder
+    if commits is not None and (commits.startswith("/") or _paths.join("", commits) in (None, "")):
+        raise ValueError(
+            f"commits is {commits!r}: give a folder inside the repository, as a relative path "
+            "from its top"
+        )
     return _read(path, _Remotes(offline=offline), commits=commits).analysis
 
 

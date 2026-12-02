@@ -303,8 +303,7 @@
       "inputs": [
         {
           "entry": "chosen",
-          "result": "present",
-          "path": "results/present.txt"
+          "result": "present"
         }
       ],
       "command": "cat results/present.txt > results/baseline/pipeline.txt"
@@ -323,8 +322,7 @@
       "inputs": [
         {
           "entry": "chosen",
-          "result": "stale",
-          "path": "results/stale.txt"
+          "result": "stale"
         }
       ],
       "command": "cat results/stale.txt > results/alternate/pipeline.txt"
@@ -342,8 +340,7 @@
       "inputs": [
         {
           "entry": "pipeline#baseline",
-          "result": "pipeline#baseline",
-          "path": "results/baseline/pipeline.txt"
+          "result": "pipeline#baseline"
         }
       ],
       "command": "cat results/baseline/pipeline.txt > results/summary.txt"
