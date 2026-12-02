@@ -176,7 +176,7 @@ Raises `OSError` where the file can't be written.
 ## `write_records`
 
 ```python
-def write_records(folder, result, content_hash, size, generated_by) -> None
+def write_records(folder, result, content_hash, size, generated_by, *, at_top=False) -> None
 ```
 
 Records a result as a run made it. `folder` is a folder of the analysis's repository, its
@@ -191,6 +191,9 @@ written to a temporary file and moved into place.
 
 What a record says is the runner's to find out, and true of its run: this function hashes no
 file and reads no checkout.
+
+A runner that already knows the top of its staging tree can pass that directory with
+`at_top=True`. The writer places the record relative to it without invoking Git.
 
 Raises `ValueError`, and writes nothing, where:
 
