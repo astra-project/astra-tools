@@ -1367,7 +1367,7 @@ def test_astra_status_names_the_environment_only_of_a_record_that_is_the_results
     """A result with no record, or one that breaks a rule, has no environment to name."""
     (worked / ".astra" / "records" / "output2.csv.json").unlink()
     (worked / ".astra" / "records" / "u2" / "output1.json.json").write_text("{")
-    result = astra("status", str(worked))
+    result = astra("status", str(worked), "--all")
     assert result.exit_code == 1
     assert result.stdout.count("  made in ") == 1
     lines = result.stdout.splitlines()
@@ -1378,6 +1378,65 @@ def test_astra_status_names_the_environment_only_of_a_record_that_is_the_results
     ]
     assert broken.startswith("  1:2 error INVALID_RECORD ") and broken.endswith(" (INVALID_SYNTAX)")
     assert lines[-1] == "3 result(s), 1 unchanged, 0 stale, 2 missing; 2 absent"
+
+
+TWO = """\
+spec_version: "0.1.0"
+outputs:
+  a:
+    type: metric
+    format: json
+    recipe:
+      command: python a.py '{output}'
+  b:
+    type: metric
+    format: json
+    recipe:
+      command: python b.py '{output}'
+"""
+"""Two results, `a` and `b`, that read nothing, and no evidence."""
+
+
+def test_astra_status_checks_only_the_results_with_a_record(tmp_path: Path) -> None:
+    """`MISSING_RECORD` is for each result checked, and plain `astra status` checks what has
+    been built: a result with no record is left out, and counted on the last line. With
+    `--all`, every result is checked, so that one is `missing`, and the check fails. JSON leaves
+    out the same results."""
+    top = repository(tmp_path, {"astra.yaml": TWO})
+    build(top)
+    (top / ".astra" / "records" / "b.json.json").unlink()
+    (top / "results" / "b.json").unlink()
+    result = astra("status", str(top))
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines() == [
+        "a  unchanged  present  .astra/records/a.json.json",
+        f"  made in {ENVIRONMENT.iri} by {RUNNER.id} {RUNNER.version}",
+        "1 result(s), 1 unchanged, 0 stale, 0 missing; 0 absent; "
+        "1 more with no record (--all shows them)",
+    ]
+    assert list(json.loads(astra("status", str(top), "--json").stdout)["statuses"]) == ["a"]
+    every = astra("status", str(top), "--all")
+    assert every.exit_code == 1
+    lines = every.stdout.splitlines()
+    assert "b  missing  absent  .astra/records/b.json.json" in lines
+    assert lines[-1] == "2 result(s), 1 unchanged, 0 stale, 1 missing; 1 absent"
+    shape = json.loads(astra("status", str(top), "--all", "--json").stdout)
+    assert shape == api.status(top).to_json()
+
+
+def test_astra_status_fails_on_evidence_citing_a_result_with_no_record(worked: Path) -> None:
+    """The result is left out, as it has no record, but the evidence that cites it is
+    `missing`, and the check fails."""
+    (worked / ".astra" / "records" / "output2.csv.json").unlink()
+    result = astra("status", str(worked))
+    assert result.exit_code == 1
+    lines = result.stdout.splitlines()
+    assert not [line for line in lines if line.startswith("output2 ")]
+    assert "findings.insight1 evidence 0  missing" in lines
+    assert lines[-1] == (
+        "2 result(s), 2 unchanged, 0 stale, 0 missing; 0 absent; "
+        "1 more with no record (--all shows them)"
+    )
 
 
 def test_astra_status_of_an_invalid_analysis_shows_why_and_exits_1(worked: Path) -> None:

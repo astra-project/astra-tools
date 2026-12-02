@@ -19,8 +19,8 @@ reads them.
   breaks no `MUST`. For one that does, they print what `astra validate` prints, and exit 1.
 - **Exit codes:**
     - 0 when the command answers;
-    - 1 when the analysis breaks a `MUST`, a result isn't `unchanged`, or what was asked
-      for isn't there (no analysis, nothing in git, a paper or a quote);
+    - 1 when the analysis breaks a `MUST`, a result `astra status` checks isn't `unchanged`,
+      or what was asked for isn't there (no analysis, nothing in git, a paper or a quote);
     - 2 for a usage error, an analysis that can't be read, a broken environment (git or the
       cache unusable, a folder that can't be written), or an internal error.
 - **Diagnostics** are grouped by file, one per line, as `line:col level CODE message`. A code
@@ -262,27 +262,34 @@ fit#baseline  results/baseline/fit.json
 ## `astra status`
 
 ```text
-astra status [PATH] [--json]
+astra status [PATH] [--all] [--json]
 ```
 
-Shows how each result of the analysis stands, by the specification's check rules, with the
-records and bytes that are in the working tree. For each result it checks the record and the
+Shows how the results of the analysis stand, by the specification's check rules, with the
+records and bytes that are in the working tree. It checks each result that has a record, what
+has been built, and with `--all` every result. For each result it checks the record and the
 bytes:
 
 - the record is `unchanged`, `stale` (something the result is made from has changed since the
-  commit the record names) or `missing`;
+  commit the record names) or `missing` (the record there breaks a rule or, with `--all`, none
+  is there);
 - the bytes are `present` (the ones the record gives, at the result's place) or `absent`.
 
 Each result is shown with its state, its bytes' and where its record goes, and under it each
-rule it breaks. Then each evidence that cites an output gets the status of what it cites. Exits
-0 when every result and evidence is `unchanged`, and 1 otherwise.
+rule it breaks. A result with no record is left out, and counted on the last line. Then each
+evidence that cites an output gets the status of what it cites, record or not: evidence that
+cites a result with no record is `missing`. Exits 0 when every result shown and every evidence
+is `unchanged`, and 1 otherwise.
 
 | Option | Meaning |
 |---|---|
-| `--json` | Print the [`StatusReport`](data-model.md#statusreport) as JSON: the commit the repository is on, each result's status by its id, and the evidence's |
+| `--all` | Check every result, so that one with no record is shown, `missing` |
+| `--json` | Print the [`StatusReport`](data-model.md#statusreport) as JSON: the commit the repository is on, each result's status by its id, and the evidence's. Without `--all`, the results with no record are left out |
 
 ```console
 $ astra status
+0 result(s), 0 unchanged, 0 stale, 0 missing; 0 absent; 1 more with no record (--all shows them)
+$ astra status --all
 fit#baseline  missing  absent  .astra/records/baseline/fit.json.json
   error MISSING_RECORD no record is at .astra/records/baseline/fit.json.json: build `fit#baseline`, and record it there
 1 result(s), 0 unchanged, 0 stale, 1 missing; 1 absent

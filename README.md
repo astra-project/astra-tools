@@ -48,8 +48,8 @@ astra.yaml: valid, 0 error(s), 0 warning(s)
 
 `astra init` writes an empty `astra.yaml`, with a `spec_version` and a label, in a git
 repository; run again, it changes nothing. Once the analysis has outputs and universes,
-`astra view UNIVERSE` shows where each result goes in a universe, and `astra status` whether each
-is built and current.
+`astra view UNIVERSE` shows where each result goes in a universe, and `astra status` whether what
+is built is current, or with `--all` whether each result is built and current.
 [Getting started](https://astra-spec.org/0.1/getting-started/) goes further.
 
 ## Commands
