@@ -11,7 +11,8 @@ A checker reads records only through the results the resolved analysis gives
   are checked only on a record that breaks neither of the first two;
 - the result is then `stale` where something `STALE_RESULT` compares has changed since the
   record's commit, the stack as it was there bound through a CommitReader, from the top of its
-  repository, or where that commit can't be read or has no such output;
+  repository, or where that commit can't be read, has no such output, or doesn't determine
+  what an entry read, as its stack needn't be valid;
   for each switch an entry reads through, that is the decision it switches on, the option
   selected for it where it is read and the case it takes, whatever bytes result (Results *made
   from*); otherwise it is `unchanged`. An input is compared by its content, never a stand-in's
@@ -405,14 +406,11 @@ def _switched(
     as the stacks `here` and `was` have them: which switches it reads through, each one's
     decision, the option selected for it where it is read, and the case it takes (Results *made
     from*), whatever bytes result. Compared step by step, up to the first whose switch, decision
-    or case differs, after which the steps follow other cases."""
+    or case differs, after which the steps follow other cases. Where `then` is None, what it
+    read at `commit` isn't determined, so neither is what it read through: a change, whatever
+    it reads now."""
     if then is None:
-        if not now.steps:
-            return []
-        return [
-            f"`{entry}` reads through {_switches(now.steps)}, where what it read at {commit} isn't "
-            "determined there"
-        ]
+        return [f"what `{entry}` read at {commit} isn't determined there"]
     other = (
         f"`{entry}` reads through {_switches(now.steps)}, where it read through "
         f"{_switches(then.steps)} at {commit}"

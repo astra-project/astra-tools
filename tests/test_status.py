@@ -493,6 +493,25 @@ def test_the_stack_at_a_records_commit_neednt_be_valid(tmp_path: Path) -> None:
     assert statuses(api.status(top)) == {"result": ("unchanged", "present")}
 
 
+def test_an_entry_that_named_nothing_at_the_records_commit_leaves_its_result_stale(
+    tmp_path: Path,
+) -> None:
+    """At the record's commit the output lists `input1`, and no input `input1` is declared:
+    what the entry read there, and through which switches, isn't determined, so the result is
+    stale, though the record gives the hash of what the entry reads now."""
+    undeclared = STANDING_IN.replace("inputs:\n  input1: {path: data/input1.bin}\n", "")
+    top = repository(tmp_path, {"astra.yaml": undeclared, "data/input1.bin": "1\n"})
+    earlier = head(top)
+    repository(top, {"astra.yaml": STANDING_IN})
+    build(top, commit=earlier)
+    report = api.status(top)
+    assert statuses(report) == {"result": ("stale", "present")}
+    assert codes(report, "result") == ["STALE_RESULT"]
+    assert messages(report, "result") == [
+        f"what `input1` read at {earlier[:12]} isn't determined there"
+    ]
+
+
 # --- ABSENT_RESULT ---
 
 
