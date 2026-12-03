@@ -827,12 +827,17 @@ astra-tools reads those of two tools:
 | git-annex, unlocked file | A pointer file at the path, only while the content isn't fetched | The path holds the content |
 | Git LFS | A pointer file at the path, only while the content isn't fetched | The path holds the content |
 
-Each gives the SHA-256 and the size of the content it stands for, which is what a record
-holds. So an analysis whose inputs and results aren't fetched validates, and its results read
-`unchanged`: nothing needs fetching to be compared. The one exception is a git-annex key of a
-backend other than SHA-256, which isn't git-annex's default: it gives no hash, so an input
-kept that way must be fetched for the results made from it to be compared, and until then they
-read `stale`.
+A Git LFS pointer gives the SHA-256 and the size of the content it stands for, which is what
+a record holds, and so does a git-annex link with a key of the `SHA256` or `SHA256E` backend,
+git-annex's default. With those, an analysis whose inputs and results aren't fetched validates,
+and its results read `unchanged`: nothing needs fetching to be compared.
+
+**Not every git-annex link gives a hash.** A key of another backend gives none, and DataLad
+uses MD5E keys by default, so a DataLad dataset's are the common case. Such a link is a
+stand-in all the same, so the analysis validates. But **an input kept that way must be
+fetched** for the results made from it to be compared: once it is, its content is hashed where
+the link leads; until then they read `stale`. A result's bytes kept that way read `absent`
+until fetched, with no warning, as the link is taken to stand for the recorded bytes.
 
 astra-tools follows a link only for a stand-in, as the operating system follows it: a
 git-annex link, to the file it leads to, where that file really is in an `annex/objects`

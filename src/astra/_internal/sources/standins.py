@@ -9,10 +9,11 @@ file's own path, which is what git tracks, and never fetches what they stand for
   `annex/objects/` folder of the tree, or an unlocked pointer file there, whose one line is a
   path into `/annex/objects/`.
 
-A stand-in isn't the content, but it gives the content's hash and size, which the checker
+A stand-in isn't the content, but it can give the content's hash and size, which the checker
 compares, so nothing needs fetching to be compared: a Git LFS pointer gives both, and a
 git-annex link both for a key of its `SHA256` and `SHA256E` backends, `SHA256E` being its
-default. A key of another backend gives none.
+default. A key of another backend, such as the MD5E keys DataLad uses by default, gives none,
+and is a stand-in all the same: what it stands for is compared once fetched.
 
 It can also say where the content is on disk, where it is in this clone. A link is followed
 only for that, as the operating system follows it: a git-annex link to the file it names, once

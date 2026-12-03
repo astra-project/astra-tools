@@ -7,9 +7,11 @@ for each can tell the two were read at the same commit.
 
 A result's state never depends on its own bytes: one that isn't fetched reads as it would
 fetched, with its bytes `absent`. It does depend on its inputs' content, which a stand-in tells
-without the content, as it gives its SHA-256, Git LFS's and git-annex's alike: an input needs
-no fetching either. `Bytes` says where the bytes of each result and each input are, and which
-tool keeps them, for a runner to fetch them as it sees fit.
+without the content where it gives its SHA-256, as a Git LFS pointer and a git-annex key of a
+SHA-256 backend do: such an input needs no fetching either. Not every git-annex link gives one:
+an input with a key of another backend, such as DataLad's default MD5E, must be fetched for the
+results made from it to be compared. `Bytes` says where the bytes of each result and each input
+are, and which tool keeps them, for a runner to fetch them as it sees fit.
 
 A result is `unchanged` where it has a record at its place and nothing it is made from has
 changed since the commit the record names; `stale` where something has; and `missing` where its

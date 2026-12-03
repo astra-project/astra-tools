@@ -315,9 +315,12 @@ at the file's path: `absent, kept by git-annex` says the content isn't in this c
 tool fetches it. An input whose content isn't here is listed after the results. `astra`
 fetches nothing. A result reads the same whether or not its own bytes are fetched.
 
-A result is made from its inputs, and an input needn't be fetched either: a git-annex link
-and a Git LFS pointer are compared by the hash they give
-([Data model](data-model.md#bytes)).
+A result is made from its inputs, and an input is compared by the hash its stand-in gives,
+so it needn't be fetched either: a Git LFS pointer gives one, and so does a git-annex link
+with a key of a SHA-256 backend, git-annex's default. Not every git-annex link gives one: a
+key of another backend, such as the MD5E keys DataLad uses by default, gives none. An input
+kept that way must be fetched, or the results made from it read `stale` and the command exits
+1 ([Data model](data-model.md#bytes)).
 
 A link is followed only for a stand-in: a git-annex link to the file it leads to in an
 `annex/objects` folder ([Data model](data-model.md#bytes)).

@@ -26,7 +26,10 @@ def command(path: Path | None, every: bool, as_json: bool) -> None:
 
     Bytes a large-file tool keeps, git-annex or Git LFS, are shown with the tool, and nothing
     is fetched. A result reads the same whether or not its own bytes are fetched, and so does
-    one whose input isn't: what stands in for the input gives its hash.
+    one whose input isn't, where what stands in for the input gives its hash: a Git LFS
+    pointer, or a git-annex key of a SHA-256 backend. Not every git-annex link gives one: an
+    input with a key of another backend, such as DataLad's default MD5E, must be fetched, or
+    its results read stale.
 
     With --json, the report is printed as `astra.api.status` gives it: every result, one with
     no record too, as missing, with --all or without. Exits 0 when every result checked, each
