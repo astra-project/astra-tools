@@ -91,8 +91,13 @@ astra init [DIRECTORY] [--check] [--json]
 
 Converges DIRECTORY, the current folder by default, into a minimal analysis. It creates
 whatever is missing and never writes over a file: an `astra.yaml` with a `spec_version` and a
-label, a `.gitignore`, and a git repository where none holds DIRECTORY already. A folder that
-has an `astra.yaml` or other files is adopted, not refused, so it is safe to run again.
+label, a `.gitignore`, and a git repository where DIRECTORY isn't the top of one already. A
+folder that has an `astra.yaml` or other files is adopted, not refused, so it is safe to run
+again.
+
+An analysis is at the top of its repository, so DIRECTORY is the top of one, or a folder that
+no repository holds. A folder below the top of a repository is refused: nothing is written,
+the message names the top, and the command exits 2.
 
 | Option | Meaning |
 |---|---|

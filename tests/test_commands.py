@@ -328,11 +328,25 @@ def test_init_analysis_is_idempotent(tmp_path: Path) -> None:
     assert (linked / "astra.yaml").is_symlink() and not (linked / "nowhere.yaml").exists()
 
 
-def test_init_inside_a_working_tree_makes_no_repository_through_the_cli(tmp_path: Path) -> None:
-    top = git_init(tmp_path)
-    result = astra("init", str(top / "stage"))
-    assert result.exit_code == 0 and "✓ created .git" not in result.stdout.splitlines()
-    assert not (top / "stage" / ".git").exists()
+@pytest.mark.parametrize("options", [(), ("--check",), ("--check", "--json")])
+def test_init_refuses_a_folder_below_the_top_of_a_repository(
+    tmp_path: Path, options: tuple[str, ...]
+) -> None:
+    """An analysis is at the top of its repository (`MISSING_TOP_ANALYSIS`), so a scaffold
+    below the top would be none: nothing is written, whether the folder is there or not, and
+    the message names the top. The top itself is converged as any folder is."""
+    top = git_init(tmp_path / "top")
+    (top / "there").mkdir()
+    for folder in (top / "there", top / "not" / "made"):
+        result = astra("init", str(folder), *options)
+        assert result.exit_code == 2 and result.stdout == ""
+        assert f"{folder} is below the top of the git repository at" in result.stderr
+        assert f"run `astra init {os.path.relpath(top)}`" in result.stderr
+    assert sorted(path.name for path in top.iterdir()) == [".git", "there"]
+    assert list((top / "there").iterdir()) == []
+    assert astra("init", str(top)).exit_code == 0
+    assert "✓ created .git" not in astra("init", str(top)).stdout
+    assert api.validate(top).diagnostics == ()
 
 
 def test_init_exits_2_for_a_file(tmp_path: Path) -> None:

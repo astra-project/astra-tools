@@ -4,6 +4,7 @@ analysis, idempotently."""
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -37,11 +38,13 @@ def command(directory: Path, check_only: bool, as_json: bool) -> None:
 
     Safe to re-run at any time: creates whatever is missing (astra.yaml, .gitignore, a git
     repository) and never overwrites existing files. A folder that already holds an
-    astra.yaml, or any other files, is adopted, not rejected. Where a git repository already
-    holds DIRECTORY, no new one is made inside it. The astra.yaml is empty: a spec_version and
-    a label; universes, when there are some, are written in it.
+    astra.yaml, or any other files, is adopted, not rejected. The astra.yaml is empty: a
+    spec_version and a label; universes, when there are some, are written in it.
 
-    DIRECTORY is the folder to converge (default: the current folder).
+    DIRECTORY is the folder to converge (default: the current folder): the top of a git
+    repository, or a folder no repository holds, where one is made. An analysis is at the top
+    of its repository, so a folder below the top of one is refused (exit 2), and nothing is
+    written.
 
     \b
     Examples:
@@ -55,6 +58,18 @@ def command(directory: Path, check_only: bool, as_json: bool) -> None:
     write = not check_only
     report: dict[str, list[str]] = {"created": [], "repaired": [], "unchanged": [], "warnings": []}
     try:
+        existing = directory.resolve()
+        while not existing.is_dir():  # a folder not made yet: the nearest one above
+            existing = existing.parent
+        held = Repository.discover(existing)
+        if held is not None and held.top.resolve() != directory.resolve():
+            top = os.path.relpath(held.top)
+            raise click.BadParameter(
+                f"{directory} is below the top of the git repository at {top}, and an analysis "
+                f"is at the top of its repository: run `astra init {top}`, or name a folder "
+                "that no repository holds.",
+                param_hint="DIRECTORY",
+            )
         if (directory / "astra.yaml").exists():
             report["unchanged"].append("astra.yaml")
         else:
@@ -67,11 +82,7 @@ def command(directory: Path, check_only: bool, as_json: bool) -> None:
             report["created"].append(".gitignore")
             if write:
                 write_text(directory / ".gitignore", GITIGNORE)
-        existing = directory.resolve()
-        while not existing.is_dir():  # a folder not made yet: the nearest one above
-            existing = existing.parent
-        held = Repository.discover(existing) is not None
-        if held:
+        if held is not None:
             report["unchanged"].append(".git")
         else:
             report["created"].append(".git")
