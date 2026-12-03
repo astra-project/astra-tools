@@ -328,11 +328,86 @@ def test_init_analysis_is_idempotent(tmp_path: Path) -> None:
     assert (linked / "astra.yaml").is_symlink() and not (linked / "nowhere.yaml").exists()
 
 
-def test_init_inside_a_working_tree_makes_no_repository_through_the_cli(tmp_path: Path) -> None:
-    top = git_init(tmp_path)
-    result = astra("init", str(top / "stage"))
-    assert result.exit_code == 0 and "✓ created .git" not in result.stdout.splitlines()
-    assert not (top / "stage" / ".git").exists()
+@pytest.mark.parametrize("options", [(), ("--check",), ("--check", "--json")])
+def test_init_refuses_a_folder_below_a_top_that_holds_no_analysis(
+    tmp_path: Path, options: tuple[str, ...]
+) -> None:
+    """An analysis is at the top of its repository (`MISSING_TOP_ANALYSIS`), so a scaffold
+    below a top that holds no astra.yaml would be none: nothing is written, whether the folder
+    is there or not, and the message names the top to start at."""
+    top = git_init(tmp_path / "top")
+    (top / "there").mkdir()
+    for folder in (top / "there", top / "not" / "made"):
+        result = astra("init", str(folder), *options)
+        assert result.exit_code == 2 and result.stdout == ""
+        assert f"{folder} is below the top of the git repository at" in result.stderr
+        assert f"run `astra init {os.path.relpath(top)}` first" in result.stderr
+    assert sorted(path.name for path in top.iterdir()) == [".git", "there"]
+    assert list((top / "there").iterdir()) == []
+
+
+def test_init_below_a_top_that_holds_an_analysis_starts_a_sub_analysis(tmp_path: Path) -> None:
+    """The scaffold is made, in no repository of its own, and a note says how to declare it,
+    in the JSON's `warnings` too, until a declaration of the analysis names the folder: one of
+    the top's, or of a sub-analysis's. A folder declared before it is made gets no note."""
+    top = git_init(tmp_path / "top")
+    assert astra("init", str(top)).exit_code == 0
+    note = (
+        "no declaration names `clean`, so it is no part of the analysis yet: declare it in "
+        f"{os.path.relpath(top / 'astra.yaml')}, under `analyses`, such as "
+        "`clean: {path: clean}`."
+    )
+    checked = astra("init", str(top / "clean"), "--check", "--json")
+    assert checked.exit_code == 1 and not (top / "clean").exists()
+    assert json.loads(checked.stdout)["warnings"] == [note]
+    result = astra("init", str(top / "clean"))
+    assert result.exit_code == 0
+    assert result.stdout.splitlines() == [
+        "✓ created astra.yaml",
+        "✓ created .gitignore",
+        f"✓ Converged ASTRA analysis scaffold: {top / 'clean'}",
+        f"Note: {note}",
+    ]
+    assert sorted(path.name for path in (top / "clean").iterdir()) == [".gitignore", "astra.yaml"]
+    again = astra("init", str(top / "clean"))
+    assert again.stdout.splitlines() == [f"✓ {top / 'clean'} already converged", f"Note: {note}"]
+    with (top / "astra.yaml").open("a") as file:
+        file.write("analyses:\n  clean: {path: clean}\n  later: {path: later}\n")
+    for folder in ("clean", "later"):
+        done = astra("init", str(top / folder), "--json")
+        assert (done.exit_code, json.loads(done.stdout)["warnings"]) == (0, [])
+    with (top / "clean" / "astra.yaml").open("a") as file:
+        file.write("analyses:\n  inner: {path: inner}\n")
+    assert "Note: " not in astra("init", str(top / "clean" / "inner")).stdout
+    git(top, "add", "--all")
+    assert api.validate(top).diagnostics == ()
+
+
+@pytest.mark.parametrize(
+    ("name", "declared"),
+    [
+        ("my-analysis", "my_analysis: {path: my-analysis}"),
+        ("2024 Data", 'analysis_2024_data: {path: "2024 Data"}'),
+        ("2024", 'analysis_2024: {path: "2024"}'),
+        ("Clean.v2", "clean_v2: {path: Clean.v2}"),
+        ("null", '"null": {path: "null"}'),
+    ],
+)
+def test_init_suggests_a_declaration_that_holds(tmp_path: Path, name: str, declared: str) -> None:
+    """A folder's name needn't be an id, nor its path a string as YAML reads it: the id is
+    made of the name, lowercase with `_` for each run of other characters and a letter first,
+    and the id and the path are quoted where YAML would read them otherwise. Pasted under
+    `analyses`, the declaration suggested breaks no rule."""
+    top = git_init(tmp_path / "top")
+    assert astra("init", str(top)).exit_code == 0
+    result = astra("init", str(top / name), "--json")
+    (warning,) = json.loads(result.stdout)["warnings"]
+    assert warning.endswith(f"such as `{declared}`.")
+    with (top / "astra.yaml").open("a") as file:
+        file.write(f"analyses:\n  {declared}\n")
+    git(top, "add", "--all")
+    assert api.validate(top).diagnostics == ()
+    assert json.loads(astra("init", str(top / name), "--json").stdout)["warnings"] == []
 
 
 def test_init_exits_2_for_a_file(tmp_path: Path) -> None:

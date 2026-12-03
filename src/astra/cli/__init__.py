@@ -9,6 +9,10 @@ Exit codes: 0; 1 when `validate` finds an error or no `astra.yaml` under the cur
 analysis that breaks a `MUST`, `history` nothing in git of what it is asked for, or a `paper`
 command a paper or a quote that isn't there; 2 for a usage error, a broken environment or an
 internal error; 141, quietly, where what reads the output stops reading it, as `head` does.
+
+Where there is no analysis, the code is each command's: 1 in a repository whose top holds no
+`astra.yaml`, an analysis that breaks a `MUST` (`MISSING_TOP_ANALYSIS`), and 2 for a folder in
+no repository that holds none, as nothing is there to judge (`environment`).
 """
 
 from __future__ import annotations
@@ -92,13 +96,16 @@ def fail(message: str) -> NoReturn:
 @contextlib.contextmanager
 def environment() -> Iterator[None]:
     """Stop with exit 2 where the analysis can't be read: there is none, git or the cache can't
-    be used, or a file can't be read."""
+    be used, or a file can't be read. An output that is closed is no file that can't be read:
+    it is the command line's to end on (`_Astra.invoke`)."""
     from astra import api
 
     try:
         yield
     except (api.NoAnalysisError, api.CacheError, api.GitError) as error:
         fail(str(error))
+    except BrokenPipeError:
+        raise
     except OSError as error:
         fail(f"can't read {error.filename}: {error.strerror}")
 

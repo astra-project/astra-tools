@@ -18,9 +18,17 @@ __all__ = ["Table", "by_file", "console", "file_named", "rule_line"]
 _LEVELS = MappingProxyType({"error": "bold red", "warning": "yellow", "note": "cyan"})
 
 
+class _Console(Console):
+    """A console that leaves a closed output to the command line (`astra.cli`), as `click.echo`
+    does: rich's own ends the command there with exit 1, the code of a check that failed."""
+
+    def on_broken_pipe(self) -> None:
+        raise BrokenPipeError
+
+
 def console() -> Console:
     """A console on stdout, which highlights nothing it isn't asked to."""
-    return Console(highlight=False, soft_wrap=True)
+    return _Console(highlight=False, soft_wrap=True)
 
 
 def file_named(location: Location) -> str:

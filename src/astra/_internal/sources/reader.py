@@ -210,12 +210,6 @@ class CommitReader:
 
         return frozenset(path for path in paths if kept(path))
 
-    def oid(self, path: str) -> str | None:
-        """The id of git's object for the file or link at `path`, read from the commit's trees
-        alone; None where neither is there."""
-        found = self._walk(path)
-        return found.oid if found is not None and found.mode[:3] in ("100", "120") else None
-
     def _walk(self, path: str) -> _Found | None:
         """The entry at `path`; None where nothing is there."""
         found = self._root()

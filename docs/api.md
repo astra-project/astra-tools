@@ -126,8 +126,10 @@ for ref, content in report.inputs.items():
         print(f"{ref} needs fetching with {content.kept_by}")
 ```
 
-git-annex, Git LFS and DVC are read without their content: an input is compared through git
-([how](data-model.md#bytes)).
+git-annex and Git LFS are read without their content, where what stands in for a file gives
+its hash. A git-annex key of a backend other than SHA-256, such as DataLad's default MD5E,
+gives none: an input kept that way must be fetched for the results made from it to be
+compared ([how](data-model.md#bytes)).
 
 The report holds none of the analysis: `resolve` gives that. Raises
 [`InvalidAnalysisError`](#errors) where the analysis breaks a `MUST`.

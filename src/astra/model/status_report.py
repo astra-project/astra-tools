@@ -6,10 +6,12 @@ the analysis than that: `resolve` gives the analysis. `head` is on both, so a re
 for each can tell the two were read at the same commit.
 
 A result's state never depends on its own bytes: one that isn't fetched reads as it would
-fetched, with its bytes `absent`. It does depend on its inputs, each compared through git, by
-its file or its stand-in's at the record's commit and now: no input needs fetching either,
-whichever tool keeps it. `Bytes` says where the bytes of each result and each input are, and
-which tool keeps them, for a runner to fetch them as it sees fit.
+fetched, with its bytes `absent`. It does depend on its inputs' content, which a stand-in tells
+without the content where it gives its SHA-256, as a Git LFS pointer and a git-annex key of a
+SHA-256 backend do: such an input needs no fetching either. Not every git-annex link gives one:
+an input with a key of another backend, such as DataLad's default MD5E, must be fetched for the
+results made from it to be compared. `Bytes` says where the bytes of each result and each input
+are, and which tool keeps them, for a runner to fetch them as it sees fit.
 
 A result is `unchanged` where it has a record at its place and nothing it is made from has
 changed since the commit the record names; `stale` where something has; and `missing` where its
@@ -37,8 +39,8 @@ class Bytes:
 
     state: Literal["present", "absent"]  # present where reading the file's path gives the
     # content, through a stand-in's link too; for a result, the content its record gives
-    kept_by: str | None = None  # the tool whose stand-in is at the path: `git-annex`,
-    # `Git LFS`, `DVC`. With `absent`, the content needs fetching, with that tool
+    kept_by: str | None = None  # the tool whose stand-in is at the path: `git-annex` or
+    # `Git LFS`. With `absent`, the content needs fetching, with that tool
 
 
 @dataclass(frozen=True)

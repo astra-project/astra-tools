@@ -106,19 +106,6 @@ class Repository:
             return None
         return os.fsdecode(result.stdout).strip() or None
 
-    def changed(self) -> frozenset[str]:
-        """The tracked files whose content in the working tree isn't HEAD's, staged or not, each
-        from the top of the working tree, as `git diff HEAD` finds them: git compares a file
-        only where its stat has changed. Asked only where HEAD has a commit."""
-        result = _git(
-            "-C", str(self.top), "diff", "--no-renames", "--no-ext-diff", "--name-only", "-z",
-            "HEAD", "--",
-        )  # fmt: skip
-        if result.returncode != 0:
-            error = os.fsdecode(result.stderr).strip()
-            raise GitError(f"git can't compare the working tree of {self.top} with HEAD: {error}")
-        return frozenset(filter(None, os.fsdecode(result.stdout).split("\0")))
-
     def commit(self, revision: str) -> str | None:
         """The full id of the commit `revision` names, as git reads a revision (a branch, a tag,
         a shortened id, `HEAD~1`); None where it names none."""

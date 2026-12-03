@@ -19,10 +19,12 @@ reads them.
   breaks no `MUST`. For one that does, they print what `astra validate` prints, and exit 1.
 - **Exit codes:**
     - 0 when the command answers;
-    - 1 when the analysis breaks a `MUST`, a result `astra status` checks isn't `unchanged`,
-      or what was asked for isn't there (no analysis, nothing in git, a paper or a quote);
-    - 2 for a usage error, an analysis that can't be read, a broken environment (git or the
-      cache unusable, a folder that can't be written), or an internal error;
+    - 1 when the analysis breaks a `MUST`, as a repository whose top holds no `astra.yaml`
+      does, a result `astra status` checks isn't `unchanged`, or what was asked for isn't
+      there (nothing in git, a paper or a quote);
+    - 2 for a usage error, a folder in no repository that holds no `astra.yaml`, an analysis
+      that can't be read, a broken environment (git or the cache unusable, a folder that can't
+      be written), or an internal error;
     - 141, with nothing on standard error, when what reads the output stops reading it, as
       `astra status | head` does: the code of a command stopped by `SIGPIPE`.
 - **Diagnostics** are grouped by file, one per line, as `line:col level CODE message`. A code
@@ -91,8 +93,19 @@ astra init [DIRECTORY] [--check] [--json]
 
 Converges DIRECTORY, the current folder by default, into a minimal analysis. It creates
 whatever is missing and never writes over a file: an `astra.yaml` with a `spec_version` and a
-label, a `.gitignore`, and a git repository where none holds DIRECTORY already. A folder that
-has an `astra.yaml` or other files is adopted, not refused, so it is safe to run again.
+label, a `.gitignore`, and a git repository where DIRECTORY isn't the top of one already. A
+folder that has an `astra.yaml` or other files is adopted, not refused, so it is safe to run
+again.
+
+An analysis is at the top of its repository, so DIRECTORY is the top of one, or a folder that
+no repository holds. Below the top of a repository, what happens depends on that top:
+
+- where it holds an `astra.yaml`, DIRECTORY is the folder of a sub-analysis in the making. Its
+  `astra.yaml` and `.gitignore` are made, and no repository. Until a declaration of the
+  analysis names the folder, a note says how to declare it in the top's `astra.yaml`, such as
+  `clean: {path: clean}` under `analyses`; with `--json`, the note is in `warnings`;
+- where it holds none, DIRECTORY is refused: nothing is written, the message names the top to
+  run `astra init` at first, and the command exits 2.
 
 | Option | Meaning |
 |---|---|
@@ -280,13 +293,13 @@ bytes:
 Each result is shown with its state, its bytes' and where its record goes, and under it each
 rule it breaks. A result with no record is left out, and counted on the last line. Then each
 evidence that cites an output gets the status of what it cites, record or not: evidence that
-cites a result with no record is `missing`. Exits 0 when every result shown and every evidence
-is `unchanged`, and 1 otherwise.
+cites a result with no record is `missing`. Exits 0 when every result it checks and every
+evidence is `unchanged`, and 1 otherwise.
 
 | Option | Meaning |
 |---|---|
 | `--all` | Check every result, so that one with no record is shown, `missing` |
-| `--json` | Print the [`StatusReport`](data-model.md#statusreport) as JSON: the commit the repository is on, each result's status by its id, and the evidence's. Without `--all`, the results with no record are left out |
+| `--json` | Print the [`StatusReport`](data-model.md#statusreport) as JSON, as `astra.api.status` gives it: the commit the repository is on, each result's status by its id, and the evidence's. A result with no record is in it, `missing`, with `--all` or without: `--all` changes which results the exit code counts, and nothing of the JSON |
 
 ```console
 $ astra status
@@ -302,16 +315,15 @@ at the file's path: `absent, kept by git-annex` says the content isn't in this c
 tool fetches it. An input whose content isn't here is listed after the results. `astra`
 fetches nothing. A result reads the same whether or not its own bytes are fetched.
 
-An input is compared through git, as a result is made from what its recipe read at the
-record's commit: git's object for the input's file, or for its stand-in's (a git-annex link
-or pointer, a Git LFS pointer, a DVC file), at that commit and now. So no input needs fetching,
-and none is hashed. An input with uncommitted changes counts as changed, and so does one kept
-another way since, a plain file become a git-annex link say, its content as it was
-([Data model](data-model.md#bytes)).
+A result is made from its inputs, and an input is compared by the hash its stand-in gives,
+so it needn't be fetched either: a Git LFS pointer gives one, and so does a git-annex link
+with a key of a SHA-256 backend, git-annex's default. Not every git-annex link gives one: a
+key of another backend, such as the MD5E keys DataLad uses by default, gives none. An input
+kept that way must be fetched, or the results made from it read `stale` and the command exits
+1 ([Data model](data-model.md#bytes)).
 
 A link is followed only for a stand-in: a git-annex link to the file it leads to in an
-`annex/objects` folder, and what is at the path beside a DVC file
-([Data model](data-model.md#bytes)).
+`annex/objects` folder ([Data model](data-model.md#bytes)).
 
 ## `astra history`
 
@@ -324,10 +336,11 @@ astra history get ADDR@REV [PATH]
 
 Reads a result's records over time, from git. ADDR is a result's id (`fit#baseline`,
 `stage.summary`), as `astra status` lists them, or its address, as its record gives it, where no
-other result has that address (`summary`). A record's versions are its file at each commit along
-HEAD's history that changed it, in the repository that holds the analysis the result belongs
-to. Exits 1 where what is asked for isn't in git, and 2 where ADDR names no result or REV names
-no commit.
+other result has that address (`summary`). Each result is shown by its id, which names it
+where it is given back as ADDR. A record's versions are its file at each commit along HEAD's
+history that changed it, in the repository that holds the analysis the result belongs to.
+Exits 1 where what is asked for isn't in git, and 2 where ADDR names no result or REV names no
+commit.
 
 | Command | What it shows |
 |---|---|

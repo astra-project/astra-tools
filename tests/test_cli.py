@@ -17,7 +17,7 @@ from astra import api
 from astra._internal.analysis import validate
 from astra._internal.documents.catalogue import Catalogue
 from astra.cli import COMMANDS, main
-from tests.conftest import MINIMAL, analysis, git_init
+from tests.conftest import MINIMAL, analysis, git_init, repository
 
 
 def astra(*args: str, env: dict[str, str] | None = None) -> Result:
@@ -228,6 +228,29 @@ def test_validate_with_no_file_and_no_analysis_here_exits_1(
     assert (result.exit_code, result.stdout) == (1, "Error: No astra.yaml found here.\n")
 
 
+NO_ANALYSIS = [("validate",), ("validate", "."), ("validate", "--json"), ("info",)]
+NO_ANALYSIS += [("view", "u1"), ("status",), ("history", "timeline", "result")]
+"""Each command that reads an analysis, asked for the current folder's."""
+
+
+@pytest.mark.parametrize("command", NO_ANALYSIS, ids=" ".join)
+def test_where_there_is_no_analysis_every_command_exits_alike(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: tuple[str, ...]
+) -> None:
+    """A folder in no repository that holds no astra.yaml is nothing to judge: exit 2, with
+    why on standard error, whichever command is asked. A repository whose top holds none is an
+    analysis that breaks a `MUST` (`MISSING_TOP_ANALYSIS`): exit 1."""
+    monkeypatch.chdir(tmp_path)
+    result = astra(*command)
+    assert (result.exit_code, result.stdout) == (2, "")
+    assert result.stderr == (
+        f"astra: {'.' if command == ('validate', '.') else tmp_path} has no astra.yaml file: "
+        "give the folder of an analysis\n"
+    )
+    monkeypatch.chdir(git_init(tmp_path / "repository"))
+    assert astra(*command).exit_code == 1
+
+
 def test_validate_reads_the_current_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(analysis(git_init(tmp_path)))
     result = astra("validate")
@@ -318,9 +341,24 @@ def test_schema_export_writes_each_linkml_schema(tmp_path: Path) -> None:
     assert {"analysis.yaml", "insight.yaml"} <= written
 
 
-def test_a_closed_output_ends_the_command_quietly() -> None:
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param(("schema", "show", "analysis"), id="printed by click"),
+        pytest.param(("validate", "{top}"), id="printed through rich"),
+        pytest.param(("status", "--all", "{top}"), id="printed through rich, a failed check"),
+        pytest.param(
+            ("history", "timeline", "result", "{top}/below"),
+            id="printed where a file that can't be read is reported",
+        ),
+    ],
+)
+def test_a_closed_output_ends_the_command_quietly(tmp_path: Path, command: tuple[str, ...]) -> None:
     """Where what reads the output stops reading it, as `head` does, the command ends with 141,
-    the code of one stopped by SIGPIPE, and nothing on standard error."""
+    the code of one stopped by SIGPIPE, and nothing on standard error: whatever prints, rich
+    too, whose own way is exit 1, and the note on a folder below the top, which `history`
+    prints where an OSError is a file that can't be read."""
+    top = repository(tmp_path, {"astra.yaml": MINIMAL, "below/file": ""})
     read, write = os.pipe()
     os.close(read)  # a reader that has already stopped
     try:
@@ -329,9 +367,7 @@ def test_a_closed_output_ends_the_command_quietly() -> None:
                 sys.executable,
                 "-c",
                 "from astra.cli import main; main()",
-                "schema",
-                "show",
-                "analysis",
+                *(part.format(top=top) for part in command),
             ],
             stdout=write,
             stderr=subprocess.PIPE,

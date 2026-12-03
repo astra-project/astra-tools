@@ -813,38 +813,37 @@ Whether the content of a file the analysis names is in this clone: an input's, o
 | Field | Type | Meaning |
 |---|---|---|
 | `state` | `str` | `present` where reading the file's path gives the content; `absent` otherwise. For a result, the content is the one its record gives |
-| `kept_by` | `str`, optional | The tool whose stand-in is at the path: `git-annex`, `Git LFS` or `DVC` |
+| `kept_by` | `str`, optional | The tool whose stand-in is at the path: `git-annex` or `Git LFS` |
 
 `absent` with a `kept_by` means the content needs fetching, with that tool. astra-tools never
 fetches: when and how is a runner's to decide.
 
-A **stand-in** is what a large-file tool keeps in a file's place. astra-tools reads three:
+A **stand-in** is what a large-file tool keeps in a file's place, at the file's own path.
+astra-tools reads those of two tools:
 
-| Tool | Its stand-in | The content is here when | A result's bytes compared without the content |
-|---|---|---|---|
-| git-annex, locked file | A link at the path, into an `annex/objects` folder | The link leads to a file | Yes, for a key of a SHA-256 backend, which is the default |
-| git-annex, unlocked file | A pointer file at the path, only while the content isn't fetched | The path holds the content | Yes, the same |
-| Git LFS | A pointer file at the path, only while the content isn't fetched | The path holds the content | Yes |
-| DVC | A `.dvc` file beside the path | A file is at the path, or a link from DVC's cache | No: it gives an MD5, and a record a SHA-256 |
+| Tool | Its stand-in | The content is here when |
+|---|---|---|
+| git-annex, locked file | A link at the path, into an `annex/objects` folder | The link leads to a file |
+| git-annex, unlocked file | A pointer file at the path, only while the content isn't fetched | The path holds the content |
+| Git LFS | A pointer file at the path, only while the content isn't fetched | The path holds the content |
 
-So an analysis whose inputs and results aren't fetched validates, and its results read
-`unchanged`, with each of the three. A result's bytes are compared by the hash a stand-in
-gives, where it gives one. An input isn't hashed at all: it is compared through git, by the
-object git holds for its file, or for its stand-in's, at the record's commit and now. An input
-with uncommitted changes counts as changed, and so does one kept another way since the
-record's commit, its content as it was.
+A Git LFS pointer gives the SHA-256 and the size of the content it stands for, which is what
+a record holds, and so does a git-annex link with a key of the `SHA256` or `SHA256E` backend,
+git-annex's default. With those, an analysis whose inputs and results aren't fetched validates,
+and its results read `unchanged`: nothing needs fetching to be compared.
 
-astra-tools follows a link only for a stand-in, as the operating system follows it:
+**Not every git-annex link gives a hash.** A key of another backend gives none, and DataLad
+uses MD5E keys by default, so a DataLad dataset's are the common case. Such a link is a
+stand-in all the same, so the analysis validates. But **an input kept that way must be
+fetched** for the results made from it to be compared: once it is, its content is hashed where
+the link leads; until then they read `stale`. A result's bytes kept that way read `absent`
+until fetched, with no warning, as the link is taken to stand for the recorded bytes.
 
-- a git-annex link, to the file it leads to, where that file really is in an `annex/objects`
-  folder. So a submodule or a linked worktree works, whose object store is outside its tree,
-  and a link merely dressed as git-annex's leads nowhere;
-- what is at the path beside a DVC file, wherever it leads, as DVC's cache can be anywhere.
-
-A link that is no stand-in's is never followed. This favours convenience: a repository can
-make `astra status` say whether a file is at a path of your machine, and whether it has a hash
-the repository gives, by a link beside a `.dvc` file. It never shows a file's content. That
-matters only where you run `astra` on a repository you don't trust and show its output.
+astra-tools follows a link only for a stand-in, as the operating system follows it: a
+git-annex link, to the file it leads to, where that file really is in an `annex/objects`
+folder. So a submodule or a linked worktree works, whose object store is outside its tree, and
+a link merely dressed as git-annex's leads nowhere. A link that is no stand-in's is never
+followed.
 
 `kept_by` names the stand-in that is on disk. A file whose content a tool has put in place of
 its pointer, as git-annex does for an unlocked file and Git LFS always, reads as a plain file.

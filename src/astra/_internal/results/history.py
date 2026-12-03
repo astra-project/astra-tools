@@ -3,10 +3,11 @@ A feature beyond the specification, built on its records and their places: nothi
 and nothing kept in the cache.
 
 A result is named by its id or, where no other result has it, its address, the `address` of the
-record at its place. The record's versions are its file at each commit along HEAD's history
-that changed it (`Repository.log`), in the repository that holds the analysis the result
-belongs to, each read as a checker reads a record (`records.read_record`), so a version that
-breaks a parse or schema rule says so. Four queries:
+record at its place. What a query gives names it by its id alone, which is one result's, where
+two results of different analyses can have one address. The record's versions are its file at
+each commit along HEAD's history that changed it (`Repository.log`), in the repository that
+holds the analysis the result belongs to, each read as a checker reads a record
+(`records.read_record`), so a version that breaks a parse or schema rule says so. Four queries:
 
 - `timeline`: each version of a result's record, newest first;
 - `lineage`: what a result was made from, as its record at HEAD gives it, each entry with its
@@ -51,6 +52,7 @@ class NotInHistoryError(Exception):
 class Version:
     """A result's record at one commit."""
 
+    id: str  # the result's id, as `astra status` lists it
     place: Place  # the result's place: its address and record's path
     commit: str  # the commit that changed the record's file there; for a result read through
     # its record, the commit its analysis is read at
@@ -65,8 +67,7 @@ class Link:
     entry: str  # as the record lists it
     digest: Digest  # the hash and size the record gives
     path: str | None  # for an input, its file, as the analysis now reads it: a leaf
-    place: Place | None  # for a result, its place; neither where the output has no such entry
-    # today
+    id: str | None  # for a result, its id; neither where the output has no such entry today
     version: Version | None  # the newest version of that result's record that gives these
     # hash and size, committed no later than the record that lists them; None where none does
     inputs: tuple[Link, ...]  # what that version was made from
@@ -102,6 +103,7 @@ class History:
         self.remotes = remotes or Remotes()
         self.ids = resolved.identified  # each result by id, each after every result it reads
         self.results = tuple(resolved.identified.values())
+        self._ids = {result: id_ for id_, result in resolved.identified.items()}
         self._contract = Contract.load(Catalogue.load())
         self._kept: dict[tuple[Identity, str], tuple[Version, ...]] = {}
 
@@ -203,14 +205,13 @@ class History:
                 assert result.owner.commit is not None
                 reader = self.stack.analyses[result.owner].reader
                 found = read_record(reader, place.record, self._contract)
-                self._kept[key] = (Version(place, result.owner.commit, found),)
+                self._kept[key] = (Version(self._ids[result], place, result.owner.commit, found),)
             else:
                 repo, versions = self._held(result), []
                 for commit in repo.log(place.record):
                     reader = CommitReader(repo, commit, None, self.remotes)
-                    versions.append(
-                        Version(place, commit, read_record(reader, place.record, self._contract))
-                    )
+                    found = read_record(reader, place.record, self._contract)
+                    versions.append(Version(self._ids[result], place, commit, found))
                 self._kept[key] = tuple(versions)
         return self._kept[key]
 
@@ -232,7 +233,7 @@ class History:
             at = place(self.stack, read)
             made = self._made(read, at, recorded(item), result, version)
             below = () if made is None else self._inputs(read, made)
-            links.append(Link(item.entry, recorded(item), None, at, made, below))
+            links.append(Link(item.entry, recorded(item), None, self._ids[read], made, below))
         return tuple(links)
 
     def _users(self, result: Identified) -> tuple[Use, ...]:

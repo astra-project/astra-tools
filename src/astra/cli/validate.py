@@ -70,7 +70,7 @@ def command(
     whether it is valid, and its diagnostics, and the notes go to stderr. For FILE it is the one
     report; with no FILE, a list of them, one for each repository. The exit code is unchanged:
     0 when every analysis is valid, 1 when one breaks a MUST or a quote isn't verified, and 2
-    when one can't be validated.
+    when one can't be validated, or the folder is in no repository and holds no astra.yaml.
     """
     from astra._internal.sources.reader import worktree
     from astra.errors import NoAnalysisError
@@ -104,6 +104,8 @@ def command(
             top = folder if reader.repo is None else reader.repo.top
             tops.setdefault(top, (reader, []))[1].append(asked)
     if not tops:
+        with environment():
+            worktree(here)  # in no repository, there is no analysis to judge: exit 2, as for FILE
         click.echo("Error: No astra.yaml found here.", err=as_json)
         raise click.exceptions.Exit(FAILED)
     failed: list[str] = []
