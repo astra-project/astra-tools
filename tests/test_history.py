@@ -200,7 +200,7 @@ def test_a_bare_address_names_a_result_only_where_no_other_has_it(tmp_path: Path
     first = commit(top)
     kept = history(top)
     (version,) = kept.timeline("one.fit#u1")
-    assert (version.commit, version.place.address) == (first, "fit#u1")
+    assert (version.id, version.commit, version.place.address) == ("one.fit#u1", first, "fit#u1")
     assert version.place.record == "one/.astra/records/u1/fit.json.json"
     with pytest.raises(RequestError, match="`fit#u1` is the address of 2 results"):
         kept.timeline("fit#u1")
@@ -219,11 +219,11 @@ def test_lineage_gives_the_versions_a_record_was_made_from(recorded: Recorded) -
     made_from = {link.entry: link for link in lineage.inputs}
     assert set(made_from) == {"output1#u1", "output1#u2"}
     for address, link in made_from.items():
-        assert link.place is not None and link.place.address == address
+        assert link.id == address  # the top's own result: its id is its address
         assert link.version is not None and link.version.commit == recorded.second
         assert link.digest == digest_bytes(f"{address} 2\n".encode())
         (below,) = link.inputs
-        assert (below.entry, below.path, below.place) == ("input1", "data/input1.csv", None)
+        assert (below.entry, below.path, below.id) == ("input1", "data/input1.csv", None)
         assert below.digest == digest_bytes(b"2\n")
 
 
@@ -429,6 +429,41 @@ def test_astra_history_lineage_used_by(recorded: Recorded) -> None:
     )
     read = f"    output1#u2's record of {recorded.second}, made at {recorded.first}"
     assert lines[at + 2] == read
+
+
+def test_astra_history_shows_each_result_by_its_id(tmp_path: Path) -> None:
+    """A result is shown by its id, as `astra status` lists it: its address is its record's,
+    `once` for `lib.once` and `fit#u1` for both `one.fit#u1` and `two.fit#u1`, so an address
+    shown could name another result, or none, where it is given back as ADDR."""
+    files = {
+        "astra.yaml": FROM_COMMIT % ("lib: {path: lib}", "lib.once"),
+        "lib/astra.yaml": TABLES,
+        "lib/data/table.csv": "1\n",
+    }
+    top = repository(tmp_path / "reads", files)
+    built = head(top)
+    build(top)
+    kept = commit(top)
+    lines = astra("history", "lineage", "result", str(top)).stdout.splitlines()
+    assert f"    lib.once's record of {kept}, made at {built}" in lines
+    lines = astra("history", "lineage", "lib.once", str(top), "--used-by").stdout.splitlines()
+    assert lines[0] == "lib.once  lib/.astra/records/once.json.json"
+    at = lines.index("used by")
+    assert lines[at + 1].startswith(f"  result, its record of {kept}, through `lib.once`: ")
+    assert lines[at + 2] == f"    lib.once's record of {kept}, made at {built}"
+    files = {"astra.yaml": TWO_STAGES, "one/astra.yaml": STAGE_FIT, "two/astra.yaml": STAGE_FIT}
+    top = repository(tmp_path / "stages", files)
+    build(top)
+    commit(top)
+    found = astra("history", "find", str(top), "--environment", ENVIRONMENT.iri)
+    assert [line for line in found.stdout.splitlines() if not line.startswith(" ")] == [
+        "one.fit#u1  one/.astra/records/u1/fit.json.json",
+        "two.fit#u1  two/.astra/records/u1/fit.json.json",
+        "2 version(s)",
+    ]
+    for id_ in ("one.fit#u1", "two.fit#u1"):
+        shown = astra("history", "timeline", id_, str(top))
+        assert shown.stdout.splitlines()[0].startswith(f"{id_}  ")
 
 
 def test_astra_history_lineage_of_a_record_that_isnt_valid_exits_1(copied: Path) -> None:

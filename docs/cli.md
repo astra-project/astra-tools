@@ -330,10 +330,11 @@ astra history get ADDR@REV [PATH]
 
 Reads a result's records over time, from git. ADDR is a result's id (`fit#baseline`,
 `stage.summary`), as `astra status` lists them, or its address, as its record gives it, where no
-other result has that address (`summary`). A record's versions are its file at each commit along
-HEAD's history that changed it, in the repository that holds the analysis the result belongs
-to. Exits 1 where what is asked for isn't in git, and 2 where ADDR names no result or REV names
-no commit.
+other result has that address (`summary`). Each result is shown by its id, which names it
+where it is given back as ADDR. A record's versions are its file at each commit along HEAD's
+history that changed it, in the repository that holds the analysis the result belongs to.
+Exits 1 where what is asked for isn't in git, and 2 where ADDR names no result or REV names no
+commit.
 
 | Command | What it shows |
 |---|---|
