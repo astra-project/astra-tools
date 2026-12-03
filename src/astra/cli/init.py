@@ -7,10 +7,14 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import click
 
-from astra.cli import FAILED, fail
+from astra.cli import FAILED, environment, fail
+
+if TYPE_CHECKING:
+    from astra._internal.sources.git import Repository
 
 GITIGNORE = """\
 # ASTRA Analysis
@@ -42,9 +46,11 @@ def command(directory: Path, check_only: bool, as_json: bool) -> None:
     spec_version and a label; universes, when there are some, are written in it.
 
     DIRECTORY is the folder to converge (default: the current folder): the top of a git
-    repository, or a folder no repository holds, where one is made. An analysis is at the top
-    of its repository, so a folder below the top of one is refused (exit 2), and nothing is
-    written.
+    repository, or a folder no repository holds, where one is made. Below the top of a
+    repository whose top holds an astra.yaml, it is the folder of a sub-analysis: no repository
+    is made, and a note says how to declare it in the top's astra.yaml until a declaration
+    names it. An analysis is at the top of its repository, so below a top that holds no
+    astra.yaml DIRECTORY is refused (exit 2), and nothing is written.
 
     \b
     Examples:
@@ -62,12 +68,13 @@ def command(directory: Path, check_only: bool, as_json: bool) -> None:
         while not existing.is_dir():  # a folder not made yet: the nearest one above
             existing = existing.parent
         held = Repository.discover(existing)
-        if held is not None and held.top.resolve() != directory.resolve():
+        below = held is not None and held.top.resolve() != directory.resolve()
+        if held is not None and below and not (held.top / "astra.yaml").is_file():
             top = os.path.relpath(held.top)
             raise click.BadParameter(
-                f"{directory} is below the top of the git repository at {top}, and an analysis "
-                f"is at the top of its repository: run `astra init {top}`, or name a folder "
-                "that no repository holds.",
+                f"{directory} is below the top of the git repository at {top}, which holds no "
+                f"astra.yaml, and an analysis is at the top of its repository: run `astra init "
+                f"{top}` first, or name a folder that no repository holds.",
                 param_hint="DIRECTORY",
             )
         if (directory / "astra.yaml").exists():
@@ -93,6 +100,9 @@ def command(directory: Path, check_only: bool, as_json: bool) -> None:
         fail(str(error))
     except OSError as error:
         fail(f"can't write {error.filename}: {error.strerror}")
+    if held is not None and below:
+        with environment():
+            report["warnings"] += _undeclared(held, directory)
     converged = not report["created"]
     if as_json:
         click.echo(json.dumps({"converged": converged, **report}, indent=2))
@@ -107,8 +117,36 @@ def command(directory: Path, check_only: bool, as_json: bool) -> None:
         for item in report["created"]:
             click.echo(f"✓ created {item}")
         click.echo(f"✓ Converged ASTRA analysis scaffold: {directory}")
+    if not as_json:
+        for warning in report["warnings"]:
+            click.echo(f"Note: {warning}")
     if check_only and not converged:
         raise click.exceptions.Exit(FAILED)
+
+
+def _undeclared(repo: Repository, directory: Path) -> list[str]:
+    """What to say of `directory`, a folder below the top of `repo`, whose top holds an
+    astra.yaml: nothing where a declaration of that analysis names it by `path` alone, in the
+    working tree, as it is then a sub-analysis, or will be once its astra.yaml is there; else
+    how to declare it. Nothing is fetched to tell."""
+    from astra._internal.analysis.stack import bind
+    from astra._internal.sources.reader import WorktreeReader
+    from astra._internal.sources.remote import Remotes
+
+    folder = directory.resolve().relative_to(repo.top.resolve()).as_posix()
+    stack, _ = bind(WorktreeReader(repo.top, repo), remotes=Remotes(offline=True))
+    if stack is not None and any(
+        declaration.folder == folder and declaration.declared.commit is None
+        for member in stack.analyses.values()
+        if member.identity.commit == stack.root.commit
+        for declaration in member.declarations.values()
+    ):
+        return []
+    top = os.path.relpath(repo.top / "astra.yaml")
+    return [
+        f"no declaration names `{folder}`, so it is no part of the analysis yet: declare it "
+        f"in {top}, under `analyses`, such as `{directory.resolve().name}: {{path: {folder}}}`."
+    ]
 
 
 def _first_commit(directory: Path) -> None:

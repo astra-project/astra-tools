@@ -98,8 +98,14 @@ folder that has an `astra.yaml` or other files is adopted, not refused, so it is
 again.
 
 An analysis is at the top of its repository, so DIRECTORY is the top of one, or a folder that
-no repository holds. A folder below the top of a repository is refused: nothing is written,
-the message names the top, and the command exits 2.
+no repository holds. Below the top of a repository, what happens depends on that top:
+
+- where it holds an `astra.yaml`, DIRECTORY is the folder of a sub-analysis in the making. Its
+  `astra.yaml` and `.gitignore` are made, and no repository. Until a declaration of the
+  analysis names the folder, a note says how to declare it in the top's `astra.yaml`, such as
+  `clean: {path: clean}` under `analyses`; with `--json`, the note is in `warnings`;
+- where it holds none, DIRECTORY is refused: nothing is written, the message names the top to
+  run `astra init` at first, and the command exits 2.
 
 | Option | Meaning |
 |---|---|

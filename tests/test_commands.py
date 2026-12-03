@@ -329,23 +329,57 @@ def test_init_analysis_is_idempotent(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("options", [(), ("--check",), ("--check", "--json")])
-def test_init_refuses_a_folder_below_the_top_of_a_repository(
+def test_init_refuses_a_folder_below_a_top_that_holds_no_analysis(
     tmp_path: Path, options: tuple[str, ...]
 ) -> None:
     """An analysis is at the top of its repository (`MISSING_TOP_ANALYSIS`), so a scaffold
-    below the top would be none: nothing is written, whether the folder is there or not, and
-    the message names the top. The top itself is converged as any folder is."""
+    below a top that holds no astra.yaml would be none: nothing is written, whether the folder
+    is there or not, and the message names the top to start at."""
     top = git_init(tmp_path / "top")
     (top / "there").mkdir()
     for folder in (top / "there", top / "not" / "made"):
         result = astra("init", str(folder), *options)
         assert result.exit_code == 2 and result.stdout == ""
         assert f"{folder} is below the top of the git repository at" in result.stderr
-        assert f"run `astra init {os.path.relpath(top)}`" in result.stderr
+        assert f"run `astra init {os.path.relpath(top)}` first" in result.stderr
     assert sorted(path.name for path in top.iterdir()) == [".git", "there"]
     assert list((top / "there").iterdir()) == []
+
+
+def test_init_below_a_top_that_holds_an_analysis_starts_a_sub_analysis(tmp_path: Path) -> None:
+    """The scaffold is made, in no repository of its own, and a note says how to declare it,
+    in the JSON's `warnings` too, until a declaration of the analysis names the folder: one of
+    the top's, or of a sub-analysis's. A folder declared before it is made gets no note."""
+    top = git_init(tmp_path / "top")
     assert astra("init", str(top)).exit_code == 0
-    assert "✓ created .git" not in astra("init", str(top)).stdout
+    note = (
+        "no declaration names `clean`, so it is no part of the analysis yet: declare it in "
+        f"{os.path.relpath(top / 'astra.yaml')}, under `analyses`, such as "
+        "`clean: {path: clean}`."
+    )
+    checked = astra("init", str(top / "clean"), "--check", "--json")
+    assert checked.exit_code == 1 and not (top / "clean").exists()
+    assert json.loads(checked.stdout)["warnings"] == [note]
+    result = astra("init", str(top / "clean"))
+    assert result.exit_code == 0
+    assert result.stdout.splitlines() == [
+        "✓ created astra.yaml",
+        "✓ created .gitignore",
+        f"✓ Converged ASTRA analysis scaffold: {top / 'clean'}",
+        f"Note: {note}",
+    ]
+    assert sorted(path.name for path in (top / "clean").iterdir()) == [".gitignore", "astra.yaml"]
+    again = astra("init", str(top / "clean"))
+    assert again.stdout.splitlines() == [f"✓ {top / 'clean'} already converged", f"Note: {note}"]
+    with (top / "astra.yaml").open("a") as file:
+        file.write("analyses:\n  clean: {path: clean}\n  later: {path: later}\n")
+    for folder in ("clean", "later"):
+        done = astra("init", str(top / folder), "--json")
+        assert (done.exit_code, json.loads(done.stdout)["warnings"]) == (0, [])
+    with (top / "clean" / "astra.yaml").open("a") as file:
+        file.write("analyses:\n  inner: {path: inner}\n")
+    assert "Note: " not in astra("init", str(top / "clean" / "inner")).stdout
+    git(top, "add", "--all")
     assert api.validate(top).diagnostics == ()
 
 
