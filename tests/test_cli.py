@@ -17,7 +17,7 @@ from astra import api
 from astra._internal.analysis import validate
 from astra._internal.documents.catalogue import Catalogue
 from astra.cli import COMMANDS, main
-from tests.conftest import MINIMAL, analysis, git_init
+from tests.conftest import MINIMAL, analysis, git_init, repository
 
 
 def astra(*args: str, env: dict[str, str] | None = None) -> Result:
@@ -318,9 +318,24 @@ def test_schema_export_writes_each_linkml_schema(tmp_path: Path) -> None:
     assert {"analysis.yaml", "insight.yaml"} <= written
 
 
-def test_a_closed_output_ends_the_command_quietly() -> None:
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param(("schema", "show", "analysis"), id="printed by click"),
+        pytest.param(("validate", "{top}"), id="printed through rich"),
+        pytest.param(("status", "--all", "{top}"), id="printed through rich, a failed check"),
+        pytest.param(
+            ("history", "timeline", "result", "{top}/below"),
+            id="printed where a file that can't be read is reported",
+        ),
+    ],
+)
+def test_a_closed_output_ends_the_command_quietly(tmp_path: Path, command: tuple[str, ...]) -> None:
     """Where what reads the output stops reading it, as `head` does, the command ends with 141,
-    the code of one stopped by SIGPIPE, and nothing on standard error."""
+    the code of one stopped by SIGPIPE, and nothing on standard error: whatever prints, rich
+    too, whose own way is exit 1, and the note on a folder below the top, which `history`
+    prints where an OSError is a file that can't be read."""
+    top = repository(tmp_path, {"astra.yaml": MINIMAL, "below/file": ""})
     read, write = os.pipe()
     os.close(read)  # a reader that has already stopped
     try:
@@ -329,9 +344,7 @@ def test_a_closed_output_ends_the_command_quietly() -> None:
                 sys.executable,
                 "-c",
                 "from astra.cli import main; main()",
-                "schema",
-                "show",
-                "analysis",
+                *(part.format(top=top) for part in command),
             ],
             stdout=write,
             stderr=subprocess.PIPE,
