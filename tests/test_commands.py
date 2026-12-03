@@ -383,6 +383,33 @@ def test_init_below_a_top_that_holds_an_analysis_starts_a_sub_analysis(tmp_path:
     assert api.validate(top).diagnostics == ()
 
 
+@pytest.mark.parametrize(
+    ("name", "declared"),
+    [
+        ("my-analysis", "my_analysis: {path: my-analysis}"),
+        ("2024 Data", 'analysis_2024_data: {path: "2024 Data"}'),
+        ("2024", 'analysis_2024: {path: "2024"}'),
+        ("Clean.v2", "clean_v2: {path: Clean.v2}"),
+        ("null", '"null": {path: "null"}'),
+    ],
+)
+def test_init_suggests_a_declaration_that_holds(tmp_path: Path, name: str, declared: str) -> None:
+    """A folder's name needn't be an id, nor its path a string as YAML reads it: the id is
+    made of the name, lowercase with `_` for each run of other characters and a letter first,
+    and the id and the path are quoted where YAML would read them otherwise. Pasted under
+    `analyses`, the declaration suggested breaks no rule."""
+    top = git_init(tmp_path / "top")
+    assert astra("init", str(top)).exit_code == 0
+    result = astra("init", str(top / name), "--json")
+    (warning,) = json.loads(result.stdout)["warnings"]
+    assert warning.endswith(f"such as `{declared}`.")
+    with (top / "astra.yaml").open("a") as file:
+        file.write(f"analyses:\n  {declared}\n")
+    git(top, "add", "--all")
+    assert api.validate(top).diagnostics == ()
+    assert json.loads(astra("init", str(top / name), "--json").stdout)["warnings"] == []
+
+
 def test_init_exits_2_for_a_file(tmp_path: Path) -> None:
     (tmp_path / "file").write_text("x")
     assert astra("init", str(tmp_path / "file")).exit_code == 2

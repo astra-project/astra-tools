@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -143,10 +144,28 @@ def _undeclared(repo: Repository, directory: Path) -> list[str]:
     ):
         return []
     top = os.path.relpath(repo.top / "astra.yaml")
+    declared = f"{_scalar(_id(directory.resolve().name))}: {{path: {_scalar(folder)}}}"
     return [
         f"no declaration names `{folder}`, so it is no part of the analysis yet: declare it "
-        f"in {top}, under `analyses`, such as `{directory.resolve().name}: {{path: {folder}}}`."
+        f"in {top}, under `analyses`, such as `{declared}`."
     ]
+
+
+def _id(name: str) -> str:
+    """An id made of a folder's name, as an id is written (`[a-z][a-z0-9_]*`): lowercase, each
+    run of other characters one `_`, and `analysis_` before it where it doesn't start with a
+    letter. `my-analysis` gives `my_analysis`, and `2024 Data` gives `analysis_2024_data`."""
+    made = re.sub(r"[^a-z0-9_]+", "_", name.lower()).strip("_")
+    if re.match(r"[a-z]", made):
+        return made
+    return f"analysis_{made}" if made else "analysis"
+
+
+def _scalar(text: str) -> str:
+    """`text`, an id or a path, as a YAML flow map holds it, a string: as it is where YAML
+    reads it so, else in quotes (`2024`, `null`, `my data`)."""
+    plain = re.fullmatch(r"[A-Za-z][\w.-]*(/[\w.-]+)*", text)
+    return text if plain and text.lower() not in ("true", "false", "null") else json.dumps(text)
 
 
 def _first_commit(directory: Path) -> None:
