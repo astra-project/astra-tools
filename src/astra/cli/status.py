@@ -25,9 +25,8 @@ def command(path: Path | None, every: bool, as_json: bool) -> None:
     record is left out, and counted at the end; with --all, it is shown too, as missing.
 
     Bytes a large-file tool keeps are shown with the tool, and nothing is fetched. A result
-    reads the same whether or not its own bytes, or its inputs' content, are fetched: an input
-    is compared through git, by its file or its stand-in at the record's commit and now, and
-    one with uncommitted changes counts as changed.
+    reads the same whether or not its own bytes are fetched, and so does one whose input isn't,
+    with git-annex or Git LFS. An input kept by DVC must be pulled, or its results read stale.
 
     With --json, the report is printed as `astra.api.status` gives it, less the results with no
     record unless --all is given. Exits 0 when every result shown and every evidence is

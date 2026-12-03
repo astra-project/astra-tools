@@ -461,21 +461,36 @@ STANDING_IN = MINIMAL.replace("    format: json\n", "    format: json\n    input
 )
 
 
-def test_an_input_is_compared_through_git_not_its_records_hash(tmp_path: Path) -> None:
-    """STALE_RESULT compares an input by git's object for it at the record's commit and now,
-    which for a Git LFS pointer is the pointer: the record's hash of what the recipe read is
-    provenance, and isn't compared. A pointer to other content is a change, the result's own,
-    not a stale input: only an entry that reads a result is one."""
+def test_an_inputs_content_is_never_what_stands_in_for_it(tmp_path: Path) -> None:
+    """STALE_RESULT compares the content of its inputs, never what stands in for it: a
+    Git LFS pointer gives its content's hash and size, and the record of what the
+    recipe read holds those, not the pointer's own. An input whose content changed is the
+    result's own change, not a stale input: only an entry that reads a result is one."""
     top = repository(tmp_path, {"astra.yaml": STANDING_IN, "data/input1.bin": LFS})
     build(top)  # it hashes the pointer, as no runner would
-    assert statuses(api.status(top)) == {"result": ("unchanged", "present")}
-    repository(top, {"data/input1.bin": LFS.replace("a" * 64, "b" * 64)})
     report = api.status(top)
     assert statuses(report) == {"result": ("stale", "present")}
     assert codes(report, "result") == ["STALE_RESULT"]
-    (message,) = messages(report, "result")
-    assert message.startswith("the content of `input1`, data/input1.bin, has changed since ")
+    assert messages(report, "result") == [
+        "the content of `input1`, data/input1.bin, isn't what the recipe read"
+    ]
     assert report.statuses["result"].stale_inputs == ()
+    path = top / ".astra" / "records" / "result.json.json"
+    content = {"entry": "input1", "content_hash": f"sha256:{'a' * 64}", "size": 6}
+    rewrite(path, lambda value: value["generated_by"].update(inputs=[content]))
+    assert statuses(api.status(top)) == {"result": ("unchanged", "present")}
+
+
+def test_the_stack_at_a_records_commit_neednt_be_valid(tmp_path: Path) -> None:
+    """A record's commit is read, never validated: there, the input's `path` went above the top
+    (`INPUT_OUTSIDE_REPOSITORY`). No file is read by that path, as an input is compared by its
+    content now with what the record says the recipe read."""
+    outside = STANDING_IN.replace("data/input1.bin", "../outside.bin")
+    top = repository(tmp_path / "top", {"astra.yaml": outside, "data/input1.bin": "1\n"})
+    earlier = head(top)
+    repository(top, {"astra.yaml": STANDING_IN})
+    build(top, commit=earlier)
+    assert statuses(api.status(top)) == {"result": ("unchanged", "present")}
 
 
 # --- ABSENT_RESULT ---
@@ -768,7 +783,7 @@ def test_a_sub_analysiss_result_is_compared_with_its_records_commit_from_the_top
         "stage.out#u1": [f"`d` selects `b` in `u1`, where it selected `a` at {commit}"],
         "stage.picked": [
             f"`pick` switches on `d`, which selects `b` in `u1`, where it selected `a` at {commit}",
-            f"the content of `pick#u1`, stage/second.csv, has changed since {commit}",
+            "the content of `pick#u1`, stage/second.csv, isn't what the recipe read",
         ],
         "result": [],
     }
@@ -996,25 +1011,6 @@ def dvc(top: Path, path: str) -> None:
     git(top, "add", f"{path}.dvc")
 
 
-def recommitted(top: Path) -> None:
-    """Commit what the test changed of `data/`, and name that commit in each record, as a build
-    from it would: the input's content is as it was."""
-    git(top, "add", "-A", "data")
-    git(top, "commit", "-q", "-m", "the input, kept another way")
-    commit = head(top)
-    for record in (top / ".astra" / "records").rglob("*.json"):
-        rewrite(record, lambda value: value["generated_by"].update(commit=commit))
-
-
-def kept_by_dvc(top: Path, path: str) -> None:
-    """Keep the input at `path` by DVC, as `dvc add` does: its DVC file tracked, and its own
-    file ignored by git."""
-    dvc(top, path)
-    git(top, "rm", "-q", "--cached", path)
-    folder, _, name = path.rpartition("/")
-    (top / folder / ".gitignore").write_text(f"/{name}\n")
-
-
 NOT_FETCHED: dict[str, Callable[[Path, str], None]] = {
     "git-annex, locked": lambda top, path: annexed(top, path, fetched=False),
     "git-annex, unlocked": lambda top, path: pointed(top, path, "git-annex"),
@@ -1086,7 +1082,6 @@ def test_each_inputs_bytes_are_in_the_report(worked: Path) -> None:
     git-annex link too."""
     assert api.status(worked).inputs == {"inputs.input1": api.Bytes("present")}
     annexed(worked, "data/input1.csv", fetched=True)
-    recommitted(worked)
     report = api.status(worked)
     assert report.inputs == {"inputs.input1": api.Bytes("present", "git-annex")}
     assert statuses(report) == UNCHANGED
@@ -1094,10 +1089,9 @@ def test_each_inputs_bytes_are_in_the_report(worked: Path) -> None:
 
 @pytest.mark.parametrize("kept", sorted(NOT_FETCHED))
 def test_an_input_that_isnt_fetched_leaves_its_results_unchanged(worked: Path, kept: str) -> None:
-    """Git holds its stand-in, which is what is compared: the analysis is valid and up to date
-    with none of the input's content here."""
+    """Its stand-in gives its content's SHA-256, which is compared with what each record says
+    was read: the analysis is valid and up to date with none of the input's content here."""
     NOT_FETCHED[kept](worked, "data/input1.csv")
-    recommitted(worked)
     assert api.validate(worked).valid
     report = api.status(worked)
     assert statuses(report) == UNCHANGED
@@ -1107,12 +1101,10 @@ def test_an_input_that_isnt_fetched_leaves_its_results_unchanged(worked: Path, k
     assert f"inputs.input1  absent, kept by {kept.partition(',')[0]}\n" in shown.stdout
 
 
-def test_an_input_kept_by_dvc_is_compared_by_its_dvc_file(worked: Path) -> None:
-    """Git holds a DVC file for the content it keeps: an input kept by DVC is compared by it,
-    so its results are unchanged with the content here or not, and stale once the DVC file
-    names other content."""
-    kept_by_dvc(worked, "data/input1.csv")
-    recommitted(worked)
+def test_an_input_kept_by_dvc_is_compared_only_once_fetched(worked: Path) -> None:
+    """A DVC file gives an MD5, which a record's SHA-256 can't be compared with: with the
+    content at the input's path the results are unchanged, and without it they are stale."""
+    dvc(worked, "data/input1.csv")
     report = api.status(worked)
     assert statuses(report) == UNCHANGED
     assert report.inputs == {"inputs.input1": api.Bytes("present", "DVC")}
@@ -1120,33 +1112,34 @@ def test_an_input_kept_by_dvc_is_compared_by_its_dvc_file(worked: Path) -> None:
     assert api.validate(worked).valid
     report = api.status(worked)
     assert report.inputs == {"inputs.input1": api.Bytes("absent", "DVC")}
-    assert statuses(report) == UNCHANGED
-    (worked / "data" / "input1.csv").write_text("2\n")
+    assert {state for state, _ in statuses(report).values()} == {"stale"}
+    (message,) = messages(report, "output1#u1")
+    assert "only a stand-in that gives no SHA-256" in message
+
+
+def test_an_input_kept_by_dvc_is_compared_by_its_content_not_its_dvc_file(worked: Path) -> None:
+    """What is compared is the content at the input's path, never the DVC file beside it: the
+    content edited, and the DVC file left as it was, the results made from it are stale."""
     dvc(worked, "data/input1.csv")
-    assert {state for state, _ in statuses(api.status(worked)).values()} == {"stale"}
+    (worked / "data" / "input1.csv").write_text("2\n")
+    report = api.status(worked)
+    assert {state for state, _ in statuses(report).values()} == {"stale"}
+    assert messages(report, "output1#u1") == [
+        "the content of `input1`, data/input1.csv, isn't what the recipe read"
+    ]
 
 
-def test_a_git_annex_key_that_gives_no_sha256_is_compared_by_its_link(worked: Path) -> None:
-    """A key of another backend than SHA-256 gives no hash a record could hold, but git holds
-    the link: an input kept so is compared by it, with its content here or not."""
+def test_a_git_annex_key_that_gives_no_sha256_is_compared_once_fetched(worked: Path) -> None:
+    """A key of another backend than SHA-256 says nothing a record can be compared with: the
+    content is hashed where the link leads to it, and can't be told where it doesn't."""
     annexed(worked, "data/input1.csv", fetched=True, backend="MD5E")
-    recommitted(worked)
     report = api.status(worked)
     assert statuses(report) == UNCHANGED
     assert report.inputs == {"inputs.input1": api.Bytes("present", "git-annex")}
     shutil.rmtree(worked / ".git" / "annex")
     report = api.status(worked)
     assert report.inputs == {"inputs.input1": api.Bytes("absent", "git-annex")}
-    assert statuses(report) == UNCHANGED
-
-
-def test_an_input_kept_another_way_since_the_records_commit_has_changed(worked: Path) -> None:
-    """Git holds another object for an input whose file became a git-annex link, its content
-    as it was: its results are stale until built from a commit that holds the link."""
-    annexed(worked, "data/input1.csv", fetched=True)
-    assert {state for state, _ in statuses(api.status(worked)).values()} == {"stale"}
-    recommitted(worked)
-    assert statuses(api.status(worked)) == UNCHANGED
+    assert statuses(report)["output1#u1"] == ("stale", "present")
 
 
 def test_a_link_that_is_no_stand_ins_is_followed_nowhere(worked: Path, tmp_path: Path) -> None:
@@ -1177,16 +1170,11 @@ def test_what_dvc_links_from_a_cache_outside_the_repository_is_present(
     it is followed, for a result's bytes and for an input's content alike."""
     cache = tmp_path / "shared-cache"
     cache.mkdir()
-    for path in ("data/input1.csv", "results/u1/output1.json"):
-        if path.startswith("data/"):
-            kept_by_dvc(worked, path)
-        else:
-            dvc(worked, path)
+    for path in ("results/u1/output1.json", "data/input1.csv"):
+        dvc(worked, path)
         kept = cache / path.replace("/", "-")
         (worked / path).rename(kept)
         (worked / path).symlink_to(kept)
-        if path.startswith("data/"):
-            recommitted(worked)
     report = api.status(worked)
     assert statuses(report) == UNCHANGED
     assert report.statuses["output1#u1"].bytes == api.Bytes("present", "DVC")
@@ -1558,8 +1546,8 @@ EDITS: Mapping[str, Edit] = {
         lambda top: (top / "data/input1.csv").write_text("2\n"),
         ("stale", "stale", "stale"),
         {
-            "output1#u1": "the content of `input1`, data/input1.csv, has changed since {commit}",
-            "output1#u2": "the content of `input1`, data/input1.csv, has changed since {commit}",
+            "output1#u1": "the content of `input1`, data/input1.csv, isn't what the recipe read",
+            "output1#u2": "the content of `input1`, data/input1.csv, isn't what the recipe read",
         },
         ("output1#u1", "output1#u2"),
     ),
