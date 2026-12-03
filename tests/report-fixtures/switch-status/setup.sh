@@ -4,7 +4,7 @@ git commit --quiet --message files
 record_commit=$(git rev-parse HEAD)
 mkdir -p .astra/records results
 for result in present stale absent; do
-  cat > ".astra/records/$result.json" <<EOF
+  cat > ".astra/records/$result.txt.json" <<EOF
 {
   "spec_version": "0.1.0",
   "address": "$result",
@@ -19,7 +19,7 @@ for result in present stale absent; do
 EOF
 done
 mkdir -p .astra/records/alternate results/alternate
-cat > .astra/records/alternate/pipeline.json <<EOF
+cat > .astra/records/alternate/pipeline.txt.json <<EOF
 {
   "spec_version": "0.1.0",
   "address": "pipeline#alternate",

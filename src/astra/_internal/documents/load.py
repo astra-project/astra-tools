@@ -2,10 +2,11 @@
 
 An `astra.yaml` goes to ruamel.yaml's safe loader, pure Python, with a resolver holding YAML
 1.2.2's core schema table (§10.3.2), so that `2026-10-26` is a string. Every
-error the loader raises is `INVALID_SYNTAX`, a repeated key included, and so is a file with no
-document or more than one, a top level that isn't a map, and anything in the loaded value that
-isn't JSON: a key that isn't a string, a number that isn't finite, or a value only another tag
-than the core schema's makes. The composed node tree gives each value its line and column.
+error the loader raises is `INVALID_SYNTAX`, a repeated key included, and so is a second
+document and anything in the loaded value that isn't JSON: a key that isn't a string, a number
+that isn't finite, or a value only another tag than the core schema's makes. An empty file, or
+a list or a single value at the top, is the schema's to report (`WRONG_TYPE`). The composed
+node tree gives each value its line and column.
 
 A record is `json.loads`, with hooks that refuse a repeated name and the `NaN` and `Infinity` it
 would otherwise take, each `INVALID_SYNTAX`.
@@ -97,20 +98,20 @@ class Document:
 
 
 def load_yaml(data: bytes) -> Document:
-    """The `astra.yaml` whose bytes are `data`; raises ParseError if it breaks a parse rule."""
+    """The `astra.yaml` whose bytes are `data`, YAML 1.2 with at most one document; raises
+    ParseError if it breaks a parse rule. An empty file's value is None, which the schema
+    reports, as it does a list or a single value at the top."""
     yaml = YAML(typ="safe", pure=True)
     yaml.Resolver = _CoreSchema
     try:
-        tree = yaml.compose(data)
-        if tree is None:
-            message = "this file holds no YAML document: an astra.yaml is a map"
-            raise ParseError("INVALID_SYNTAX", message)
-        if not isinstance(tree, MappingNode):
-            kind = "list" if isinstance(tree, SequenceNode) else "single value"
-            message = f"the top level is a {kind}: an astra.yaml is a map"
-            line, column = tree.start_mark.line + 1, tree.start_mark.column + 1
-            raise ParseError("INVALID_SYNTAX", message, line, column)
-        value = yaml.constructor.construct_document(tree)
+        trees = list(yaml.compose_all(data))
+        if len(trees) > 1:
+            mark = trees[1].start_mark
+            message = "more than one YAML document: an astra.yaml holds at most one"
+            raise ParseError("INVALID_SYNTAX", message, mark.line + 1, mark.column + 1)
+        # None, or a list or a single value at the top, is the schema's to report.
+        tree = trees[0] if trees else None
+        value = None if tree is None else yaml.constructor.construct_document(tree)
     except ParseError:
         raise
     except DuplicateKeyError as error:

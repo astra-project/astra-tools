@@ -14,7 +14,7 @@ from astra import api
 from astra._internal.analysis import rules, validate
 from astra._internal.documents import contract
 from astra._internal.documents.catalogue import Catalogue
-from tests.conftest import MINIMAL, analysis, git, git_init, repository
+from tests.conftest import MINIMAL, analysis, git_init, repository
 from tests.spec import SPEC
 
 
@@ -43,30 +43,38 @@ def test_an_analysis_in_a_working_tree_keeps_it(tmp_path: Path) -> None:
     assert (report.diagnostics, report.valid) == ((), True)
 
 
-def test_an_analysis_in_a_subfolder_is_named_from_the_repository_top(tmp_path: Path) -> None:
-    analysis(git_init(tmp_path))
-    report = api.validate(analysis(tmp_path / "stage" / "one"))
-    assert (report.root, report.diagnostics) == ("stage/one/astra.yaml", ())
+def test_any_folder_of_a_repository_gives_the_analysis_at_its_top(tmp_path: Path) -> None:
+    """A sub-analysis's folder, one with an astra.yaml no declaration reaches, which isn't
+    validated, and one with none."""
+    analysis(git_init(tmp_path), MINIMAL + "analyses: {stage: {path: stage}}\n")
+    analysis(tmp_path / "stage")
+    analysis(tmp_path / "apart" / "one", MINIMAL + "name: x\n")
+    report = api.validate(tmp_path)
+    assert (report.root, report.diagnostics) == ("astra.yaml", ())
+    for folder in ("stage", "apart/one", "apart"):
+        assert api.validate(tmp_path / folder) == report
 
 
 # --- MISSING_TOP_ANALYSIS ---
 
 
-def test_a_root_below_a_top_with_no_astra_yaml_breaks_missing_top_analysis(
-    tmp_path: Path,
-) -> None:
-    """Reported in the root's file, as NOT_IN_REPOSITORY is, though that file is valid, naming
-    the top from the root's folder; one with only a `spec_version` at the top keeps it."""
-    report = api.validate(analysis(git_init(tmp_path) / "stage" / "one"))
+def test_a_top_with_no_astra_yaml_breaks_missing_top_analysis(tmp_path: Path) -> None:
+    """Reported at the top's `astra.yaml`, from the top or any folder below it, though a folder
+    below holds a valid analysis; one with only a `spec_version` at the top keeps it."""
+    analysis(git_init(tmp_path) / "stage" / "one")
+    report = api.validate(tmp_path / "stage" / "one")
     assert pairs(report) == [("MISSING_TOP_ANALYSIS", "")]
     diagnostic = report.diagnostics[0]
-    assert (diagnostic.level, diagnostic.location.file) == ("error", "stage/one/astra.yaml")
-    assert diagnostic.message.startswith(
-        "the top of this analysis's repository, `../..` from its folder, holds no astra.yaml file"
+    assert (report.root, diagnostic.level, diagnostic.location.file) == (
+        "astra.yaml",
+        "error",
+        "astra.yaml",
     )
+    assert diagnostic.message.startswith("the top of this repository holds no astra.yaml file")
     assert "put one there" in diagnostic.message
     assert "astra init" not in diagnostic.message
     assert not report.valid
+    assert api.validate(tmp_path) == report
     analysis(tmp_path, 'spec_version: "0.1.0"\n')
     assert api.validate(tmp_path / "stage" / "one").diagnostics == ()
 
@@ -91,29 +99,10 @@ def test_a_root_at_the_top_keeps_missing_top_analysis(tmp_path: Path) -> None:
     assert pairs(api.validate(tmp_path)) == [("UNKNOWN_FIELD", "")]
 
 
-def test_missing_top_analysis_is_checked_whatever_the_roots_file_breaks(tmp_path: Path) -> None:
-    """As NOT_IN_REPOSITORY is: beside a schema rule its file breaks."""
+def test_where_the_top_holds_no_astra_yaml_nothing_else_is_read(tmp_path: Path) -> None:
+    """There is no analysis to bind: a file below that breaks a schema rule isn't read."""
     report = api.validate(analysis(git_init(tmp_path) / "stage", MINIMAL + "name: Old\n"))
-    assert sorted(pairs(report)) == [("MISSING_TOP_ANALYSIS", ""), ("UNKNOWN_FIELD", "")]
-
-
-def test_a_root_read_at_a_commit_is_judged_at_that_commit(tmp_path: Path) -> None:
-    """A folder declared at a commit whose top held no astra.yaml is judged as its own root
-    there: MISSING_TOP_ANALYSIS at that commit, with the commit in its location, and
-    DECLARED_ANALYSIS_INVALID on the declaration. The top holds one now."""
-    top = repository(tmp_path, {"stage/astra.yaml": MINIMAL})
-    first = git(top, "rev-parse", "HEAD").strip()
-    root = MINIMAL + f"analyses: {{old: {{path: stage, commit: '{first}'}}}}\n"
-    repository(top, {"astra.yaml": root.replace("  result:", "  top_result:")})
-    report = api.validate(top)
-    found = [(d.code, d.location.file, d.location.commit) for d in report.diagnostics]
-    assert found == [
-        ("DECLARED_ANALYSIS_INVALID", "astra.yaml", None),
-        ("MISSING_TOP_ANALYSIS", "stage/astra.yaml", first),
-    ]
-    at_commit = report.diagnostics[1]
-    assert f"at `{first}`" in at_commit.message
-    assert "declare a commit whose top holds one" in at_commit.message
+    assert pairs(report) == [("MISSING_TOP_ANALYSIS", "")]
 
 
 @pytest.mark.parametrize(
@@ -187,16 +176,21 @@ def test_a_version_written_as_a_number_is_a_number(tmp_path: Path) -> None:
     assert pairs(report) == [("WRONG_TYPE", "/spec_version")]
 
 
-@pytest.mark.parametrize(
-    "text",
-    ["", "# only a comment\n", MINIMAL + "---\n" + MINIMAL, "- spec_version\n", "0.1.0\n", "---\n"],
-)
-def test_a_file_that_isnt_one_document_holding_a_map_breaks_invalid_syntax(
-    tmp_path: Path, text: str
-) -> None:
-    """An `astra.yaml` is a YAML 1.2 document whose content is a map: a file with no document, more
-    than one, or a top level that isn't a map is INVALID_SYNTAX."""
-    assert pairs(checked_in_repository(tmp_path, text)) == [("INVALID_SYNTAX", "")]
+def test_a_file_with_more_than_one_document_breaks_invalid_syntax(tmp_path: Path) -> None:
+    """An `astra.yaml` is YAML 1.2 with at most one document: a second breaks INVALID_SYNTAX,
+    at its start."""
+    report = checked_in_repository(tmp_path, MINIMAL + "---\n" + MINIMAL)
+    assert pairs(report) == [("INVALID_SYNTAX", "")]
+    (diagnostic,) = report.diagnostics
+    assert diagnostic.message == "more than one YAML document: an astra.yaml holds at most one"
+    assert diagnostic.location.line == MINIMAL.count("\n") + 2
+
+
+@pytest.mark.parametrize("text", ["", "# only a comment\n", "---\n", "- spec_version\n", "0.1.0\n"])
+def test_a_file_whose_document_isnt_a_map_breaks_wrong_type(tmp_path: Path, text: str) -> None:
+    """No document, an empty one, a list or a single value at the top is YAML 1.2 all the same:
+    the schema, which takes a map, reports it as WRONG_TYPE at the top."""
+    assert pairs(checked_in_repository(tmp_path, text)) == [("WRONG_TYPE", "")]
 
 
 def test_a_quoted_key_is_the_same_key(tmp_path: Path) -> None:
@@ -344,32 +338,36 @@ def test_the_report_as_json(outside: Path) -> None:
     }
 
 
-def test_a_folder_without_an_astra_yaml_is_no_analysis(tmp_path: Path) -> None:
+def test_a_folder_in_no_repository_without_an_astra_yaml_is_no_analysis(outside: Path) -> None:
+    """Inside a repository, there is always the analysis at its top; outside one, a folder is
+    an analysis only where it holds its astra.yaml. No path but a folder is one."""
     with pytest.raises(api.NoAnalysisError, match="no astra.yaml"):
-        api.validate(git_init(tmp_path))
-    (tmp_path / "astra.yaml").mkdir()
+        api.validate(outside)
+    (outside / "astra.yaml").mkdir()
     with pytest.raises(api.NoAnalysisError, match="no astra.yaml"):
-        api.validate(tmp_path)
+        api.validate(outside)
     with pytest.raises(api.NoAnalysisError, match="isn't a folder"):
-        api.validate(tmp_path / "missing")
+        api.validate(outside / "missing")
 
 
-def test_a_symlinked_astra_yaml_is_no_analysis(tmp_path: Path) -> None:
-    """A symlink is never followed."""
-    (git_init(tmp_path) / "elsewhere.yaml").write_text(MINIMAL)
-    (tmp_path / "astra.yaml").symlink_to("elsewhere.yaml")
+def test_a_symlinked_astra_yaml_is_no_analysis(outside: Path) -> None:
+    """A symlink is never followed: outside a repository, there is no analysis."""
+    (outside / "elsewhere.yaml").write_text(MINIMAL)
+    (outside / "astra.yaml").symlink_to("elsewhere.yaml")
     with pytest.raises(api.NoAnalysisError, match="no astra.yaml"):
-        api.validate(tmp_path)
+        api.validate(outside)
 
 
 # --- astra-spec's examples, and a worked example ---
 
 
-EXAMPLES = sorted(path.parent for path in (SPEC / "examples").glob("**/astra.yaml"))
+EXAMPLES = sorted(path.parent for path in (SPEC / "examples").glob("*/astra.yaml"))
+"""Each example at its top: a sub-analysis of one, such as `iris_pipeline/classification`, is
+validated with it."""
 
 
 def test_the_examples_are_found() -> None:
-    assert len(EXAMPLES) == 4
+    assert len(EXAMPLES) == 2
 
 
 @pytest.fixture(scope="module")

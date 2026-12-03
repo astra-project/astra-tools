@@ -1,16 +1,16 @@
 """The resolved analysis (`api.resolve`): its analyses under their keys, each element under its
-ref, each universe's selection and what each evidence cites; the planned results, each after
-what it reads, with their ids, places, what each entry reads and their commands as they run; the
+ref, each universe's selection and what each evidence cites; the results, each after what it
+reads, with their ids, places, what each entry reads and their commands as they run; the
 results that aren't built from the working tree alone, which have no command; what the model
 notes; and the model as JSON.
 
 The stacks are a worked example; astra-spec's `examples/iris_pipeline`; `output5` reading
-`subanalysis` and `upstream`, a remote, in three universes, where `upstream`'s own `v1` drives
-its `inner`, with an output of every placeholder; a sub-analysis, driving, whose paths climb out
-of its folder; an analysis with a declaration no key drives, whose outputs nothing reads; `inner`
-reached through `inner` and `stage.inner`; analyses reached by chains of one length; an analysis
-from a commit, read pinned and built once; an analysis with every optional field and one with
-none; and one with each note a stack read as the root is can have.
+`subanalysis` and `upstream`, a remote, in two universes, where `upstream`'s own `v1` sets its
+`inner`'s decision, with an output of every placeholder; a sub-analysis, resolved from its own
+folder, whose paths climb out of it; an analysis whose sub-analyses' outputs nothing reads;
+`inner` reached through `inner` and `stage.inner`; analyses reached by chains of one length;
+an analysis from a commit, read pinned and with one result; an analysis with every optional
+field and one with none; and one with each note a stack read as the root is can have.
 """
 
 from __future__ import annotations
@@ -27,16 +27,13 @@ import pytest
 from astra import api
 from tests.conftest import MINIMAL, analysis, by_url, git, git_init, owner, repository
 from tests.spec import SPEC
-from tests.test_planned import PINNING, ROOT, UPSTREAM
+from tests.stacks import PINNING, ROOT, UPSTREAM
 from tests.test_validate import WORKED_EXAMPLE
 
 
 def results(analysis: api.ResolvedAnalysis) -> list[tuple[str, str]]:
-    """Each result, in the order resolved: the key of the analysis it belongs to, and its
-    addresses."""
-    return [
-        (owner(analysis, r).key, ", ".join(p.address for p in r.places)) for r in analysis.results
-    ]
+    """Each result, in the order resolved: the key of the analysis it belongs to, and its id."""
+    return [(owner(analysis, result).key, result.id) for result in analysis.results]
 
 
 def each_after_what_it_reads(analysis: api.ResolvedAnalysis) -> bool:
@@ -75,7 +72,7 @@ def made_with(analysis: api.ResolvedAnalysis, result: api.Result) -> dict[str, s
     }
     decisions = outputs[result.output].decisions
     if result.universe is None:
-        assert decisions == ()  # an output built once lists no decisions
+        assert decisions == ()  # an output with one result lists no decisions
         return {}
     selection = universes[result.universe].selection
     return {decision: selection[decision] for decision in decisions}
@@ -108,19 +105,19 @@ def test_the_worked_example_plans_its_three_results_at_their_places(worked: Path
             "output1#u1",
             "outputs.output1",
             "universes.u1",
-            [("output1#u1", ".astra/records/u1/output1.json", "results/u1/output1.json")],
+            [("output1#u1", ".astra/records/u1/output1.json.json", "results/u1/output1.json")],
         ),
         (
             "output1#u2",
             "outputs.output1",
             "universes.u2",
-            [("output1#u2", ".astra/records/u2/output1.json", "results/u2/output1.json")],
+            [("output1#u2", ".astra/records/u2/output1.json.json", "results/u2/output1.json")],
         ),
         (
             "output2",
             "outputs.output2",
             None,
-            [("output2", ".astra/records/output2.json", "results/output2.csv")],
+            [("output2", ".astra/records/output2.csv.json", "results/output2.csv")],
         ),
     ]
     assert each_after_what_it_reads(analysis)
@@ -165,8 +162,8 @@ def test_the_head_is_the_commit_the_repository_is_on(tmp_path: Path) -> None:
     assert api.resolve(folder).head == api.status(folder).head != first
 
 
-def test_a_planned_result_pickles_by_itself(worked: Path) -> None:
-    """A planned result is plain data, which a runner can hand to another process. It names
+def test_a_result_pickles_by_itself(worked: Path) -> None:
+    """A result is plain data, which a runner can hand to another process. It names
     what it reads by id, which the model's results are looked up by, so its pickle holds nothing
     of the results it reads. The whole model pickles too."""
     analysis = api.resolve(worked)
@@ -199,19 +196,19 @@ def test_each_result_has_its_places_and_its_command_filled_in(worked: Path) -> N
     assert shown == [
         (
             "output1#u1",
-            ".astra/records/u1/output1.json",
+            ".astra/records/u1/output1.json.json",
             "results/u1/output1.json",
             "python src/output1.py 'data/input1.csv' 'a' 'results/u1/output1.json'",
         ),
         (
             "output1#u2",
-            ".astra/records/u2/output1.json",
+            ".astra/records/u2/output1.json.json",
             "results/u2/output1.json",
             "python src/output1.py 'data/input1.csv' 'b' 'results/u2/output1.json'",
         ),
         (
             "output2",
-            ".astra/records/output2.json",
+            ".astra/records/output2.csv.json",
             "results/output2.csv",
             "python src/output2.py 'results/u1/output1.json' 'results/u2/output1.json' "
             "'results/output2.csv'",
@@ -235,15 +232,15 @@ IRIS = {
     ("", "classification.predictions#mlp_svm"),
     ("", "feature_extraction.features#baseline"),
     ("", "feature_extraction.features#mlp_svm"),
+    ("", "feature_extraction.feature_plot#baseline"),
+    ("", "feature_extraction.feature_plot#mlp_svm"),
 }
-"""The planned results of `examples/iris_pipeline`: the root's outputs, `iris_data` and
-`comparison` built once and the others in each of its universes; what `summary` and
-`comparison` read, `classification`'s `accuracy` and, through it, `predictions`, in each
-universe; and what `predictions` reads, `feature_extraction`'s `features` and the root's own
-`split`. The root's universes drive both stages, so each result built in them is the root's,
-named through the one driven declaration to its analysis: `classification.feature_extraction`
-and the stages' `iris: {path: ..}` aren't driven and add no name. `iris_data` is read by `split`
-and, as `iris.iris_data`, by `features`; `feature_plot`, which nothing reads, isn't planned."""
+"""The results of `examples/iris_pipeline`: the root's outputs, `iris_data` and `comparison` with
+one result and the others with a result in each of its universes; and the stages' outputs, each
+in each universe, `feature_plot`, which nothing reads, too. Each result per universe is the
+top's, its address from the top through its output's analysis's key, whichever declarations
+reach it: `classification.feature_extraction` and the stages' `iris: {path: ..}` add no name.
+`iris_data` is read by `split` and, as `iris.iris_data`, by `features`."""
 
 
 def test_iris_pipeline_plans_with_its_results_names_and_owners(tmp_path: Path) -> None:
@@ -257,7 +254,7 @@ def test_iris_pipeline_plans_with_its_results_names_and_owners(tmp_path: Path) -
     assert (features.output, runs_in(analysis, features), features.places[0].file_path) == (
         "feature_extraction.outputs.features",
         "feature_extraction",
-        "results/mlp_svm/feature_extraction.features.npy",
+        "feature_extraction/results/mlp_svm/features.npy",
     )
     assert made_with(analysis, features) == {
         "feature_extraction.decisions.method": "mlp_encoder",
@@ -270,9 +267,9 @@ def test_iris_pipeline_plans_with_its_results_names_and_owners(tmp_path: Path) -
         api.Source("iris.split", result="split#mlp_svm"),
     )
     assert predictions.command == (
-        "python src/classify.py --features ../results/mlp_svm/feature_extraction.features.npy "
+        "python src/classify.py --features ../feature_extraction/results/mlp_svm/features.npy "
         "--split ../results/mlp_svm/split.json --classifier svm "
-        "--out ../results/mlp_svm/classification.predictions.csv"
+        "--out results/mlp_svm/predictions.csv"
     )
 
 
@@ -325,13 +322,14 @@ def pinning(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def test_output5s_three_pins_read_three_results_each_in_its_owners_folder(pinning: Path) -> None:
-    """`subanalysis.output1#u1` reads the root's result, named `subanalysis.output1`;
-    `upstream.output1#upstream_u1` and `#v1` read `upstream`'s own, in its tree at its commit,
-    under its universes' own ids; `upstream.inner.output2#upstream_v1` reads `inner`'s `output2`
-    as `upstream`'s `v1` builds it, through `inner: {path: inner}`, named `inner.output2` there,
-    in `inner`'s folder. Each is a result from a commit, with no command. A result that belongs
-    to another analysis than the driving one has that analysis's key before its address, in its
-    id."""
+    """`subanalysis.output1#u1` reads the root's result, kept in `subanalysis`'s folder;
+    `upstream.output1#v1` reads `upstream`'s own, in its tree at its commit, under its universe's
+    own id; `upstream.inner.output2#v1` reads `inner`'s `output2` in `upstream`'s `v1`, kept in
+    `inner`'s folder, its address from `upstream` `inner.output2#v1`. Both of `upstream`'s are
+    results from a commit, with no command. Each id is the result's pinned address from the
+    top. Every output of the
+    working tree has its results, `subanalysis`'s `unread` and `inner`'s `output2`, which nothing
+    reads, too; of `upstream`'s, only those the working tree reads."""
     analysis = api.resolve(pinning)
     assert set(results(analysis)) == {
         ("", "output1#u1"),
@@ -341,9 +339,12 @@ def test_output5s_three_pins_read_three_results_each_in_its_owners_folder(pinnin
         ("", "output5"),
         ("", "subanalysis.output1#u1"),
         ("", "subanalysis.output1#u2"),
-        ("upstream", "output1#u1"),
-        ("upstream", "output1#v1"),
-        ("upstream", "inner.output2#v1"),
+        ("", "subanalysis.unread#u1"),
+        ("", "subanalysis.unread#u2"),
+        ("", "subanalysis.inner.output2#u1"),
+        ("", "subanalysis.inner.output2#u2"),
+        ("upstream", "upstream.output1#v1"),
+        ("upstream", "upstream.inner.output2#v1"),
     }
     assert each_after_what_it_reads(analysis)
     found = by_id(analysis)
@@ -355,37 +356,38 @@ def test_output5s_three_pins_read_three_results_each_in_its_owners_folder(pinnin
         "output5",
         "subanalysis.output1#u1",
         "subanalysis.output1#u2",
-        "upstream:output1#u1",
-        "upstream:output1#v1",
-        "upstream:inner.output2#v1",
+        "subanalysis.unread#u1",
+        "subanalysis.unread#u2",
+        "subanalysis.inner.output2#u1",
+        "subanalysis.inner.output2#u2",
+        "upstream.output1#v1",
+        "upstream.inner.output2#v1",
     }
     output5 = found["output5"]
     assert output5.inputs == (
         api.Source("subanalysis.output1#u1", result="subanalysis.output1#u1"),
-        api.Source("upstream.output1#upstream_u1", result="upstream:output1#u1"),
-        api.Source("upstream.output1#v1", result="upstream:output1#v1"),
-        api.Source("upstream.inner.output2#upstream_v1", result="upstream:inner.output2#v1"),
+        api.Source("upstream.output1#v1", result="upstream.output1#v1"),
+        api.Source("upstream.inner.output2#v1", result="upstream.inner.output2#v1"),
     )
     reads = [found[read.result] for read in output5.inputs if read.result is not None]
-    assert [owner(analysis, result).key for result in reads] == [
-        "",
-        "upstream",
-        "upstream",
-        "upstream",
-    ]
+    assert [owner(analysis, result).key for result in reads] == ["", "upstream", "upstream"]
     assert [result.places[0].file_path for result in reads] == [
-        "results/u1/subanalysis.output1.json",
-        "results/u1/output1.json",
+        "subanalysis/results/u1/output1.json",
         "results/v1/output1.json",
-        "results/v1/inner.output2.json",
+        "inner/results/v1/output2.json",
     ]
     assert [result.places[0].record_path for result in reads] == [
-        ".astra/records/u1/subanalysis.output1.json",
-        ".astra/records/u1/output1.json",
-        ".astra/records/v1/output1.json",
-        ".astra/records/v1/inner.output2.json",
+        "subanalysis/.astra/records/u1/output1.json.json",
+        ".astra/records/v1/output1.json.json",
+        "inner/.astra/records/v1/output2.json.json",
     ]
-    inner = reads[3]
+    assert [result.places[0].address for result in reads] == [
+        "output1#u1",
+        "output1#v1",
+        "output2#v1",
+    ]
+    assert reads[1].command is None
+    inner = reads[2]
     assert (inner.output, inner.universe) == (
         "upstream.inner.outputs.output2",
         "upstream.universes.v1",
@@ -409,22 +411,22 @@ def test_each_placeholder_is_filled_with_what_its_result_gives(pinning: Path) ->
     relative = {"input1": "data/input1.csv", "pinned": "results/u1/output1.json"}
     assert found["output3#u1"].command == template % {
         **relative,
-        "sub": "results/u1/subanalysis.output1.json",
+        "sub": "subanalysis/results/u1/output1.json",
         "option": "a",
         "output": "results/u1/output3.csv",
     }
     assert found["output3#u2"].command == template % {
         **relative,
-        "sub": "results/u2/subanalysis.output1.json",
+        "sub": "subanalysis/results/u2/output1.json",
         "option": "b",
         "output": "results/u2/output3.csv",
     }
 
 
-def test_a_driven_analysiss_recipe_runs_in_its_own_folder(pinning: Path) -> None:
-    """`subanalysis`'s recipe, built in the root's `u1`, runs in `subanalysis`'s folder and reads
-    its own input there, and writes into the root's results: its command gives each path from
-    that folder."""
+def test_a_sub_analysiss_recipe_runs_in_its_own_folder(pinning: Path) -> None:
+    """`subanalysis`'s recipe, in the root's `u1`, runs in `subanalysis`'s folder, reads its own
+    input there, and writes its result beside it, into its own results: its command gives each
+    path from that folder."""
     analysis = api.resolve(pinning)
     built = by_id(analysis)["subanalysis.output1#u1"]
     assert (built.output, runs_in(analysis, built)) == (
@@ -435,16 +437,13 @@ def test_a_driven_analysiss_recipe_runs_in_its_own_folder(pinning: Path) -> None
     assert by_key(analysis)["subanalysis"].inputs == (
         api.Input("subanalysis.inputs.input1", "subanalysis/data/input1.csv"),
     )
-    assert built.command == (
-        "python src/output1.py 'data/input1.csv' 'a' '../results/u1/subanalysis.output1.json'"
-    )
+    assert built.command == "python src/output1.py 'data/input1.csv' 'a' 'results/u1/output1.json'"
 
 
 def test_each_element_has_a_ref_under_its_analysiss_key(pinning: Path) -> None:
     """A ref is the key of the element's analysis, the collection its file writes it in, and
     its id, and names the element whichever address a file spells it by: `unread`'s
-    `inner.decision2` is `subanalysis.inner.decisions.decision2`. An analysis's universes are
-    its own: an import, which selects nothing, isn't one."""
+    `inner.decision2` is `subanalysis.inner.decisions.decision2`."""
     analysis = api.resolve(pinning)
     root, sub, inner, up, _ = analysis.analyses
     assert (root.key, sub.key, inner.key, up.key) == (
@@ -494,16 +493,24 @@ def test_each_element_has_a_ref_under_its_analysiss_key(pinning: Path) -> None:
     }
 
 
-def test_a_universes_selection_is_by_ref_with_its_own_analysis_driving(pinning: Path) -> None:
-    """Each universe gives the option it selects for each decision it uses, by the decision's
-    ref: the root's set `subanalysis`'s decision, and `upstream`'s own set its `inner`'s, which
-    its `unread` lists. Every result is made with an option for each decision its output lists,
-    found in its universe's selection."""
+def test_a_universes_selection_is_by_ref(pinning: Path) -> None:
+    """Each universe gives the option it selects for each decision, as the specification gives
+    them, by the decision's ref: the root's set `subanalysis`'s and `inner`'s decisions, and
+    `upstream`'s own set its `inner`'s. Every result is made with an option for each decision
+    its output lists, found in its universe's selection."""
     analysis = api.resolve(pinning)
     root, up = analysis.analyses[0], by_key(analysis)["upstream"]
     assert {universe.ref: dict(universe.selection) for universe in root.universes} == {
-        "universes.u1": {"decisions.decision1": "a", "subanalysis.decisions.decision1": "a"},
-        "universes.u2": {"decisions.decision1": "b", "subanalysis.decisions.decision1": "b"},
+        "universes.u1": {
+            "decisions.decision1": "a",
+            "subanalysis.decisions.decision1": "a",
+            "subanalysis.inner.decisions.decision2": "a",
+        },
+        "universes.u2": {
+            "decisions.decision1": "b",
+            "subanalysis.decisions.decision1": "b",
+            "subanalysis.inner.decisions.decision2": "b",
+        },
     }
     assert {universe.ref: dict(universe.selection) for universe in up.universes} == {
         "upstream.universes.u1": {
@@ -523,9 +530,18 @@ def test_a_universes_selection_is_by_ref_with_its_own_analysis_driving(pinning: 
         "output5": {},
         "subanalysis.output1#u1": {"subanalysis.decisions.decision1": "a"},
         "subanalysis.output1#u2": {"subanalysis.decisions.decision1": "b"},
-        "upstream:output1#u1": {"upstream.decisions.decision1": "a"},
-        "upstream:output1#v1": {"upstream.decisions.decision1": "b"},
-        "upstream:inner.output2#v1": {"upstream.inner.decisions.decision2": "a"},
+        "subanalysis.unread#u1": {
+            "subanalysis.decisions.decision1": "a",
+            "subanalysis.inner.decisions.decision2": "a",
+        },
+        "subanalysis.unread#u2": {
+            "subanalysis.decisions.decision1": "b",
+            "subanalysis.inner.decisions.decision2": "b",
+        },
+        "subanalysis.inner.output2#u1": {"subanalysis.inner.decisions.decision2": "a"},
+        "subanalysis.inner.output2#u2": {"subanalysis.inner.decisions.decision2": "b"},
+        "upstream.output1#v1": {"upstream.decisions.decision1": "b"},
+        "upstream.inner.output2#v1": {"upstream.inner.decisions.decision2": "a"},
     }
 
 
@@ -585,56 +601,53 @@ def reads_parent(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return repository(tmp_path_factory.mktemp("reads_parent"), files)
 
 
-def test_the_models_paths_are_from_the_driving_analysiss_folder(reads_parent: Path) -> None:
-    """Every path of the model is from the folder of the driving analysis, wherever that is in
-    its repository: with `stage` driving, its own files are named from its folder,
-    which is `.`, and its parent's, the analysis above it, climb out of it, as does the folder
-    its parent's result runs in. A note's location isn't such a path: the note on `#u1`, which
-    names the parent's `u1` as `stage` has none, names `stage`'s file from the top of the
-    repository, as a validator's does. The parent declares the driving analysis back, whose key
-    is "", and its finding cites `stage.output3`'s one result."""
+def test_the_models_paths_are_from_the_top_whatever_folder_is_given(reads_parent: Path) -> None:
+    """The analysis is the one at the top of the repository, from `stage`'s folder as from the
+    top, and every path of the model is from the top: `stage`'s files are named from it, as is
+    the folder its result runs in, from which its command's paths climb back to the top's.
+    `stage` declares the top back, whose key is "", and the top's finding cites
+    `stage.output3`'s one result. Nothing is noted."""
     analysis = api.resolve(reads_parent / "stage")
-    driving, parent = analysis.analyses
+    assert analysis == api.resolve(reads_parent)
+    top, stage = analysis.analyses
     assert [(each.key, each.folder, dict(each.declares)) for each in analysis.analyses] == [
-        ("", ".", {"parent": "parent"}),
-        ("parent", "..", {"stage": ""}),
+        ("", ".", {"stage": "stage"}),
+        ("stage", "stage", {"parent": ""}),
     ]
-    assert driving.inputs == (api.Input("inputs.input3", "data/input3.csv"),)
-    assert parent.inputs == (api.Input("parent.inputs.input1", "../data/input1.csv"),)
-    (finding,) = parent.findings
+    assert top.inputs == (api.Input("inputs.input1", "data/input1.csv"),)
+    assert stage.inputs == (api.Input("stage.inputs.input3", "stage/data/input3.csv"),)
+    (finding,) = top.findings
     assert (finding.ref, [evidence.cites for evidence in finding.evidence]) == (
-        "parent.findings.insight1",
-        [("output3",)],
+        "findings.insight1",
+        [("stage.output3",)],
     )
     assert [
         (r.id, r.places[0].record_path, r.places[0].file_path, runs_in(analysis, r), r.command)
         for r in analysis.results
     ] == [
         (
-            "parent:output1#u1",
-            "../.astra/records/u1/output1.json",
-            "../results/u1/output1.json",
-            "..",
+            "output1#u1",
+            ".astra/records/u1/output1.json.json",
+            "results/u1/output1.json",
+            ".",
             "python src/output1.py 'data/input1.csv' 'a' 'results/u1/output1.json'",
         ),
         (
-            "output3",
-            ".astra/records/output3.json",
-            "results/output3.csv",
-            ".",
+            "stage.output3",
+            "stage/.astra/records/output3.csv.json",
+            "stage/results/output3.csv",
+            "stage",
             "python src/output3.py 'data/input3.csv' '../data/input1.csv' "
             "'../results/u1/output1.json' 'results/output3.csv'",
         ),
     ]
-    assert [(note.code, note.location.file, note.location.pointer) for note in analysis.notes] == [
-        ("FALLBACK_PIN", "stage/astra.yaml", "/outputs/output3/inputs/2")
-    ]
+    assert analysis.notes == ()
 
 
-# --- A declaration no key drives ---
+# --- Outputs nothing reads ---
 
 
-UNDRIVEN = """\
+THROUGH_STAGE = """\
 spec_version: "0.1.0"
 analyses:
   stage: {path: stage}
@@ -649,12 +662,11 @@ outputs:
     recipe:
       command: python make.py '{decisions.decision1}' '{output}'
 universes:
-  u1: {decisions: {decision1: a}}
-  u2: {decisions: {decision1: b}}
+  u1: {decisions: {decision1: a, stage.lone.d: a}}
+  u2: {decisions: {decision1: b, stage.lone.d: b}}
 """
-"""A root whose universes drive `stage`, which has no decisions to set, and set no key
-through `stage.lone`; nothing they plan uses `lone`'s decision, so they drive `lone` too, with
-nothing to set (Elements)."""
+"""A root declaring `stage`, which has no decisions and declares `lone`: its universes set
+`lone`'s `d` through `stage`, though nothing of the root reads what `lone` makes."""
 
 READS_LONE = """\
 spec_version: "0.1.0"
@@ -683,27 +695,27 @@ outputs:
     recipe:
       command: python make.py '{decisions.d}' '{output}'
 """
-"""An analysis whose `out`, listing its decision `d`, is built per universe."""
+"""An analysis whose `out`, listing its decision `d`, has results per universe."""
 
 
-def test_outputs_nothing_planned_reads_break_no_rule_and_have_no_result(tmp_path: Path) -> None:
-    """The root's universes drive `stage` and, through it, `lone`, as nothing they plan uses
-    `lone`'s `d` (Elements), so they set it nowhere. `stage.lone.out` lists `d`, and
-    `stage.reader` reads `lone.out`, but nothing planned reads either, so the stack breaks no
-    rule: only the root's own `output1` is planned, and each of the two is noted. `lone`, which
-    only `stage` declares, is known by the chain through it, and its folder isn't `stage`'s."""
-    files = {"astra.yaml": UNDRIVEN, "stage/astra.yaml": READS_LONE, "lone/astra.yaml": LONE}
+def test_outputs_nothing_reads_break_no_rule_and_have_their_results(tmp_path: Path) -> None:
+    """`stage.lone.out` lists `d`, and `stage.reader` reads `lone.out`, and nothing reads
+    either: the stack breaks no rule, and each has a result in each of the top's universes,
+    after what it reads, with nothing noted. `lone`, which only `stage` declares, is known by the
+    chain through it, and its folder isn't `stage`'s."""
+    files = {"astra.yaml": THROUGH_STAGE, "stage/astra.yaml": READS_LONE, "lone/astra.yaml": LONE}
     top = repository(tmp_path, files)
     assert api.validate(top).diagnostics == ()
     analysis = api.resolve(top)
-    assert results(analysis) == [("", "output1#u1"), ("", "output1#u2")]
-    assert [
-        (note.code, note.level, note.location.file, note.location.pointer)
-        for note in analysis.notes
-    ] == [
-        ("UNPLANNED_OUTPUT", "note", "stage/astra.yaml", "/outputs/reader"),
-        ("UNPLANNED_OUTPUT", "note", "lone/astra.yaml", "/outputs/out"),
+    assert results(analysis) == [
+        ("", "output1#u1"),
+        ("", "output1#u2"),
+        ("", "stage.lone.out#u1"),
+        ("", "stage.reader#u1"),
+        ("", "stage.lone.out#u2"),
+        ("", "stage.reader#u2"),
     ]
+    assert analysis.notes == ()
     assert [(each.key, each.folder, dict(each.declares)) for each in analysis.analyses] == [
         ("", ".", {"stage": "stage"}),
         ("stage", "stage", {"lone": "stage.lone"}),
@@ -714,7 +726,7 @@ def test_outputs_nothing_planned_reads_break_no_rule_and_have_no_result(tmp_path
     ]
 
 
-# --- A result with two names ---
+# --- A result reached through two chains ---
 
 
 INNER = """\
@@ -777,11 +789,13 @@ outputs:
 """
 
 
-def test_a_result_reached_through_two_chains_has_a_place_for_each_name(tmp_path: Path) -> None:
-    """`inner`'s `output1` is made once in each universe, and placed and recorded under
-    `inner.output1` and `stage.inner.output1`: one result, named by its first address, with a
-    place for each name. Whichever chain an entry names it by, it reads that one result, and
-    the command is filled with the bytes at its first place, where a recipe writes it too."""
+def test_a_result_reached_through_two_chains_has_one_place_in_its_outputs_folder(
+    tmp_path: Path,
+) -> None:
+    """`inner`'s `output1` is made once in each universe, and kept in its own folder: one
+    result, its id through its analysis's key, `inner`, the shorter chain, with one place.
+    Whichever chain an entry names it by, it reads that one result, and the command is filled
+    with the bytes at its place, where a recipe writes it too."""
     files = {"astra.yaml": PAIR, "stage/astra.yaml": STAGE, "stage/inner/astra.yaml": INNER}
     top = repository(tmp_path, files)
     analysis = api.resolve(top)
@@ -789,37 +803,32 @@ def test_a_result_reached_through_two_chains_has_a_place_for_each_name(tmp_path:
     inner = found["inner.output1#u1"]
     assert [(place.address, place.record_path, place.file_path) for place in inner.places] == [
         (
-            "inner.output1#u1",
-            ".astra/records/u1/inner.output1.json",
-            "results/u1/inner.output1.json",
-        ),
-        (
-            "stage.inner.output1#u1",
-            ".astra/records/u1/stage.inner.output1.json",
-            "results/u1/stage.inner.output1.json",
+            "output1#u1",
+            "stage/inner/.astra/records/u1/output1.json.json",
+            "stage/inner/results/u1/output1.json",
         ),
     ]
     assert "stage.inner.output1#u1" not in found
-    assert inner.command == "python make.py 'a' '../../results/u1/inner.output1.json'"
+    assert inner.command == "python make.py 'a' 'results/u1/output1.json'"
     assert {
         id_: (found[id_].inputs, found[id_].command)
         for id_ in ("through_inner#u1", "through_stage#u1", "stage.staged#u1")
     } == {
         "through_inner#u1": (
             (api.Source("inner.output1", result="inner.output1#u1"),),
-            "python make.py 'results/u1/inner.output1.json' 'results/u1/through_inner.json'",
+            "python make.py 'stage/inner/results/u1/output1.json' 'results/u1/through_inner.json'",
         ),
         "through_stage#u1": (
             (api.Source("stage.inner.output1", result="inner.output1#u1"),),
-            "python make.py 'results/u1/inner.output1.json' 'results/u1/through_stage.json'",
+            "python make.py 'stage/inner/results/u1/output1.json' 'results/u1/through_stage.json'",
         ),
         "stage.staged#u1": (
             (api.Source("inner.output1", result="inner.output1#u1"),),
-            "python make.py '../results/u1/inner.output1.json' '../results/u1/stage.staged.json'",
+            "python make.py 'inner/results/u1/output1.json' 'results/u1/staged.json'",
         ),
     }
-    # The validator says a result has two names (`RESULT_IN_TWO_PLACES`); no note repeats it.
-    assert {d.code for d in api.validate(top).diagnostics} == {"RESULT_IN_TWO_PLACES"}
+    # Nothing says the result is reached through two chains: no diagnostic, and no note.
+    assert api.validate(top).diagnostics == ()
     assert analysis.notes == ()
 
 
@@ -868,7 +877,8 @@ def test_a_decision_an_output_lists_under_two_addresses_is_one_of_its_decisions(
         inputs=(api.AuthoredReference("inner.output1", "inner.outputs.output1"),),
     )
     assert by_id(analysis)["through_inner#u2"].command == (
-        "python make.py 'results/u2/inner.output1.json' 'b' 'b' 'results/u2/through_inner.json'"
+        "python make.py 'stage/inner/results/u2/output1.json' 'b' 'b' "
+        "'results/u2/through_inner.json'"
     )
 
 
@@ -909,7 +919,7 @@ def test_among_chains_of_one_length_a_key_is_the_first_in_alphabetical_order(
     """`shared` is reached by `b` and by `a`, and `z` by `y.z` and by `x.z`: each is known by the
     first in alphabetical order, whatever order its file declares them in, and by that key
     wherever it is named: in `declares`, in a ref, and before the address of a result that
-    belongs to it. The analyses come by key, the driving one first."""
+    belongs to it. The analyses come by key, the one at the top first."""
     files = {
         "astra.yaml": TIES,
         "shared/astra.yaml": MINIMAL,
@@ -928,13 +938,15 @@ def test_among_chains_of_one_length_a_key_is_the_first_in_alphabetical_order(
         ("y", "y", {"z": "x.z"}),
     ]
     assert [(result.id, result.output) for result in analysis.results] == [
-        ("a:result", "a.outputs.result"),
-        ("x.z:result", "x.z.outputs.result"),
+        ("a.result", "a.outputs.result"),
+        ("x.z.result", "x.z.outputs.result"),
         ("result", "outputs.result"),
+        ("y.result", "y.outputs.result"),
+        ("x.result", "x.outputs.result"),
     ]
     assert analysis.results[2].inputs == (
-        api.Source("b.result", result="a:result"),
-        api.Source("y.z.result", result="x.z:result"),
+        api.Source("b.result", result="a.result"),
+        api.Source("y.z.result", result="x.z.result"),
     )
     assert analysis.results[2].command == (
         "python make.py shared/results/result.json z/results/result.json 'results/result.json'"
@@ -983,9 +995,9 @@ outputs:
     recipe:
       command: python make.py '{output}'
 """
-"""A root that reads `lib`, its own folder at a commit where it held `LIB`, only as `lib` builds
-it: its `out` pinned to `lib`'s own `v1`, and its `once`, built once; and `alone`, which reads
-nothing. Nothing at a commit is driven, so no universe of the root sets `lib`'s decisions."""
+"""A root that reads `lib`, its own folder at a commit where it held `LIB`, only in `lib`'s own
+universes: its `out` pinned to `lib`'s own `v1`, and its `once`, with one result; and `alone`,
+which reads nothing. No universe of the root sets `lib`'s decisions."""
 
 
 TABLES = """\
@@ -1000,25 +1012,25 @@ outputs:
     recipe:
       command: python make.py '{inputs.table}' '{output}'
 """
-"""An analysis with an input, and an output built once that reads it."""
+"""An analysis with an input, and an output with one result that reads it."""
 
 READS_TABLES = """\
 spec_version: "0.1.0"
 analyses:
-  lib: {path: ../lib, commit: "%s"}
+  old: {path: .., commit: "%s"}
 inputs:
   own: {path: data/own.csv}
 outputs:
   reads_input:
     type: metric
     format: json
-    inputs: [lib.table, own]
+    inputs: [old.lib.table, own]
     recipe:
       command: python make.py {inputs} '{output}'
   reads_result:
     type: metric
     format: json
-    inputs: [lib.once]
+    inputs: [old.lib.once]
     recipe:
       command: python make.py {inputs} '{output}'
   alone:
@@ -1029,59 +1041,73 @@ outputs:
       command: python make.py {inputs} '{output}'
 """
 """An analysis in a folder below its repository's top, which reads an input and a result of
-`lib`, beside it, at a commit, and an input of its own."""
+`lib`, beside it, at a commit, through `old`, the top at that commit, which declares `lib`; and
+an input of its own."""
+
+CITES_SUB = """\
+spec_version: "0.1.0"
+analyses:
+  sub: {path: sub}
+findings:
+  insight1:
+    claim: The analysis in `sub` reads `lib` at a commit.
+    evidence: [{artifact: sub.reads_input}, {artifact: sub.reads_result}, {artifact: sub.alone}]
+"""
+"""The top of a repository that declares `sub` (`READS_TABLES`), and whose finding cites each
+of its outputs."""
 
 
 def test_a_result_that_reads_a_file_at_a_commit_has_no_command(tmp_path: Path) -> None:
     """A file of an analysis read at a commit is no file of the working tree: `lib`'s input and
-    its result are in that commit's tree, their paths from the top of its repository, whichever
-    folder the driving analysis is in, as is `lib`'s folder. A result that reads either isn't
-    built from the working tree alone and has no command, beside one that reads the driving
-    analysis's own input, from its folder."""
+    its result are in that commit's tree, their paths from the top of its repository, as is
+    `lib`'s folder. A result that reads either isn't built from the working tree alone and has
+    no command, beside one that reads `sub`'s own input, from `sub`'s folder."""
     files = {
-        "astra.yaml": 'spec_version: "0.1.0"\n',
+        "astra.yaml": 'spec_version: "0.1.0"\nanalyses: {lib: {path: lib}}\n',
         "lib/astra.yaml": TABLES,
         "lib/data/table.csv": "1\n",
-        "sub/astra.yaml": MINIMAL,
         "sub/data/own.csv": "2\n",
     }
     top = repository(tmp_path, files)
     commit = git(top, "rev-parse", "HEAD").strip()
-    repository(top, {"sub/astra.yaml": READS_TABLES % commit})
+    repository(top, {"astra.yaml": CITES_SUB, "sub/astra.yaml": READS_TABLES % commit})
     assert api.validate(top / "sub").diagnostics == ()
     analysis = api.resolve(top / "sub")
-    driving, lib = analysis.analyses
-    assert (driving.folder, driving.commit, driving.inputs) == (
-        ".",
+    sub, lib = by_key(analysis)["sub"], by_key(analysis)["sub.old.lib"]
+    assert (sub.folder, sub.commit, sub.inputs) == (
+        "sub",
         None,
-        (api.Input("inputs.own", "data/own.csv"),),
+        (api.Input("sub.inputs.own", "sub/data/own.csv"),),
     )
-    assert (lib.key, lib.folder, lib.commit, lib.inputs) == (
-        "lib",
+    assert (lib.folder, lib.commit, lib.inputs) == (
         "lib",
         api.Commit(commit),
-        (api.Input("lib.inputs.table", "lib/data/table.csv"),),
+        (api.Input("sub.old.lib.inputs.table", "lib/data/table.csv"),),
     )
     assert {result.id: (result.inputs, result.command) for result in analysis.results} == {
-        "reads_input": (
+        "sub.reads_input": (
             (
-                api.Source("lib.table", input="lib.inputs.table"),
-                api.Source("own", input="inputs.own"),
+                api.Source("old.lib.table", input="sub.old.lib.inputs.table"),
+                api.Source("own", input="sub.inputs.own"),
             ),
             None,
         ),
-        "lib:once": ((api.Source("table", input="lib.inputs.table"),), None),
-        "reads_result": ((api.Source("lib.once", result="lib:once"),), None),
-        "alone": (
-            (api.Source("own", input="inputs.own"),),
+        "sub.old.lib.once": ((api.Source("table", input="sub.old.lib.inputs.table"),), None),
+        "sub.reads_result": ((api.Source("old.lib.once", result="sub.old.lib.once"),), None),
+        "sub.alone": (
+            (api.Source("own", input="sub.inputs.own"),),
             "python make.py data/own.csv 'results/alone.json'",
         ),
     }
-    assert by_id(analysis)["lib:once"].places == (
-        api.Place("once", "lib/.astra/records/once.json", "lib/results/once.json"),
+    assert by_id(analysis)["sub.old.lib.once"].places == (
+        api.Place("once", "lib/.astra/records/once.json.json", "lib/results/once.json"),
     )
-    assert by_id(analysis)["reads_result"].places == (
-        api.Place("reads_result", ".astra/records/reads_result.json", "results/reads_result.json"),
+    assert by_id(analysis)["sub.reads_result"].places == (
+        api.Place(
+            "reads_result",
+            "sub/.astra/records/reads_result.json.json",
+            "sub/results/reads_result.json",
+        ),
     )
 
 
@@ -1115,27 +1141,6 @@ def test_each_output_carries_what_its_recipe_asks_for(tmp_path: Path) -> None:
     assert default.resources is None
     assert own.resources == api.Resources(cpus=0.5, memory="4GB", gpus=1)
     assert [result.output for result in analysis.results] == ["outputs.default", "outputs.own"]
-
-
-def test_a_pin_that_names_another_analysiss_universe_by_the_fallback_is_noted(
-    pinning: Path,
-) -> None:
-    """The root's `upstream.output1#v1` names `upstream`'s `v1` only because the root's file has
-    no universe `v1`, so adding one would change what it names. That is noted, though it breaks
-    no rule; the pins naming the root's own `u1` and its imports aren't."""
-    analysis = api.resolve(pinning)
-    up = by_key(analysis)["upstream"].commit
-    assert up is not None
-    (note,) = noted(analysis, "FALLBACK_PIN")
-    assert (note.level, note.location.file, note.location.pointer) == (
-        "note",
-        "astra.yaml",
-        "/outputs/output5/inputs/2",
-    )
-    assert note.message == (
-        f"`upstream.output1#v1` names `v1` of `. at {up.id}` only because this file has no "
-        "universe `v1`: adding one, or an import of that id, would change what it names"
-    )
 
 
 NOTED = """\
@@ -1188,38 +1193,26 @@ outputs:
     recipe:
       command: python src/never.py '{decisions.decision1}' '{output}'
 """
-"""A root with no universes, whose `never` is built per universe."""
+"""A root with no universes, whose `never` has results per universe."""
 
 
-def test_each_output_with_no_planned_result_is_noted(pinning: Path, tmp_path: Path) -> None:
-    """An output of a declared analysis that no planned result reads and the
-    root's evidence doesn't cite, and an output of the root built per universe where the root
-    has no universes, have no planned result, so a check of the root never covers them. Each is
-    noted at the output, in the files read as the root is: not `upstream`'s, read at a commit."""
-    found = noted(api.resolve(pinning), "UNPLANNED_OUTPUT")
-    assert [(n.level, n.location.file, n.location.pointer) for n in found] == [
-        ("note", "subanalysis/astra.yaml", "/outputs/unread"),
-        ("note", "subanalysis/inner/astra.yaml", "/outputs/output2"),
-    ]
-    assert found[0].message == (
-        "`unread` has no planned result: no planned result reads it and the root's evidence "
-        "doesn't cite it, so a check of the root never covers it"
-    )
+def test_each_output_with_no_result_in_any_universe_is_noted(pinning: Path, tmp_path: Path) -> None:
+    """An output of the working tree with results per universe, where the top has no universes,
+    has no result, so a check never covers it: it is noted at the output. Only the files of the
+    working tree are noted: `upstream`'s `unread`, read at a commit, has no result, as nothing
+    reads it, and isn't."""
+    analysis = api.resolve(pinning)
+    assert "upstream.outputs.unread" not in {result.output for result in analysis.results}
+    assert noted(analysis, "UNPLANNED_OUTPUT") == []
     top = repository(tmp_path, {"astra.yaml": NO_UNIVERSES})
     analysis = api.resolve(top)
     (never,) = noted(analysis, "UNPLANNED_OUTPUT")
     assert never.location.pointer == "/outputs/never"
-    assert never.message == (
-        "`never` has no planned result: it is built per universe and the root has no universes, "
-        "so a check of the root never covers it"
-    )
+    assert never.message == "`never` has no result: the top has no universes"
     assert (analysis.results, analysis.analyses[0].universes) == ((), ())
 
 
-RULE = (
-    "a recipe should run only code tracked in its analysis's folder, outside every folder "
-    "below it that holds an analysis of its own, or that its output's inputs give it"
-)
+RULE = "a recipe should run only code from its own folder or its inputs"
 """What a note on a command that names a path outside its analysis's folder ends with."""
 
 CLIMBING = """\
@@ -1242,42 +1235,44 @@ outputs:
 def test_given_where_a_runner_puts_a_commits_files_a_result_that_reads_one_has_a_command(
     tmp_path: Path,
 ) -> None:
-    """The analysis is in `sub`, below its repository's top, and reads `lib`, beside it, at a
-    commit. Given `commits`, a folder from the analysis's own, a result that reads `lib`'s input
-    or its result has a command, naming each file at `<commits>/<commit id>/` and its path in
-    that commit's tree, from the top of its repository, as the recipe runs in `sub`. `lib`'s
-    result is still a result from a commit, which is never built, and has none."""
+    """`sub`, below its repository's top, reads `lib`, beside it, at a commit. Given `commits`,
+    a folder from the top of the repository, whatever folder the analysis is resolved from, a
+    result that reads `lib`'s input or its result has a command, naming each file at
+    `<commits>/<commit id>/` and its path in that commit's tree, from the top of its repository,
+    as the recipe runs in `sub`. `lib`'s result is still a result from a commit, which is never
+    built, and has none."""
     files = {
-        "astra.yaml": 'spec_version: "0.1.0"\n',
+        "astra.yaml": 'spec_version: "0.1.0"\nanalyses: {lib: {path: lib}}\n',
         "lib/astra.yaml": TABLES,
         "lib/data/table.csv": "1\n",
-        "sub/astra.yaml": MINIMAL,
         "sub/data/own.csv": "2\n",
     }
     top = repository(tmp_path, files)
     commit = git(top, "rev-parse", "HEAD").strip()
-    repository(top, {"sub/astra.yaml": READS_TABLES % commit})
+    repository(top, {"astra.yaml": CITES_SUB, "sub/astra.yaml": READS_TABLES % commit})
     analysis = api.resolve(top / "sub", commits=".lightcone/commits")
-    at = f".lightcone/commits/{commit}"
+    assert api.resolve(top, commits=".lightcone/commits") == analysis
+    at = f"../.lightcone/commits/{commit}"
     assert {result.id: result.command for result in analysis.results} == {
-        "reads_input": f"python make.py {at}/lib/data/table.csv data/own.csv "
+        "sub.reads_input": f"python make.py {at}/lib/data/table.csv data/own.csv "
         "'results/reads_input.json'",
-        "lib:once": None,
-        "reads_result": f"python make.py {at}/lib/results/once.json 'results/reads_result.json'",
-        "alone": "python make.py data/own.csv 'results/alone.json'",
+        "sub.old.lib.once": None,
+        "sub.reads_result": f"python make.py {at}/lib/results/once.json "
+        "'results/reads_result.json'",
+        "sub.alone": "python make.py data/own.csv 'results/alone.json'",
     }
     assert api.resolve(top / "sub").results == tuple(
-        replace(result, command=None) if result.id.startswith("reads_") else result
+        replace(result, command=None) if result.id.startswith("sub.reads_") else result
         for result in analysis.results
     )
 
 
 @pytest.mark.parametrize("commits", ["", ".", "..", "../commits", "a/../..", "/abs/commits"])
-def test_where_a_commits_files_go_is_a_folder_inside_the_analysiss(
+def test_where_a_commits_files_go_is_a_folder_inside_the_repository(
     tmp_path: Path, commits: str
 ) -> None:
     top = repository(tmp_path, {"astra.yaml": MINIMAL})
-    with pytest.raises(ValueError, match="folder inside the analysis's"):
+    with pytest.raises(ValueError, match="folder inside the repository"):
         api.resolve(top, commits=commits)
 
 
@@ -1314,13 +1309,14 @@ def test_a_command_names_a_path_outside_its_folder_where_it_climbs_out(
 
 def test_each_command_that_names_a_path_outside_its_folder_is_noted(tmp_path: Path) -> None:
     """`first`'s command names `../lib`, outside the root's folder, and `second`'s names
-    `sub/second.py`, inside `sub`, which holds an `astra.yaml` of its own, declared or not. Each
-    is noted at the command, under `CODE_OUTSIDE_ANALYSIS`, a `SHOULD` a runner holds a recipe
-    to, so a warning; `third`'s `src/third.py` is the root's own."""
+    `sub/second.py`, inside `sub`, a sub-analysis. Each is noted at the command, under
+    `CODE_OUTSIDE_ANALYSIS`, a `SHOULD` a runner holds a recipe to, so a warning; `third`'s
+    `src/third.py` is the root's own."""
+    root = NOTED.replace("python src/second.py", "python ./sub/second.py")
     files = {
-        "astra.yaml": NOTED.replace("python src/second.py", "python ./sub/second.py"),
+        "astra.yaml": root.replace("inputs:", "analyses: {sub: {path: sub}}\ninputs:", 1),
         "data/input1.csv": "1\n",
-        "sub/astra.yaml": MINIMAL,
+        "sub/astra.yaml": 'spec_version: "0.1.0"\n',
     }
     top = repository(tmp_path, files)
     analysis = api.resolve(top)
@@ -1332,14 +1328,15 @@ def test_each_command_that_names_a_path_outside_its_folder_is_noted(tmp_path: Pa
     ]
     assert [note.message for note in found] == [
         f"the command names `../lib`, outside its analysis's folder: {RULE}",
-        f"the command names `./sub/second.py`, inside `sub`, which holds an analysis of its own: "
-        f"{RULE}",
+        f"the command names `./sub/second.py`, in the sub-analysis `sub`: {RULE}",
     ]
 
 
 BUILDS = {
     "astra.yaml": """\
 spec_version: "0.1.0"
+analyses:
+  sub: {path: sub}
 inputs:
   input1: {path: data/input1.csv}
 decisions:
@@ -1359,6 +1356,10 @@ outputs:
       command: python ../tools/other.py '{output}'
 universes:
   u1: {decisions: {decision1: a}}
+findings:
+  insight1:
+    claim: The analysis in `sub` reads the top's input and result.
+    evidence: [{artifact: sub.read}]
 """,
     "data/input1.csv": "1\n",
     "sub/astra.yaml": """\
@@ -1387,65 +1388,59 @@ outputs:
       command: python ../pinned.py '{inputs.paper.result#u1}' '{output}'
 """,
 }
-"""`sub` reads from the analysis above it, none of whose decisions a universe of `sub` uses (it
-has none), so it has nothing to set and `sub` builds it without a key (Elements). It also builds
-`inner`, which has no decisions, and plans none of `inner`'s outputs. Both pin `paper.result#u1`
-by the fallback, and only `sub`'s pin is read through. A command of each climbs out of its
-folder."""
+"""`sub` reads from the analysis above it, the top, `paper` to it, whose finding cites `sub`'s
+`read`. `sub` declares `inner`, which has no decisions. Both pin `paper.result#u1`, the top's
+`u1`. A command of the top and one of `inner` climb out of their folders."""
 
 
 def test_the_notes_are_those_that_concern_what_the_root_builds(tmp_path: Path) -> None:
-    """A fallback pin is noted where a planned result reads through it, as `sub`'s does and
-    `inner`'s doesn't; an output with no planned result, and a command naming a path outside its
-    analysis, in every analysis read as the root is, each of which the root builds. Each names
-    its file from the top of the repository, whichever folder the driving analysis is in."""
+    """A command naming a path outside its analysis is noted in every analysis read as the root
+    is, the top's and `inner`'s. Each note names its file from the top of the repository,
+    whichever folder the analysis is resolved from."""
     sub = repository(tmp_path, BUILDS) / "sub"
     analysis = api.resolve(sub)
     assert [(note.code, note.location.file) for note in analysis.notes] == [
-        ("FALLBACK_PIN", "sub/astra.yaml"),
-        ("UNPLANNED_OUTPUT", "astra.yaml"),
-        ("UNPLANNED_OUTPUT", "sub/inner/astra.yaml"),
         ("CODE_OUTSIDE_ANALYSIS", "astra.yaml"),
         ("CODE_OUTSIDE_ANALYSIS", "sub/inner/astra.yaml"),
     ]
 
 
 def test_a_command_gives_each_path_from_the_folder_its_recipe_runs_in(tmp_path: Path) -> None:
-    """With `sub` driving, the analysis above it is `paper`, in `..`. `read` reads `paper`'s
-    input and its `result` in `paper`'s own `u1`, a result that belongs to `paper`: the model
-    gives the place of each from `sub`'s folder, and each command gives its paths from the
-    folder its recipe runs in, `read`'s from `sub`'s and `result`'s from `paper`'s."""
+    """`sub`'s `read` reads the top's input and its `result` in the top's `u1`, a result that
+    belongs to the top: the model gives the place of each from the top, and each command gives
+    its paths from the folder its recipe runs in, `read`'s from `sub`'s and `result`'s from the
+    top's."""
     sub = repository(tmp_path, BUILDS) / "sub"
     analysis = api.resolve(sub)
     assert [(each.key, each.folder, dict(each.declares)) for each in analysis.analyses] == [
-        ("", ".", {"paper": "paper", "inner": "inner"}),
-        ("inner", "inner", {"paper": "paper"}),
-        ("paper", "..", {}),
+        ("", ".", {"sub": "sub"}),
+        ("sub", "sub", {"paper": "", "inner": "sub.inner"}),
+        ("sub.inner", "sub/inner", {"paper": ""}),
     ]
-    assert by_key(analysis)["paper"].inputs == (
-        api.Input("paper.inputs.input1", "../data/input1.csv"),
-    )
-    made, read = analysis.results
+    assert analysis.analyses[0].inputs == (api.Input("inputs.input1", "data/input1.csv"),)
+    made, other, read, _ = analysis.results
     assert (made.id, made.output, made.universe, owner(analysis, made).key) == (
-        "paper:result#u1",
-        "paper.outputs.result",
-        "paper.universes.u1",
-        "paper",
+        "result#u1",
+        "outputs.result",
+        "universes.u1",
+        "",
     )
     assert made.places == (
-        api.Place("result#u1", "../.astra/records/u1/result.json", "../results/u1/result.json"),
+        api.Place("result#u1", ".astra/records/u1/result.json.json", "results/u1/result.json"),
     )
     assert (runs_in(analysis, made), made.command) == (
-        "..",
+        ".",
         "python make.py 'a' 'results/u1/result.json'",
     )
     assert read.inputs == (
-        api.Source("paper.input1", input="paper.inputs.input1"),
-        api.Source("paper.result#u1", result="paper:result#u1"),
+        api.Source("paper.input1", input="inputs.input1"),
+        api.Source("paper.result#u1", result="result#u1"),
     )
-    assert read.places == (api.Place("read", ".astra/records/read.json", "results/read.json"),)
+    assert read.places == (
+        api.Place("read", "sub/.astra/records/read.json.json", "sub/results/read.json"),
+    )
     assert (runs_in(analysis, read), read.command) == (
-        ".",
+        "sub",
         "python read.py '../data/input1.csv' '../results/u1/result.json' 'results/read.json'",
     )
 
@@ -1520,11 +1515,11 @@ def cited(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return repository(tmp_path_factory.mktemp("cited"), files)
 
 
-def test_evidence_that_cites_an_output_cites_its_planned_results(
+def test_evidence_that_cites_an_output_cites_its_results(
     cited: Path, worked: Path, pinning: Path
 ) -> None:
-    """Evidence that cites an output gives the id of each planned result it cites: the one
-    result of an output built once, and of an output built per universe, cited without a pin,
+    """Evidence that cites an output gives the id of each result it cites: the one result of an
+    output with one result, and of an output with results per universe, cited without a pin,
     its result in each of the root's universes. Evidence that cites a work cites no result. An
     option names the prior insights that support it by ref, and an insight says which kind it
     is."""
@@ -1723,7 +1718,7 @@ def test_the_model_writes_as_json_with_no_optional_field_left_null(cited: Path) 
             "places": [
                 {
                     "address": "output1#u1",
-                    "record_path": ".astra/records/u1/output1.json",
+                    "record_path": ".astra/records/u1/output1.json.json",
                     "file_path": "results/u1/output1.json",
                 }
             ],
@@ -1737,7 +1732,7 @@ def test_the_model_writes_as_json_with_no_optional_field_left_null(cited: Path) 
             "places": [
                 {
                     "address": "output2",
-                    "record_path": ".astra/records/output2.json",
+                    "record_path": ".astra/records/output2.tar.gz.json",
                     "file_path": "results/output2.tar.gz",
                 }
             ],
@@ -1750,12 +1745,23 @@ def test_the_model_writes_as_json_with_no_optional_field_left_null(cited: Path) 
 
 def test_a_note_and_a_commit_write_as_json_too(tmp_path: Path) -> None:
     """A note is a diagnostic, whose location holds only what it has: no key, commit or URL for
-    one in a file of the working tree. An analysis read at a commit gives the commit, and no
-    repository where that is the driving analysis's; a result with no command has none in its
-    JSON."""
+    one in a file of the working tree, as for `never`, with results per universe in a root with
+    none. An analysis read at a commit gives the commit, and no repository where that is the
+    working tree's; a result with no command has none in its JSON."""
     top = repository(tmp_path, {"astra.yaml": LIB})
     commit = git(top, "rev-parse", "HEAD").strip()
-    repository(top, {"astra.yaml": FROM_COMMIT % commit})
+    never = """\
+  never:
+    type: metric
+    format: json
+    decisions: [decision1]
+    recipe:
+      command: python make.py '{decisions.decision1}' '{output}'
+decisions:
+  decision1:
+    options: {a: {}, b: {}}
+"""
+    repository(top, {"astra.yaml": FROM_COMMIT % commit + never})
     written = api.resolve(top).to_json()
     assert json.loads(json.dumps(written)) == written
     assert not nulls(written)
@@ -1764,18 +1770,18 @@ def test_a_note_and_a_commit_write_as_json_too(tmp_path: Path) -> None:
         ("lib", {"id": commit}),
     ]
     assert {result["id"]: "command" in result for result in written["results"]} == {
-        "lib:out#v1": False,
-        "lib:once": False,
+        "lib.out#v1": False,
+        "lib.once": False,
         "result": False,
         "alone": True,
     }
     (note,) = written["notes"]
-    assert (note["code"], note["level"], note["related"]) == ("FALLBACK_PIN", "note", [])
+    assert (note["code"], note["level"], note["related"]) == ("UNPLANNED_OUTPUT", "note", [])
     assert set(note) == {"code", "level", "message", "location", "related"}
     assert set(note["location"]) == {"file", "pointer", "line", "column"}
     assert (note["location"]["file"], note["location"]["pointer"]) == (
         "astra.yaml",
-        "/outputs/result/inputs/0",
+        "/outputs/never",
     )
 
 

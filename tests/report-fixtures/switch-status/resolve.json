@@ -1,6 +1,6 @@
 {
   "spec_version": "0.1.0",
-  "head": "09583c7a8d60fd11025ea030b7097051dd13b84b",
+  "head": "c12ab8f0384128cb654a74fbdca58b9342804386",
   "analyses": [
     {
       "key": "",
@@ -101,6 +101,19 @@
               "universe": "universes.baseline"
             }
           ]
+        },
+        {
+          "ref": "outputs.idle",
+          "type": "data",
+          "format": "txt",
+          "tags": [],
+          "decisions": [],
+          "inputs": [
+            {
+              "entry": "dormant",
+              "target": "switches.dormant"
+            }
+          ]
         }
       ],
       "prior_insights": [],
@@ -108,24 +121,40 @@
         {
           "ref": "findings.branches",
           "kind": "finding",
-          "claim": "A switch can cite several results, a pinned result, or none.",
+          "claim": "Evidence can cite an output's result in each universe, a pinned result, one result, or none.",
           "evidence": [
             {
               "cites": [
-                "present",
-                "stale"
+                "pipeline#baseline",
+                "pipeline#alternate"
               ],
-              "artifact": "chosen",
+              "artifact": "pipeline",
               "bindings": [
                 {
                   "universe": "universes.baseline",
-                  "output": "outputs.present",
-                  "result": "present"
+                  "output": "outputs.pipeline",
+                  "target_universe": "universes.baseline",
+                  "result": "pipeline#baseline"
                 },
                 {
                   "universe": "universes.alternate",
-                  "output": "outputs.stale",
-                  "result": "stale"
+                  "output": "outputs.pipeline",
+                  "target_universe": "universes.alternate",
+                  "result": "pipeline#alternate"
+                }
+              ]
+            },
+            {
+              "cites": [
+                "pipeline#alternate"
+              ],
+              "artifact": "pipeline#alternate",
+              "bindings": [
+                {
+                  "universe": "universes.alternate",
+                  "output": "outputs.pipeline",
+                  "target_universe": "universes.alternate",
+                  "result": "pipeline#alternate"
                 }
               ]
             },
@@ -133,10 +162,9 @@
               "cites": [
                 "present"
               ],
-              "artifact": "chosen#baseline",
+              "artifact": "present",
               "bindings": [
                 {
-                  "universe": "universes.baseline",
                   "output": "outputs.present",
                   "result": "present"
                 }
@@ -144,13 +172,17 @@
             },
             {
               "cites": [],
-              "artifact": "dormant",
+              "artifact": "idle",
               "bindings": [
                 {
-                  "universe": "universes.baseline"
+                  "universe": "universes.baseline",
+                  "output": "outputs.idle",
+                  "target_universe": "universes.baseline"
                 },
                 {
-                  "universe": "universes.alternate"
+                  "universe": "universes.alternate",
+                  "output": "outputs.idle",
+                  "target_universe": "universes.alternate"
                 }
               ]
             }
@@ -206,12 +238,38 @@
   ],
   "results": [
     {
+      "id": "present",
+      "output": "outputs.present",
+      "places": [
+        {
+          "address": "present",
+          "record_path": ".astra/records/present.txt.json",
+          "file_path": "results/present.txt"
+        }
+      ],
+      "inputs": [],
+      "command": "printf present > results/present.txt"
+    },
+    {
+      "id": "stale",
+      "output": "outputs.stale",
+      "places": [
+        {
+          "address": "stale",
+          "record_path": ".astra/records/stale.txt.json",
+          "file_path": "results/stale.txt"
+        }
+      ],
+      "inputs": [],
+      "command": "printf revised > results/stale.txt"
+    },
+    {
       "id": "absent",
       "output": "outputs.absent",
       "places": [
         {
           "address": "absent",
-          "record_path": ".astra/records/absent.json",
+          "record_path": ".astra/records/absent.txt.json",
           "file_path": "results/absent.txt"
         }
       ],
@@ -224,7 +282,7 @@
       "places": [
         {
           "address": "missing",
-          "record_path": ".astra/records/missing.json",
+          "record_path": ".astra/records/missing.txt.json",
           "file_path": "results/missing.txt"
         }
       ],
@@ -232,25 +290,12 @@
       "command": "printf missing > results/missing.txt"
     },
     {
-      "id": "present",
-      "output": "outputs.present",
-      "places": [
-        {
-          "address": "present",
-          "record_path": ".astra/records/present.json",
-          "file_path": "results/present.txt"
-        }
-      ],
-      "inputs": [],
-      "command": "printf present > results/present.txt"
-    },
-    {
       "id": "pipeline#baseline",
       "output": "outputs.pipeline",
       "places": [
         {
           "address": "pipeline#baseline",
-          "record_path": ".astra/records/baseline/pipeline.json",
+          "record_path": ".astra/records/baseline/pipeline.txt.json",
           "file_path": "results/baseline/pipeline.txt"
         }
       ],
@@ -264,25 +309,12 @@
       "command": "cat results/present.txt > results/baseline/pipeline.txt"
     },
     {
-      "id": "stale",
-      "output": "outputs.stale",
-      "places": [
-        {
-          "address": "stale",
-          "record_path": ".astra/records/stale.json",
-          "file_path": "results/stale.txt"
-        }
-      ],
-      "inputs": [],
-      "command": "printf revised > results/stale.txt"
-    },
-    {
       "id": "pipeline#alternate",
       "output": "outputs.pipeline",
       "places": [
         {
           "address": "pipeline#alternate",
-          "record_path": ".astra/records/alternate/pipeline.json",
+          "record_path": ".astra/records/alternate/pipeline.txt.json",
           "file_path": "results/alternate/pipeline.txt"
         }
       ],
@@ -301,7 +333,7 @@
       "places": [
         {
           "address": "summary",
-          "record_path": ".astra/records/summary.json",
+          "record_path": ".astra/records/summary.txt.json",
           "file_path": "results/summary.txt"
         }
       ],
@@ -316,13 +348,25 @@
   ],
   "notes": [
     {
-      "code": "NOT_BUILT",
+      "code": "UNPLANNED_OUTPUT",
       "level": "note",
-      "message": "`dormant` isn't built in `baseline` and `alternate`: it has no case there for `b`, the option its decision selects",
+      "message": "`idle` has no result in any universe",
       "location": {
         "file": "astra.yaml",
-        "pointer": "/outputs/dormant",
-        "line": 28,
+        "pointer": "/outputs/idle",
+        "line": 35,
+        "column": 5
+      },
+      "related": []
+    },
+    {
+      "code": "NOT_BUILT",
+      "level": "note",
+      "message": "`idle` has no result in `baseline` and `alternate`: `dormant` has no case for `b` there",
+      "location": {
+        "file": "astra.yaml",
+        "pointer": "/outputs/idle",
+        "line": 35,
         "column": 5
       },
       "related": []

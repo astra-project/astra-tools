@@ -1,7 +1,7 @@
 """A commit read through `CommitReader`: each entry as the commit's tree holds it and each file
-the blob git stores, a symlink never followed, and what its tree tracks; and a submodule's URL
-resolved as git resolves it. A path through a gitlink at a commit, and a commit fetched once and
-kept, are tested through the rules on analyses from a commit (`test_commits`)."""
+the blob git stores, a symlink never followed, a gitlink never crossed, and what its tree tracks.
+A commit fetched once and kept is tested through the rules on analyses from a commit
+(`test_commits`)."""
 
 from __future__ import annotations
 
@@ -11,21 +11,23 @@ import pytest
 
 from astra._internal.sources.git import Repository
 from astra._internal.sources.reader import CommitReader, Entry
-from astra._internal.sources.remote import Remotes, resolve
-from tests.conftest import git, repository
+from astra._internal.sources.remote import Remotes
+from tests.conftest import git, head, repository
 
 
 @pytest.fixture(scope="module")
 def tree(tmp_path_factory: pytest.TempPathFactory) -> tuple[CommitReader, Path]:
     """A commit with two files whose names differ in case, a symlink to one and to their
-    folder, and a submodule; then the working tree changed after it."""
+    folder, and a gitlink to another repository's commit; then the working tree changed after
+    it."""
     library = repository(tmp_path_factory.mktemp("library"), {"astra.yaml": "x\n"})
     top = repository(tmp_path_factory.mktemp("tree"), {"data/a.csv": "1\n", "data/A.csv": "2\n"})
     (top / "link.csv").symlink_to("data/a.csv")
     (top / "linked").symlink_to("data")
-    git(top, "submodule", "--quiet", "add", str(library), "library")
     repository(top, {})
-    commit = git(top, "rev-parse", "HEAD").strip()
+    git(top, "update-index", "--add", "--cacheinfo", f"160000,{head(library)},library")
+    git(top, "commit", "--quiet", "--message", "gitlink")
+    commit = head(top)
     (top / "data" / "a.csv").write_text("changed\n")
     (top / "data" / "new.csv").write_text("3\n")
     return CommitReader(Repository(top), commit, None, Remotes()), top
@@ -52,6 +54,16 @@ def test_a_symlink_is_an_entry_and_is_never_followed(tree: tuple[CommitReader, P
         reader.read("link.csv")
 
 
+def test_a_gitlink_is_an_entry_and_is_never_crossed(tree: tuple[CommitReader, Path]) -> None:
+    """A gitlink is neither a file nor a folder, and a path through one names nothing: what the
+    submodule holds is no part of the commit's tree."""
+    reader, _ = tree
+    assert reader.stat("library") == Entry("gitlink")
+    assert reader.stat("library/astra.yaml") is None
+    with pytest.raises(FileNotFoundError):
+        reader.read("library/astra.yaml")
+
+
 def test_tracked_is_in_the_commits_tree_through_no_gitlink(
     tree: tuple[CommitReader, Path],
 ) -> None:
@@ -59,41 +71,4 @@ def test_tracked_is_in_the_commits_tree_through_no_gitlink(
     that isn't there."""
     reader, _ = tree
     paths = ["data/a.csv", "link.csv", "library/astra.yaml", "data/new.csv", "data"]
-    assert reader.tracked("", paths) == {"data/a.csv", "link.csv"}
-
-
-@pytest.mark.parametrize(
-    ("base", "url", "resolved"),
-    [
-        (
-            "https://example.org/group/project.git",
-            "../library.git",
-            "https://example.org/group/library.git",
-        ),
-        (
-            "https://example.org/group/project.git/",
-            "./library",
-            "https://example.org/group/project.git/library",
-        ),
-        (
-            "https://example.org/group/project",
-            "../../other/library/",
-            "https://example.org/other/library",
-        ),
-        (
-            "git@example.org:group/project.git",
-            "../library.git",
-            "git@example.org:group/library.git",
-        ),
-        ("git@example.org:project.git", "../library.git", "git@example.org:library.git"),
-        ("/srv/git/project", "../library", "/srv/git/library"),
-        ("/srv/git/project", "https://example.org/library.git", "https://example.org/library.git"),
-        ("/srv/git/project", "/srv/elsewhere/library", "/srv/elsewhere/library"),
-    ],
-)
-def test_a_relative_submodule_url_resolves_as_git_resolves_it(
-    base: str, url: str, resolved: str
-) -> None:
-    """`./` and `../` resolve against the superproject's remote, each `../` removing its last
-    segment, or an scp-like remote's path after its `:`."""
-    assert resolve(base, url) == resolved
+    assert reader.tracked(paths) == {"data/a.csv", "link.csv"}

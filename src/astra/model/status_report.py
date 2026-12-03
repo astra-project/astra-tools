@@ -6,16 +6,15 @@ the analysis than that: `resolve` gives the analysis. `head` is on both, so a re
 for each can tell the two were read at the same commit.
 
 A result's state never depends on its own bytes: one that isn't fetched reads as it would
-fetched, with its bytes `absent`. It does depend on its inputs' content, which a stand-in tells
-without the content where it gives a SHA-256, as git-annex's and Git LFS's do: such an input
-needs no fetching either. One kept by DVC does, as its stand-in gives none. `Bytes` says where
-the bytes of each result and each input are, and which tool keeps them, for a runner to fetch
-them as it sees fit.
+fetched, with its bytes `absent`. It does depend on its inputs, each compared through git, by
+its file or its stand-in's at the record's commit and now: no input needs fetching either,
+whichever tool keeps it. `Bytes` says where the bytes of each result and each input are, and
+which tool keeps them, for a runner to fetch them as it sees fit.
 
-A result is `unchanged` where it has a record at each of its places and nothing it is made from
-has changed since the commit the record names; `stale` where something has; and `missing` where
-a place has no record that is the result's own. Separately, its bytes are `present` where those
-at its place hash to its record's, and `absent` otherwise.
+A result is `unchanged` where it has a record at its place and nothing it is made from has
+changed since the commit the record names; `stale` where something has; and `missing` where its
+place has no record that is the result's own. Separately, its bytes are `present` where those at
+its place hash to its record's, and `absent` otherwise.
 """
 
 from __future__ import annotations
@@ -44,13 +43,13 @@ class Bytes:
 
 @dataclass(frozen=True)
 class Status:
-    """A planned result's status: the worst of its places'."""
+    """A result's status."""
 
     state: State
     bytes: Bytes | None = None  # where its bytes are; None for a result of an analysis from a
     # commit that no recipe reads
-    record: ProvenanceRecord | None = None  # its record, where every place holds one that is
-    # the result's: the first place's
+    record: ProvenanceRecord | None = None  # its record, where its place holds one that is the
+    # result's
     why: tuple[Diagnostic, ...] = ()  # each rule the result itself breaks
     stale_inputs: tuple[str, ...] = ()  # each entry of its output's `inputs` that reads a result
     # that isn't unchanged, or one made again since with other bytes than the record gives

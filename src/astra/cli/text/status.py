@@ -29,7 +29,9 @@ def show(analysis: ResolvedAnalysis, report: StatusReport) -> None:
     out = console()
     counts = dict.fromkeys(("unchanged", "stale", "missing", "absent"), 0)
     for result in analysis.results:
-        status = report.statuses[result.id]
+        status = report.statuses.get(result.id)
+        if status is None:  # left out of the report: one with no record, as `astra status` has
+            continue
         line = Text(result.id, style="bold")
         line.append("  ")
         line.append(status.state, style=_STYLES[status.state])
@@ -59,10 +61,13 @@ def show(analysis: ResolvedAnalysis, report: StatusReport) -> None:
     for ref, content in report.inputs.items():
         if content.state == "absent":  # an input whose content is here needs no word
             out.print(Text.assemble((ref, "bold"), "  ", _bytes(content)))
-    out.print(
+    summary = (
         f"{len(report.statuses)} result(s), {counts['unchanged']} unchanged, "
         f"{counts['stale']} stale, {counts['missing']} missing; {counts['absent']} absent"
     )
+    if left := len(analysis.results) - len(report.statuses):
+        summary += f"; {left} more with no record (--all shows them)"
+    out.print(summary)
 
 
 def _bytes(content: Bytes) -> Text:

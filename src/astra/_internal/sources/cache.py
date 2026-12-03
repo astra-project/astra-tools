@@ -20,10 +20,10 @@ from pathlib import Path
 
 from astra.errors import CacheError
 
-NAMESPACES = ("remotes", "validity", "hashes")
-"""The folders astra-tools keeps in the cache: the remote stores (`sources.remote`), the
-validity of analyses from a commit (`rules.commits`) and the hashes of files (`hashing`). The
-paper cache (`papers.cache`) is beside them and isn't one of them: `clear` leaves it."""
+NAMESPACES = ("remotes", "hashes")
+"""The folders astra-tools keeps in the cache: the remote stores (`sources.remote`) and the
+hashes of files (`hashing`). The paper cache (`papers.cache`) is beside them and isn't one of
+them: `clear` leaves it."""
 
 
 def root() -> Path:

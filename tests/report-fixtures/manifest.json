@@ -7,8 +7,8 @@
   },
   "specification": {
     "repository": "https://github.com/astra-project/astra-spec",
-    "release": "0.1.0rc2",
-    "tag": "v0.1.0rc2",
+    "release": "0.1.0rc3",
+    "tag": "v0.1.0rc3",
     "commit": "0000000000000000000000000000000000000000",
     "document_version": "0.1.0"
   },
@@ -25,5 +25,5 @@
     "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
     "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z"
   },
-  "cases": ["driven", "switch-status"]
+  "cases": ["sub-analysis", "switch-status"]
 }

@@ -1,7 +1,7 @@
 """Switches in the resolved analysis, the view and the check: a result read
-through a switch (Elements *takes*; Results *plans*, *made from*, *Evidence*), the note on an
-output a switch leaves unbuilt, what a universe uses and what is planned there, and what a
-switch makes stale.
+through a switch (Elements *takes*; Results *has a result*, *made from*, *Evidence*), the note on
+an output a switch leaves with no result, what a universe selects and what has a result there,
+and what a switch makes stale.
 
 The model holds what a switch gives, never the switch: what an entry that names one reads, in
 the result's `inputs` and in its command, and no output or result for the switch itself.
@@ -30,10 +30,8 @@ def astra(*args: str) -> Result:
 
 
 def results(analysis: api.ResolvedAnalysis) -> set[tuple[str, str]]:
-    """Each result: the key of the analysis it belongs to, and its addresses (Results)."""
-    return {
-        (owner(analysis, r).key, ", ".join(p.address for p in r.places)) for r in analysis.results
-    }
+    """Each result: the key of the analysis it belongs to, and its id (Results)."""
+    return {(owner(analysis, result).key, result.id) for result in analysis.results}
 
 
 def result(analysis: api.ResolvedAnalysis, id_: str) -> api.Result:
@@ -47,7 +45,7 @@ def noted(analysis: api.ResolvedAnalysis, code: str) -> list[api.Diagnostic]:
 
 
 def selections(analysis: api.ResolvedAnalysis) -> dict[str, dict[str, str]]:
-    """The selection of each of the driving analysis's universes, by the universe's ref."""
+    """The selection of each universe of the analysis at the top, by the universe's ref."""
     return {universe.ref: dict(universe.selection) for universe in analysis.analyses[0].universes}
 
 
@@ -60,9 +58,9 @@ def running(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def test_the_running_example_plans_what_results_lists(running: Path) -> None:
-    """Results: the planned results are `output2`, `output1` in `u1` and `u2`, `output6` in
-    `u1`, `stage.output3` in `u1` and `u2`, and `upstream.output4`; `output6` isn't built in
-    `u2`, where `switch1` has no case for `a`."""
+    """Results: the results are `output2`, `output1` in `u1` and `u2`, `output6` in `u1`,
+    `stage.output3` in `u1` and `u2`, and `upstream.output4`; `output6` has no result in `u2`,
+    where `switch1` has no case for `a`."""
     analysis = api.resolve(running)
     assert results(analysis) == {
         ("", "output2"),
@@ -71,7 +69,7 @@ def test_the_running_example_plans_what_results_lists(running: Path) -> None:
         ("", "output6#u1"),
         ("", "stage.output3#u1"),
         ("", "stage.output3#u2"),
-        ("upstream", "output4"),
+        ("upstream", "upstream.output4"),
     }
     assert {r.id for r in analysis.results} == {
         "output2",
@@ -80,7 +78,7 @@ def test_the_running_example_plans_what_results_lists(running: Path) -> None:
         "output6#u1",
         "stage.output3#u1",
         "stage.output3#u2",
-        "upstream:output4",
+        "upstream.output4",
     }
 
 
@@ -105,18 +103,18 @@ def test_an_entry_naming_a_switch_reads_the_case_it_takes(running: Path) -> None
     six = result(analysis, "output6#u1")
     assert six.inputs == (api.Source("switch1", result="stage.output3#u1"),)
     assert six.command == (
-        "python src/output6.py 'results/u1/stage.output3.csv' 'a' 'results/u1/output6.png'"
+        "python src/output6.py 'stage/results/u1/output3.csv' 'a' 'results/u1/output6.png'"
     )
     assert result(analysis, "output1#u1").inputs == (
         api.Source("input1", input="inputs.input1"),
         api.Source("stage.output3", result="stage.output3#u1"),
-        api.Source("upstream.output4", result="upstream:output4"),
+        api.Source("upstream.output4", result="upstream.output4"),
     )
 
 
-def test_an_output_a_switch_leaves_unbuilt_is_noted(running: Path) -> None:
-    """The resolved analysis says which outputs aren't built in which universe, and why: the
-    switch with no case there, and the option its decision selects. A missing case breaks no
+def test_an_output_a_switch_leaves_without_a_result_is_noted(running: Path) -> None:
+    """The resolved analysis says which outputs have no result in which universe, and why: the
+    switch with no case there for the option its decision selects. A missing case breaks no
     rule, so it is a note."""
     analysis = api.resolve(running)
     (note,) = noted(analysis, "NOT_BUILT")
@@ -125,10 +123,7 @@ def test_an_output_a_switch_leaves_unbuilt_is_noted(running: Path) -> None:
         "astra.yaml",
         "/outputs/output6",
     )
-    assert note.message == (
-        "`output6` isn't built in `u2`: `switch1` has no case there for `a`, the option its "
-        "decision selects"
-    )
+    assert note.message == "`output6` has no result in `u2`: `switch1` has no case for `a` there"
     assert [r.id for r in analysis.results if r.output == "outputs.output6"] == ["output6#u1"]
 
 
@@ -139,8 +134,9 @@ def nested(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def test_nested_switches_read_through_each_case_they_take(nested: Path) -> None:
     """Elements: a case that names a switch nests the two, and reading the outer reads what the
-    inner takes, in the universe the case is read in; a pinned case reads its target as built in
-    its pin's universe; a case on an input reads the input's file."""
+    inner takes, in the universe the case is read in; a pinned case reads its target's result in
+    its pin's universe; a case on an input reads the input's file. `fit` has a result in every
+    universe, whether or not `reader` reads it there."""
     analysis = api.resolve(nested)
     assert results(analysis) == {
         ("", "reader#ua"),
@@ -148,6 +144,8 @@ def test_nested_switches_read_through_each_case_they_take(nested: Path) -> None:
         ("", "reader#uc"),
         ("", "reader#w"),
         ("", "fit#ua"),
+        ("", "fit#ub"),
+        ("", "fit#uc"),
         ("", "fit#w"),
     }
     reads = {
@@ -179,16 +177,22 @@ def test_nested_switches_read_through_each_case_they_take(nested: Path) -> None:
     ]
 
 
-def test_a_universe_selects_for_a_nested_switchs_decision_only_where_it_is_taken(
-    nested: Path,
+def test_every_universe_sets_decision2_whether_or_not_the_switch_takes_it_there(
+    nested: Path, tmp_path: Path
 ) -> None:
-    """Results *uses*: `inner`'s decision matters only where `outer` takes it. `ua` and `w`,
-    where `outer` takes `inner`, use `decision2`; `ub`, where `outer` takes `fit#w`, a result of
-    `w`, and `uc`, where it takes an input, don't."""
+    """Every universe sets `inner`'s `decision2`, whether or not `outer` takes `inner` there:
+    `ub`, where `outer` takes `fit#w`, a result of `w`, breaks `MISSING_DECISION` without it. A
+    universe's selection holds every decision, as the specification gives them: `ub` and `uc`,
+    where `outer` doesn't take `inner`, select for `decision2` too."""
+    unset = variant(NESTED_FILES["astra.yaml"], ("{decision1: b, decision2: x}", "{decision1: b}"))
+    report = api.validate(repository(tmp_path, {**NESTED_FILES, "astra.yaml": unset}))
+    assert [(d.code, d.location.pointer) for d in report.diagnostics] == [
+        ("MISSING_DECISION", "/universes/ub/decisions")
+    ]
     assert selections(api.resolve(nested)) == {
         "universes.ua": {"decisions.decision1": "a", "decisions.decision2": "x"},
-        "universes.ub": {"decisions.decision1": "b"},
-        "universes.uc": {"decisions.decision1": "c"},
+        "universes.ub": {"decisions.decision1": "b", "decisions.decision2": "x"},
+        "universes.uc": {"decisions.decision1": "c", "decisions.decision2": "y"},
         "universes.w": {"decisions.decision1": "a", "decisions.decision2": "y"},
     }
 
@@ -217,8 +221,9 @@ outputs:
     decisions: [decision1]
     recipe:
       command: python make.py '{decisions.decision1}' '{output}'
+switches:
   sw:
-    switch: decision1
+    decision: decision1
     cases: {a: out_a, b: out_b, c: out_c}
 universes:
   u1:
@@ -229,17 +234,26 @@ universes:
 """`sw`, which nothing reads, takes `out_a` in `u1` and `out_b` in `u2`; no universe selects
 `c`."""
 
+TAKEN_RESULTS = {
+    ("", "out_a#u1"),
+    ("", "out_a#u2"),
+    ("", "out_b#u1"),
+    ("", "out_b#u2"),
+    ("", "out_c#u1"),
+    ("", "out_c#u2"),
+}
+"""The results of `TAKEN`: each output's, in each universe."""
 
-def test_an_output_a_case_names_is_planned_only_where_it_is_taken(tmp_path: Path) -> None:
-    """Results *plans*: the driving analysis plans from its own switches that nothing of its own
-    reads, and from its own outputs that no case of its own names, so `sw` plans the case it
-    takes where it is built, and `out_a`, `out_b` and `out_c` only there. `out_c`, never taken,
-    has no planned result, which is noted."""
+
+def test_an_output_a_case_names_has_its_results_whether_or_not_it_is_taken(
+    tmp_path: Path,
+) -> None:
+    """Results *has a result*: `out_a`, `out_b` and `out_c` read nothing, so each has a result in
+    each universe, whichever case `sw` takes there, `out_c`, never taken, too. Nothing is
+    noted."""
     analysis = api.resolve(repository(tmp_path, {"astra.yaml": TAKEN}))
-    assert results(analysis) == {("", "out_a#u1"), ("", "out_b#u2")}
-    (note,) = noted(analysis, "UNPLANNED_OUTPUT")
-    assert (note.level, note.location.pointer) == ("note", "/outputs/out_c")
-    assert "only a case of `sw`" in note.message
+    assert results(analysis) == TAKEN_RESULTS
+    assert analysis.notes == ()
     assert [output.ref for output in analysis.analyses[0].outputs] == [
         "outputs.out_a",
         "outputs.out_b",
@@ -247,21 +261,15 @@ def test_an_output_a_case_names_is_planned_only_where_it_is_taken(tmp_path: Path
     ]
 
 
-def test_an_output_a_case_names_is_built_everywhere_once_cited(tmp_path: Path) -> None:
-    """Results *plans*: one that is also a deliverable must be read or cited elsewhere to be
-    built where that case isn't taken. A finding citing `out_c` plans it in each universe, and
-    its evidence cites both results."""
+def test_evidence_citing_an_output_a_case_names_cites_each_of_its_results(tmp_path: Path) -> None:
+    """Results *Evidence*: a finding citing `out_c` without a pin cites its result in each
+    universe, though `sw` takes it in none."""
     text = TAKEN + (
         "findings:\n  finding1:\n    claim: c is reported.\n    evidence:\n"
         "      - artifact: out_c\n"
     )
     analysis = api.resolve(repository(tmp_path, {"astra.yaml": text}))
-    assert results(analysis) == {
-        ("", "out_a#u1"),
-        ("", "out_b#u2"),
-        ("", "out_c#u1"),
-        ("", "out_c#u2"),
-    }
+    assert results(analysis) == TAKEN_RESULTS
     assert noted(analysis, "UNPLANNED_OUTPUT") == []
     (finding,) = analysis.analyses[0].findings
     assert [evidence.cites for evidence in finding.evidence] == [("out_c#u1", "out_c#u2")]
@@ -274,46 +282,47 @@ def choosing(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def test_a_switch_between_analyses_plans_the_one_it_takes(choosing: Path) -> None:
     """Elements: a switch can choose between analyses. `refined` reads `fast.fit` in `q` and
-    `slow.fit` in `c`; in `m`, `model` has no case for `manual`, so nothing is planned there,
-    which is noted, and `m` uses `method` alone; `report` and `tools.helper` are built once."""
+    `slow.fit` in `c`; in `m`, `model` has no case for `manual`, so `refined` has no result
+    there, which is noted; `report` and `tools.helper` have one result each. Both `fit`s, and
+    `tools.unused`, which nothing reads, have a result in every universe, and every universe
+    selects for every decision."""
     analysis = api.resolve(choosing)
     assert results(analysis) == {
         ("", "refined#q"),
-        ("", "fast.fit#q"),
         ("", "refined#c"),
-        ("", "slow.fit#c"),
         ("", "report"),
-        ("tools", "helper"),
+        *(("", f"{fit}.fit#{u}") for fit in ("fast", "slow") for u in "qcm"),
+        *(("", f"tools.unused#{u}") for u in "qcm"),
+        ("tools", "tools.helper"),
     }
-    assert [r for r in analysis.results if r.universe == "universes.m"] == []
+    assert {r.id for r in analysis.results if r.universe == "universes.m"} == {
+        "fast.fit#m",
+        "slow.fit#m",
+        "tools.unused#m",
+    }
     refined = result(analysis, "refined#q")
     assert refined.inputs == (
         api.Source("model", result="fast.fit#q"),
-        api.Source("tools.helper", result="tools:helper"),
+        api.Source("tools.helper", result="tools.helper"),
     )
     assert refined.command == (
-        "python refine.py results/q/fast.fit.csv tools/results/helper.csv flat "
+        "python refine.py fast/results/q/fit.csv tools/results/helper.csv flat "
         "results/q/refined.csv"
     )
     assert result(analysis, "refined#c").inputs[0] == api.Source("model", result="slow.fit#c")
     (note,) = noted(analysis, "NOT_BUILT")
     assert note.location.pointer == "/outputs/refined"
-    assert note.message == (
-        "`refined` isn't built in `m`: `model` has no case there for `manual`, the option its "
-        "decision selects"
-    )
+    assert note.message == "`refined` has no result in `m`: `model` has no case for `manual` there"
+    every = {
+        "decisions.prior": "flat",
+        "fast.decisions.decision5": "x",
+        "slow.decisions.decision5": "y",
+        "tools.decisions.decision6": "p",
+    }
     assert selections(analysis) == {
-        "universes.q": {
-            "decisions.method": "quick",
-            "decisions.prior": "flat",
-            "fast.decisions.decision5": "x",
-        },
-        "universes.c": {
-            "decisions.method": "careful",
-            "decisions.prior": "flat",
-            "slow.decisions.decision5": "y",
-        },
-        "universes.m": {"decisions.method": "manual"},
+        "universes.q": {"decisions.method": "quick", **every},
+        "universes.c": {"decisions.method": "careful", **every},
+        "universes.m": {"decisions.method": "manual", **every},
     }
 
 
@@ -328,46 +337,38 @@ outputs:
     format: json
     recipe:
       command: python make.py '{output}'
-  gap:
-    switch: decision1
-    cases: {b: base}
   reader:
     type: metric
     format: json
     inputs: [gap]
     recipe:
       command: python read.py '{inputs.gap}' '{output}'
+switches:
+  gap:
+    decision: decision1
+    cases: {b: base}
 universes:
   u1:
     decisions: {decision1: a}
 """
-"""`gap` takes nothing in `u1`, the root's only universe, so `reader` is built in none."""
+"""`gap` takes nothing in `u1`, the root's only universe, so `reader` has a result in none."""
 
 
-def test_an_output_built_in_none_of_the_roots_universes_has_no_result_to_give(
+def test_an_output_with_a_result_in_none_of_the_tops_universes_has_no_result_to_give(
     tmp_path: Path,
 ) -> None:
-    """Results *built*: `reader` reads `gap` without a pin, and `gap` has no case for `a`, so it
-    has no planned result, which is noted twice, and a check has no status to give it; `base`,
-    which only a case of `gap` names, is planned only where something planned reads it."""
+    """Results *has a result*: `reader` reads `gap` without a pin, and `gap` has no case for
+    `a`, so it has no result, which is noted twice, and a check has no status to give it;
+    `base`, which only a case of `gap` names, has its one result."""
     top = repository(tmp_path, {"astra.yaml": GAP})
     analysis = api.resolve(top)
-    assert results(analysis) == set()
+    assert results(analysis) == {("", "base")}
     unplanned = {n.location.pointer: n.message for n in noted(analysis, "UNPLANNED_OUTPUT")}
-    assert unplanned == {
-        "/outputs/base": "`base` has no planned result: only a case of `gap` names it, so it is "
-        "planned only where something planned reads it, and nothing does, so a check of the root "
-        "never covers it",
-        "/outputs/reader": "`reader` has no planned result: it is built in none of the root's "
-        "universes, so a check of the root never covers it",
-    }
+    assert unplanned == {"/outputs/reader": "`reader` has no result in any universe"}
     (note,) = noted(analysis, "NOT_BUILT")
-    assert note.message == (
-        "`reader` isn't built in `u1`: `gap` has no case there for `a`, the option its decision "
-        "selects"
-    )
+    assert note.message == "`reader` has no result in `u1`: `gap` has no case for `a` there"
     report = api.status(top)
-    assert (dict(report.statuses), report.evidence) == ({}, ())
+    assert (list(report.statuses), report.evidence) == (["base"], ())
 
 
 ROOTED = """\
@@ -383,17 +384,18 @@ outputs:
     format: json
     recipe:
       command: python make.py '{output}'
+switches:
   gap:
-    switch: decision1
+    decision: decision1
     cases: {b: base, c: inner}
   inner:
-    switch: decision2
+    decision: decision2
     cases: {x: base}
 universes:
   u1:
-    decisions: {decision1: a}
+    decisions: {decision1: a, decision2: x}
   u2:
-    decisions: {decision1: b}
+    decisions: {decision1: b, decision2: x}
   u3:
     decisions: {decision1: c, decision2: y}
 """
@@ -401,34 +403,24 @@ universes:
 
 
 def test_a_switch_nothing_reads_is_noted_where_it_takes_nothing(tmp_path: Path) -> None:
-    """A switch the root plans from, which nothing reads (Results *plans*), gets a
-    `NOT_BUILT` note where it takes nothing, as an output does: `gap` has no case for `a` in
-    `u1`, and in `u3` takes `inner`, which has no case for `y`. `inner`, which `gap`'s case
-    reads, is left to `gap`'s note."""
+    """A switch that nothing reads gets a `NOT_BUILT` note where it takes nothing, as an output
+    does: `gap` has no case for `a` in `u1`, and in `u3` takes `inner`, which has no case for
+    `y`. `inner`, which `gap`'s case reads, is left to `gap`'s note."""
     analysis = api.resolve(repository(tmp_path, {"astra.yaml": ROOTED}))
     assert results(analysis) == {("", "base")}
     assert [(n.location.pointer, n.message) for n in noted(analysis, "NOT_BUILT")] == [
-        (
-            "/outputs/gap",
-            "`gap` isn't built in `u1`: it has no case there for `a`, the option its decision "
-            "selects",
-        ),
-        (
-            "/outputs/gap",
-            "`gap` isn't built in `u3`: `inner` has no case there for `y`, the option its "
-            "decision selects",
-        ),
+        ("/switches/gap", "`gap` has no result in `u1`: it has no case for `a` there"),
+        ("/switches/gap", "`gap` has no result in `u3`: `inner` has no case for `y` there"),
     ]
 
 
 # --- D. the view ---
 
 
-def test_a_universes_selection_holds_only_the_decisions_it_uses(running: Path) -> None:
-    """Results *uses*: `u2` selects `a` for `decision3`, inherited, but doesn't use it, as
-    `output6` isn't built there: `switch1` takes nothing. So its selection has no `decision3`,
-    which `u1`'s has, and it has no result of `output6`. It keeps what it inherits and uses,
-    `stage`'s `decision2`."""
+def test_a_universes_selection_holds_every_decision(running: Path) -> None:
+    """A universe's selection holds every decision, as its effective selection gives them: `u2`
+    inherits `a` for `decision3` and `b` for `stage`'s `decision2`, though it has no result of
+    `output6`, where `switch1` takes nothing."""
     analysis = api.resolve(running)
     assert selections(analysis) == {
         "universes.u1": {
@@ -436,7 +428,11 @@ def test_a_universes_selection_holds_only_the_decisions_it_uses(running: Path) -
             "decisions.decision3": "a",
             "stage.decisions.decision2": "b",
         },
-        "universes.u2": {"decisions.decision1": "a", "stage.decisions.decision2": "b"},
+        "universes.u2": {
+            "decisions.decision1": "a",
+            "decisions.decision3": "a",
+            "stage.decisions.decision2": "b",
+        },
     }
     assert {r.id for r in analysis.results if r.universe == "universes.u2"} == {
         "output1#u2",
@@ -450,18 +446,19 @@ def test_a_universes_selection_holds_only_the_decisions_it_uses(running: Path) -
 
 
 def test_astra_view_shows_what_each_entry_reads_through_a_switch(running: Path) -> None:
-    """`astra view` shows a universe's selection and the results planned in it. In `u2`, where
-    `switch1` takes nothing, there is no `decision3` and no `output6`; in `u1`, `output6`'s
-    `switch1` reads `stage.output3`'s result there."""
+    """`astra view` shows a universe's selection and its results. In `u2`, where `switch1` takes
+    nothing, there is no `output6`; in `u1`, `output6`'s `switch1` reads `stage.output3`'s result
+    there."""
     two = astra("view", "u2", str(running))
     assert two.exit_code == 0
     lines = two.stdout.splitlines()
-    assert lines[:3] == [
+    assert lines[:4] == [
         "universe u2",
         "  decisions.decision1 = a",
+        "  decisions.decision3 = a",
         "  stage.decisions.decision2 = b",
     ]
-    assert not any("decision3" in line or "output6" in line for line in lines)
+    assert not any("output6" in line for line in lines)
     one = astra("view", "u1", str(running))
     assert one.exit_code == 0
     lines = one.stdout.splitlines()
@@ -488,15 +485,16 @@ outputs:
     format: json
     recipe:
       command: python make.py '{output}'
-  sw:
-    switch: decision1
-    cases: {a: base, b: base, c: other}
   reader:
     type: metric
     format: json
     inputs: [sw]
     recipe:
       command: python read.py '{inputs.sw}' '{output}'
+switches:
+  sw:
+    decision: decision1
+    cases: {a: base, b: base, c: other}
 universes:
   u1:
     decisions: {decision1: a}
@@ -506,7 +504,7 @@ findings:
   finding1:
     claim: The reader reads the case the switch takes.
     evidence:
-      - artifact: sw
+      - artifact: reader
 """
 """`a` and `b` share `sw`'s case `base`; `reader` reads `base` in `u1` and `other` in `u2`."""
 
@@ -533,19 +531,6 @@ def broken(report: api.StatusReport, id_: str) -> list[tuple[str, str]]:
 
 def messages(report: api.StatusReport, id_: str) -> list[str]:
     return [diagnostic.message for diagnostic in report.statuses[id_].why]
-
-
-def cited(
-    resolved: api.ResolvedAnalysis, report: api.StatusReport
-) -> dict[str, tuple[tuple[str, ...] | None, str]]:
-    """Each evidence of the driving analysis's findings that cites an output: the insight it
-    backs, the results it cites, as the model gives them, and its status."""
-    cites = {
-        (finding.ref, index): evidence.cites
-        for finding in resolved.analyses[0].findings
-        for index, evidence in enumerate(finding.evidence)
-    }
-    return {e.insight: (cites[e.insight, e.index], e.state) for e in report.evidence}
 
 
 @pytest.fixture(scope="module")
@@ -593,21 +578,17 @@ def test_another_option_selected_for_a_switchs_decision_makes_its_reader_stale(
         "`sw` switches on `decision1`, which selects `b` in `u1`, where it selected `a` at "
     )
     assert report.statuses["reader#u1"].stale_inputs == ()
-    assert api.resolve(checked).results[1].inputs == (api.Source("sw", result="base"),)
+    assert result(api.resolve(checked), "reader#u1").inputs == (api.Source("sw", result="base"),)
 
 
 def test_another_case_taken_makes_its_reader_stale(checked: Path) -> None:
     """Results *made from*: the case a switch takes, whatever bytes result. `sw`'s case for `a`
-    becomes `other`, which has `base`'s bytes; `base`, which no universe now takes, isn't
-    planned."""
+    becomes `other`, which has `base`'s bytes; `base`, which no universe now takes, keeps its
+    result."""
     text = variant(CHECKED, ("{a: base, b: base, c: other}", "{a: other, b: base, c: other}"))
     (checked / "astra.yaml").write_text(text, "utf-8")
     report = api.status(checked)
-    assert statuses(report) == {
-        "other": ("unchanged", "present"),
-        "reader#u1": ("stale", "present"),
-        "reader#u2": ("unchanged", "present"),
-    }
+    assert statuses(report) == {**UNCHANGED, "reader#u1": ("stale", "present")}
     assert broken(report, "reader#u1") == [("STALE_RESULT", "error")]
     (message,) = messages(report, "reader#u1")
     assert message.startswith("`sw`'s case for `a` is `other`, where it was `base` at ")
@@ -620,7 +601,7 @@ def test_a_result_read_through_a_switch_that_isnt_unchanged_makes_its_reader_sta
     """Results *made from*: `reader` in `u2` reads `other` through `sw`. With `other`'s record
     gone, it is stale only through what it reads: by the entry as written, the switch's, and
     with no rule it breaks itself."""
-    (checked / ".astra" / "records" / "other.json").unlink()
+    (checked / ".astra" / "records" / "other.json.json").unlink()
     report = api.status(checked)
     assert statuses(report) == {
         **UNCHANGED,
@@ -635,56 +616,12 @@ def test_a_result_read_through_a_switch_that_isnt_unchanged_makes_its_reader_sta
     assert astra("status", str(checked)).exit_code == 1
 
 
-def test_evidence_citing_a_switch_cites_the_case_it_takes_in_each_universe(
-    checked: Path,
-) -> None:
-    """Results *Evidence*: citing a switch without a pin, it cites the result in each of the
-    driving analysis's universes of the case the switch takes there, and gets the worst of
-    their statuses."""
-    report = api.status(checked)
-    resolved = api.resolve(checked)
-    assert resolved.analyses[0].findings[0].evidence[0].artifact == "sw"
-    assert cited(resolved, report) == {"findings.finding1": (("base", "other"), "unchanged")}
-    (checked / ".astra" / "records" / "other.json").unlink()
-    report = api.status(checked)
-    assert cited(api.resolve(checked), report) == {
-        "findings.finding1": (("base", "other"), "missing")
-    }
-    (evidence,) = report.evidence
-    assert [(d.code, d.level, d.location.file, d.location.pointer) for d in evidence.why] == [
-        ("STALE_EVIDENCE", "error", "astra.yaml", "/findings/finding1/evidence/0/artifact")
-    ]
-
-
-def test_evidence_citing_a_switch_that_takes_nothing_is_missing(checked: Path) -> None:
-    """Results *Evidence*: none means `missing`. `gap` has a case for `b` only, which no
-    universe selects."""
-    text = variant(
-        CHECKED, ("  reader:\n", "  gap:\n    switch: decision1\n    cases: {b: base}\n  reader:\n")
-    ) + ("  finding2:\n    claim: The gap is cited.\n    evidence:\n      - artifact: gap\n")
-    (checked / "astra.yaml").write_text(text, "utf-8")
-    report = api.status(checked)
-    resolved = api.resolve(checked)
-    evidence = resolved.analyses[0].findings[1].evidence[0]
-    assert (evidence.artifact, evidence.cites) == ("gap", ())
-    assert resolved.to_json()["analyses"][0]["findings"][1]["evidence"][0] == {
-        "artifact": "gap",
-        "cites": [],
-        "bindings": [{"universe": "universes.u1"}, {"universe": "universes.u2"}],
-    }
-    assert cited(resolved, report) == {
-        "findings.finding1": (("base", "other"), "unchanged"),
-        "findings.finding2": ((), "missing"),
-    }
-    assert statuses(report) == UNCHANGED
-
-
-def test_evidence_bindings_keep_once_built_cases_and_authored_graph(tmp_path: Path) -> None:
+def test_evidence_bindings_and_authored_graph(tmp_path: Path) -> None:
     analysis = api.resolve(repository(tmp_path, {"astra.yaml": CHECKED}))
     root = analysis.analyses[0]
     assert root.findings[0].evidence[0].bindings == (
-        api.EvidenceBinding("universes.u1", "outputs.base", result="base"),
-        api.EvidenceBinding("universes.u2", "outputs.other", result="other"),
+        api.EvidenceBinding("universes.u1", "outputs.reader", "universes.u1", "reader#u1"),
+        api.EvidenceBinding("universes.u2", "outputs.reader", "universes.u2", "reader#u2"),
     )
     assert root.switches == (
         api.Switch(
@@ -700,19 +637,19 @@ def test_evidence_bindings_keep_once_built_cases_and_authored_graph(tmp_path: Pa
     assert root.outputs[-1].inputs == (api.AuthoredReference("sw", "switches.sw"),)
 
 
-def test_bindings_and_authored_edges_survive_without_planned_results(tmp_path: Path) -> None:
+def test_bindings_and_authored_edges_survive_without_results(tmp_path: Path) -> None:
     root = 'spec_version: "0.1.0"\nanalyses: {child: %s}\n'
     files = {"astra.yaml": root % by_url(tmp_path / "child", {"astra.yaml": CHECKED})}
     analysis = api.resolve(repository(tmp_path / "root", files))
     assert analysis.results == ()
     child = analysis.analyses[1]
     assert child.switches and child.outputs[-1].inputs
-    # A pinned switch is evaluated in its own universe even when the root plans nothing.
-    pinned = {"astra.yaml": CHECKED.replace("artifact: sw", "artifact: sw#u1")}
+    # A pinned artifact is evaluated in its own universe even when the root has no results.
+    pinned = {"astra.yaml": CHECKED.replace("artifact: reader", "artifact: reader#u1")}
     (tmp_path / "root/astra.yaml").write_text(root % by_url(tmp_path / "child", pinned))
     child = api.resolve(tmp_path / "root").analyses[1]
     assert child.findings[0].evidence[0].bindings == (
-        api.EvidenceBinding("child.universes.u1", "child.outputs.base"),
+        api.EvidenceBinding("child.universes.u1", "child.outputs.reader", "child.universes.u1"),
     )
 
 

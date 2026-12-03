@@ -25,12 +25,10 @@ def _environment(*, lazy: bool = False) -> dict[str, str]:
     }
 
 
-def _git(*args: str, input: bytes | None = None) -> subprocess.CompletedProcess[bytes]:
+def _git(*args: str) -> subprocess.CompletedProcess[bytes]:
     """Run git in `_environment()`."""
     try:
-        return subprocess.run(
-            ["git", *args], capture_output=True, env=_environment(), input=input, check=False
-        )
+        return subprocess.run(["git", *args], capture_output=True, env=_environment(), check=False)
     except FileNotFoundError:
         raise GitError(_NOT_FOUND) from None
 
@@ -108,6 +106,19 @@ class Repository:
             return None
         return os.fsdecode(result.stdout).strip() or None
 
+    def changed(self) -> frozenset[str]:
+        """The tracked files whose content in the working tree isn't HEAD's, staged or not, each
+        from the top of the working tree, as `git diff HEAD` finds them: git compares a file
+        only where its stat has changed. Asked only where HEAD has a commit."""
+        result = _git(
+            "-C", str(self.top), "diff", "--no-renames", "--no-ext-diff", "--name-only", "-z",
+            "HEAD", "--",
+        )  # fmt: skip
+        if result.returncode != 0:
+            error = os.fsdecode(result.stderr).strip()
+            raise GitError(f"git can't compare the working tree of {self.top} with HEAD: {error}")
+        return frozenset(filter(None, os.fsdecode(result.stdout).split("\0")))
+
     def commit(self, revision: str) -> str | None:
         """The full id of the commit `revision` names, as git reads a revision (a branch, a tag,
         a shortened id, `HEAD~1`); None where it names none."""
@@ -131,14 +142,6 @@ class Repository:
             error = os.fsdecode(result.stderr).strip()
             raise GitError(f"git can't read the history of {self.top}: {error}")
         return tuple(os.fsdecode(result.stdout).split())
-
-    def remote_url(self) -> str | None:
-        """The URL of the default remote, as git chooses it (the current branch's, or the one
-        remote, or `origin`); None where there is none."""
-        result = _git("-C", str(self.top), "ls-remote", "--get-url")
-        if result.returncode != 0:
-            return None
-        return os.fsdecode(result.stdout).strip() or None
 
     def fetch(self, commit: str) -> bool:
         """Fetch `commit` from `origin`, without its blobs, which are read as they are asked for
@@ -173,8 +176,11 @@ class Objects:
         """The type and content of the object `oid`, a full id; None where it is missing."""
         stdin, stdout = self._process.stdin, self._process.stdout
         assert stdin is not None and stdout is not None
-        stdin.write(oid.encode("ascii") + b"\n")
-        stdin.flush()
+        try:
+            stdin.write(oid.encode("ascii") + b"\n")
+            stdin.flush()
+        except BrokenPipeError:  # git stopped: no closed pipe of the command's output
+            raise GitError(f"git cat-file stopped reading {oid}") from None
         header = stdout.readline().split()  # "<oid> <type> <size>", or "<oid> missing"
         if not header:
             raise GitError(f"git cat-file stopped reading {oid}")
@@ -209,24 +215,6 @@ def _end(process: subprocess.Popen[bytes]) -> None:
         if stream is not None:
             stream.close()
     process.wait()
-
-
-def read_gitmodules(data: bytes) -> dict[str, str]:
-    """Each submodule's URL, by its `path` as written, from the bytes of a `.gitmodules`, read
-    by git's own reader of its config files."""
-    result = _git("config", "--file", "-", "--null", "--list", input=data)
-    if result.returncode != 0:
-        return {}
-    found: dict[str, dict[str, str]] = {}
-    for record in result.stdout.split(b"\0"):  # "submodule.<name>.<key>\n<value>"
-        key, _, value = os.fsdecode(record).partition("\n")
-        section, _, rest = key.partition(".")
-        name, _, variable = rest.rpartition(".")
-        if section == "submodule" and variable in ("path", "url"):
-            found.setdefault(name, {})[variable] = value
-    return {
-        entry["path"]: entry["url"] for entry in found.values() if entry.keys() == {"path", "url"}
-    }
 
 
 _PATHSPECS = 200

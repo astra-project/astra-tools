@@ -14,13 +14,13 @@ from astra.model.resolved_analysis import Analysis, ResolvedAnalysis
 
 
 def show(resolved: ResolvedAnalysis, only: set[str] | None = None) -> None:
-    """Each analysis of `resolved`, the driving one first, with every part, or only the parts
+    """Each analysis of `resolved`, the one at the top first, with every part, or only the parts
     `only` names."""
     out = console()
-    driving, *others = resolved.analyses
-    out.print(f"[bold]{escape(driving.label or 'Unknown')}[/bold]")
+    top, *others = resolved.analyses
+    out.print(f"[bold]{escape(top.label or 'Unknown')}[/bold]")
     out.print(f"Spec version: {escape(resolved.spec_version)}")
-    _analysis(out, driving, only, (_layout(resolved), f"Planned results: {len(resolved.results)}"))
+    _analysis(out, top, only, (_layout(resolved), f"Results: {len(resolved.results)}"))
     for each in others:
         out.print()
         out.print(
@@ -43,19 +43,20 @@ def _file(analysis: Analysis) -> str:
 
 
 def _layout(resolved: ResolvedAnalysis) -> str:
-    """One line on the analyses the driving one declares, with the folders of those read in its
-    working tree."""
-    driving, by_key = resolved.analyses[0], {each.key: each for each in resolved.analyses}
-    declared = [by_key[key] for key in driving.declares.values()]
-    if not declared:
-        return ""
+    """One line on what the analysis at the top declares: its sub-analyses, with their folders,
+    and the analyses it reads at a commit."""
+    top, by_key = resolved.analyses[0], {each.key: each for each in resolved.analyses}
+    declared = [by_key[key] for key in top.declares.values()]
     folders = sorted(f"{each.folder}/" for each in declared if each.commit is None)
-    noun = "sub-analysis" if len(declared) == 1 else "sub-analyses"
-    if len(folders) == len(declared):
-        return f"Layout: {len(declared)} {noun} in {', '.join(folders)}"
+    at_commit = len(declared) - len(folders)
+    parts = []
     if folders:
-        return f"Layout: {len(declared)} {noun} ({len(folders)} in {', '.join(folders)})"
-    return f"Layout: {len(declared)} {noun}"
+        noun = "sub-analysis" if len(folders) == 1 else "sub-analyses"
+        parts.append(f"{len(folders)} {noun} in {', '.join(folders)}")
+    if at_commit:
+        noun = "analysis" if at_commit == 1 else "analyses"
+        parts.append(f"{at_commit} {noun} at a commit")
+    return f"Layout: {'; '.join(parts)}" if parts else ""
 
 
 def _id(ref: str) -> str:

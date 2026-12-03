@@ -48,8 +48,8 @@ astra.yaml: valid, 0 error(s), 0 warning(s)
 
 `astra init` writes an empty `astra.yaml`, with a `spec_version` and a label, in a git
 repository; run again, it changes nothing. Once the analysis has outputs and universes,
-`astra view UNIVERSE` shows where each result goes in a universe, and `astra status` whether each
-is built and current.
+`astra view UNIVERSE` shows where each result goes in a universe, and `astra status` whether what
+is built is current, or with `--all` whether each result is built and current.
 [Getting started](https://astra-spec.org/0.1/getting-started/) goes further.
 
 ## Commands
@@ -93,8 +93,8 @@ api.verify_quote(doi, quote)    # is the quote in it, and on which page
 ```
 
 A resolved analysis holds every analysis of the stack with what it declares, each universe's
-selection, and the planned results, each after every result it reads: its places, what each
-entry of its output's `inputs` reads, and its command as it runs. It holds what the rules give
+selection, and the results, each after every result it reads: its place, what each entry of
+its output's `inputs` reads, and its command as it runs. It holds what the rules give
 and not what they start from, so it has no switch, no `derived_from` and no template, and each
 fact once, so a reference is an id (`outputs.fit`, `stage.decisions.method`, `fit#baseline`).
 
@@ -102,7 +102,7 @@ That is what a runner builds on. It decides itself what to build, in what order 
 status report gives it one status for each of those results, by the result's id: what the result itself breaks (`why`), and
 which entries read a result that isn't unchanged (`stale_inputs`), so that it can tell, once it
 has rebuilt those, whether a result that only read them needs building too. What its run made it
-writes with `write_records`, a record at each of the result's places.
+writes with `write_records`, a record at the result's place.
 
 The status report holds none of the analysis. `resolve` and `status` each give `head`, the
 commit the repository was on, so a runner that asks for both can tell that nothing was committed
@@ -110,9 +110,9 @@ between the two.
 
 The status report also says where the bytes of each result and each input are: `present`, or
 `absent` and which large-file tool keeps them. astra-tools never fetches them: that is a
-runner's to do. git-annex and Git LFS are read without their content, so a clone that has
-fetched nothing validates and reads as up to date. An input kept by DVC must be pulled for the
-results made from it to be compared, as DVC gives an MD5 and a record a SHA-256.
+runner's to do. git-annex, Git LFS and DVC are read without their content, so a clone that has
+fetched nothing validates and reads as up to date: an input is compared through git, by its
+file or its stand-in at the record's commit and now.
 
 The paper functions are apart from the rest: the paper cache is a folder of this machine,
 `add_paper` uses the network, and matching a quote against a PDF's text is astra-tools' own, as

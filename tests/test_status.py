@@ -1,13 +1,14 @@
-"""The checker: each planned result's status, by the check rules, and the evidence's; what a
+"""The checker: each result's status, by the check rules, and the evidence's; what a
 result that isn't unchanged breaks itself (`Status.why`) and which of its entries read a result
 that isn't what it was made from (`Status.stale_inputs`), which is all a runner goes by;
 `api.status`, its report as JSON, and `astra status`.
 
 The stacks are the worked example, built as a runner builds it (`conftest.build`); an `inner`
-reached through `inner` and `stage.inner`; an analysis from a commit, read through its records;
-and astra-spec's record fixtures, at a planned result's place. At the end, every check code of
-rules.json has a case that breaks it, and each edit of the worked example in `EDITS`, its
-records committed, gives the effects it lists.
+reached through `inner` and `stage.inner`; a sub-analysis whose decision the top's universes
+set; an analysis from a commit, read through its records; and astra-spec's record fixtures, at
+a result's place. At the end, every check code of rules.json has a case that breaks it,
+and each edit of the worked example in `EDITS`, its records committed, gives the effects it
+lists.
 """
 
 from __future__ import annotations
@@ -36,12 +37,13 @@ from tests.conftest import (
     build,
     by_url,
     git,
+    head,
     owner,
     remake,
     repository,
 )
 from tests.spec import DOCUMENTS
-from tests.test_planned import PINNING, ROOT, SUBANALYSIS, UPSTREAM
+from tests.stacks import PINNING, ROOT, SUBANALYSIS, UPSTREAM
 from tests.test_resolve import INNER, LIB, LONE, PAIR, STAGE
 from tests.test_validate import WORKED_EXAMPLE
 
@@ -132,8 +134,8 @@ def worked(built: Path, tmp_path: Path) -> Path:
 
 def test_a_built_analysis_is_unchanged_and_present(worked: Path) -> None:
     """A result for which every rule holds is `unchanged` and `present`, and so is the evidence
-    that cites it. A checker reads records only through planned results, so a record of nothing
-    planned isn't read."""
+    that cites it. A checker reads records only through the results, so a record of no result
+    isn't read."""
     (worked / ".astra" / "records" / "output3.json").write_text("not a record")
     report = api.status(worked)
     assert statuses(report) == UNCHANGED
@@ -168,15 +170,15 @@ def test_a_result_with_no_record_is_missing(tmp_path: Path) -> None:
 
 
 def test_a_record_missing_at_one_place_makes_that_result_missing(worked: Path) -> None:
-    """MISSING_RECORD, at `.astra/records/{universe}/{name}.json`; and a result made from it has
-    a valid record, but not what it was made from, so it is stale: through the entry that reads
-    it, and by no rule it breaks itself."""
-    (worked / ".astra" / "records" / "u2" / "output1.json").unlink()
+    """MISSING_RECORD, at `.astra/records/{universe}/{id}.{format}.json`; and a result made from
+    it has a valid record, but not what it was made from, so it is stale: through the entry that
+    reads it, and by no rule it breaks itself."""
+    (worked / ".astra" / "records" / "u2" / "output1.json.json").unlink()
     report = api.status(worked)
     assert statuses(report)["output1#u2"] == ("missing", "absent")
     assert codes(report, "output1#u2") == ["MISSING_RECORD"]
     (broken,) = report.statuses["output1#u2"].why
-    assert (broken.level, broken.location.file) == ("error", ".astra/records/u2/output1.json")
+    assert (broken.level, broken.location.file) == ("error", ".astra/records/u2/output1.json.json")
     assert statuses(report)["output2"] == ("stale", "present")
     assert report.statuses["output2"].why == ()
     assert report.statuses["output2"].stale_inputs == ("output1#u2",)
@@ -200,19 +202,19 @@ def test_an_invalid_record_fixture_leaves_its_result_missing(worked: Path, fixtu
     """A record that breaks a parse or schema rule leaves its result `missing`, under
     INVALID_RECORD, whose message ends with the code it breaks, and isn't checked by
     MISPLACED_RECORD or MISSING_RECORD_INPUTS, nor its bytes by ABSENT_RESULT."""
-    shutil.copy(fixture, worked / ".astra" / "records" / "output2.json")
+    shutil.copy(fixture, worked / ".astra" / "records" / "output2.csv.json")
     found = api.status(worked).statuses["output2"]
     assert (found.state, found.bytes, found.record) == ("missing", api.Bytes("absent"), None)
     assert {(broken.code, broken.level) for broken in found.why} == {("INVALID_RECORD", "error")}
     assert all(broken.message.endswith(f" ({header(fixture)})") for broken in found.why)
-    assert all(broken.location.file == ".astra/records/output2.json" for broken in found.why)
+    assert all(broken.location.file == ".astra/records/output2.csv.json" for broken in found.why)
 
 
 @pytest.mark.parametrize("fixture", VALID, ids=lambda path: path.stem)
 def test_a_valid_record_fixture_breaks_no_parse_or_schema_rule(worked: Path, fixture: Path) -> None:
-    """Read at a planned result's place, it is judged by the other rules: its address and commit
+    """Read at a result's place, it is judged by the other rules: its address and commit
     are another result's, so the result is still missing, but not by INVALID_RECORD."""
-    shutil.copy(fixture, worked / ".astra" / "records" / "output2.json")
+    shutil.copy(fixture, worked / ".astra" / "records" / "output2.csv.json")
     found = codes(api.status(worked), "output2")
     assert "INVALID_RECORD" not in found
     assert "MISPLACED_RECORD" in found
@@ -222,7 +224,7 @@ def test_a_record_of_a_later_minor_version_is_read_by_the_open_schema(worked: Pa
     """A field it doesn't know is ignored in a record of a greater minor version, and is
     UNKNOWN_FIELD in one of 0.1; a record below 0.1 has no schema, which is INVALID_RECORD
     itself, so its message names no other code."""
-    path = worked / ".astra" / "records" / "output2.json"
+    path = worked / ".astra" / "records" / "output2.csv.json"
     rewrite(path, lambda value: value.update(spec_version="0.2.0", later=1))
     report = api.status(worked)
     assert statuses(report)["output2"] == ("unchanged", "present")
@@ -245,7 +247,7 @@ def test_a_record_of_another_result_is_misplaced(worked: Path) -> None:
     """MISPLACED_RECORD: a record is the record only of the result its `address` names, so the
     status of the result whose place it is at holds none."""
     records = worked / ".astra" / "records"
-    shutil.copy(records / "u1" / "output1.json", records / "u2" / "output1.json")
+    shutil.copy(records / "u1" / "output1.json.json", records / "u2" / "output1.json.json")
     report = api.status(worked)
     assert statuses(report)["output1#u2"] == ("missing", "absent")
     assert codes(report, "output1#u2") == ["MISPLACED_RECORD"]
@@ -256,7 +258,7 @@ def test_a_record_of_another_result_is_misplaced(worked: Path) -> None:
 def test_a_record_holds_one_item_for_each_entry_its_output_lists(worked: Path) -> None:
     """MISSING_RECORD_INPUTS: exactly one item for each entry its output lists at the record's
     commit, matched by `entry`, and no other item."""
-    path = worked / ".astra" / "records" / "output2.json"
+    path = worked / ".astra" / "records" / "output2.csv.json"
     original = json.loads(path.read_text("utf-8"))
     items = original["generated_by"]["inputs"]
 
@@ -276,7 +278,7 @@ def test_a_record_of_an_output_that_lists_no_inputs_has_none(tmp_path: Path) -> 
     """A record of an output that lists no inputs gives none, and can leave `inputs` out."""
     top = repository(tmp_path, {"astra.yaml": MINIMAL})
     build(top)
-    path = top / ".astra" / "records" / "result.json"
+    path = top / ".astra" / "records" / "result.json.json"
     assert json.loads(path.read_text("utf-8"))["generated_by"]["inputs"] == []
     assert statuses(api.status(top)) == {"result": ("unchanged", "present")}
     rewrite(path, lambda value: value["generated_by"].pop("inputs"))
@@ -290,7 +292,7 @@ def test_a_record_whose_commit_cant_be_read_makes_its_result_stale(worked: Path)
     """A valid record naming a commit the repository hasn't makes its result
     `stale`, with that as its reason; and so does one naming a commit at which its output
     isn't there. Its bytes are still compared with the record's, which its status holds."""
-    path = worked / ".astra" / "records" / "output2.json"
+    path = worked / ".astra" / "records" / "output2.csv.json"
     rewrite(path, lambda value: value["generated_by"].update(commit="0" * 40))
     report = api.status(worked)
     assert statuses(report)["output2"] == ("stale", "present")
@@ -307,7 +309,7 @@ def test_a_record_whose_commit_cant_be_read_makes_its_result_stale(worked: Path)
     report = api.status(worked)
     assert statuses(report)["output2"] == ("stale", "present")
     assert codes(report, "output2") == ["STALE_RESULT"]
-    assert "`output2` names no output" in messages(report, "output2")[0]
+    assert "`output2` is no output" in messages(report, "output2")[0]
 
 
 # --- STALE_RESULT: when a result is unchanged ---
@@ -324,26 +326,33 @@ def test_editing_a_description_or_a_label_changes_nothing(worked: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "old, new, what",
+    "old, new, what, place",
     [
-        ("python src/output1.py", "python3 src/output1.py", "its recipe's command"),
-        ("format: json", "format: csv", "its format is `csv`, where it was `json`"),
+        ("python src/output1.py", "python3 src/output1.py", "its recipe's command", "json"),
+        ("format: json", "format: csv", "its format is `csv`, where it was `json`", "csv"),
     ],
 )
 def test_a_change_to_the_outputs_declaration_makes_it_stale(
-    worked: Path, old: str, new: str, what: str
+    worked: Path, old: str, new: str, what: str, place: str
 ) -> None:
-    """STALE_RESULT: its recipe's command, and its format, the extension of its default place
-    so that its bytes are absent there too; and `output2`, which reads it, is stale. The first
-    breaks the rule itself, at its record; the second only reads results that aren't unchanged,
-    by the entries that read them."""
+    """STALE_RESULT: its recipe's command, and its format, the extension of its default place,
+    so that its bytes are absent there too, and of its record's place: with no record there it
+    is `missing`, and with its record moved there, `stale`. `output2`, which reads it, is stale.
+    The first breaks the rule itself, at its record; the second only reads results that aren't
+    unchanged, by the entries that read them."""
     (worked / "astra.yaml").write_text(WORKED_EXAMPLE.replace(old, new, 1))
+    moved = worked / ".astra" / "records" / "u1" / f"output1.{place}.json"
+    if place != "json":
+        assert statuses(api.status(worked))["output1#u1"][0] == "missing"
+    for universe in ("u1", "u2"):
+        records = worked / ".astra" / "records" / universe
+        (records / "output1.json.json").rename(records / moved.name)
     report = api.status(worked)
     assert statuses(report)["output1#u1"][0] == "stale"
     first = report.statuses["output1#u1"].why[0]
     assert (first.code, first.level) == ("STALE_RESULT", "error")
     assert first.message.startswith(what)
-    assert first.location.file == ".astra/records/u1/output1.json"
+    assert first.location.file == f".astra/records/u1/{moved.name}"
     assert report.statuses["output1#u1"].stale_inputs == ()
     assert statuses(report)["output2"][0] == "stale"
     assert errors(report.statuses["output2"]) == []
@@ -452,24 +461,21 @@ STANDING_IN = MINIMAL.replace("    format: json\n", "    format: json\n    input
 )
 
 
-def test_an_inputs_content_is_never_what_stands_in_for_it(tmp_path: Path) -> None:
-    """STALE_RESULT compares the content of its inputs, never what stands in for it: a
-    Git LFS pointer gives its content's hash and size, and the record of what the
-    recipe read holds those, not the pointer's own. An input whose content changed is the
-    result's own change, not a stale input: only an entry that reads a result is one."""
+def test_an_input_is_compared_through_git_not_its_records_hash(tmp_path: Path) -> None:
+    """STALE_RESULT compares an input by git's object for it at the record's commit and now,
+    which for a Git LFS pointer is the pointer: the record's hash of what the recipe read is
+    provenance, and isn't compared. A pointer to other content is a change, the result's own,
+    not a stale input: only an entry that reads a result is one."""
     top = repository(tmp_path, {"astra.yaml": STANDING_IN, "data/input1.bin": LFS})
     build(top)  # it hashes the pointer, as no runner would
+    assert statuses(api.status(top)) == {"result": ("unchanged", "present")}
+    repository(top, {"data/input1.bin": LFS.replace("a" * 64, "b" * 64)})
     report = api.status(top)
     assert statuses(report) == {"result": ("stale", "present")}
     assert codes(report, "result") == ["STALE_RESULT"]
-    assert messages(report, "result") == [
-        "the content of `input1`, data/input1.bin, isn't what the recipe read"
-    ]
+    (message,) = messages(report, "result")
+    assert message.startswith("the content of `input1`, data/input1.bin, has changed since ")
     assert report.statuses["result"].stale_inputs == ()
-    path = top / ".astra" / "records" / "result.json"
-    content = {"entry": "input1", "content_hash": f"sha256:{'a' * 64}", "size": 6}
-    rewrite(path, lambda value: value["generated_by"].update(inputs=[content]))
-    assert statuses(api.status(top)) == {"result": ("unchanged", "present")}
 
 
 # --- ABSENT_RESULT ---
@@ -508,8 +514,8 @@ def test_bytes_that_arent_the_recorded_ones_are_absent(worked: Path) -> None:
 
 
 def test_evidence_gets_the_status_of_the_results_it_cites(worked: Path) -> None:
-    """STALE_EVIDENCE: an `artifact` pinned names one result; one naming an output built per
-    universe without a pin cites its results in each of the root's universes, and gets the
+    """STALE_EVIDENCE: an `artifact` pinned names one result; one naming an output with results
+    per universe without a pin cites its results in each of the root's universes, and gets the
     worst of their statuses, `missing` then `stale`."""
     text = WORKED_EXAMPLE.replace(
         "      - artifact: output2\n",
@@ -526,7 +532,7 @@ def test_evidence_gets_the_status_of_the_results_it_cites(worked: Path) -> None:
     (worked / "astra.yaml").write_text(text.replace("{decision1: a}", "{decision1: b}"))
     report = api.status(worked)
     assert [e.state for e in report.evidence] == ["stale", "unchanged", "stale"]
-    (worked / ".astra" / "records" / "u2" / "output1.json").unlink()
+    (worked / ".astra" / "records" / "u2" / "output1.json.json").unlink()
     report = api.status(worked)
     assert [e.state for e in report.evidence] == ["stale", "missing", "missing"]
     evidence = report.evidence[2]
@@ -549,22 +555,32 @@ findings:
       - artifact: lib.out
 """
 )
-"""A root with no universes, whose evidence cites `lib`'s `out`, built per universe, without a
-pin."""
+"""A root with no universes, whose evidence cites `lib`'s `out`, with results per universe,
+without a pin."""
+
+
+CITES_OUT = LONE + "findings:\n  own:\n    claim: d changes out.\n    evidence: [{artifact: out}]\n"
+"""`lib`, whose evidence cites its own `out` without a pin."""
 
 
 def test_evidence_that_cites_no_result_is_missing_and_fails_the_check(tmp_path: Path) -> None:
-    """An `artifact` naming an output built per universe without a pin cites its results in
-    each of the root's universes where its analysis is built, here none, as the root has none,
-    and if there are none, it is `missing`; `astra status` exits 1, though every planned result
-    is unchanged."""
-    top = repository(tmp_path, {"astra.yaml": UNBUILT, "lib/astra.yaml": LONE})
+    """An `artifact` naming an output with results per universe without a pin cites its results
+    in each of the top's universes, here none, as the top has none, and if there are none, it is
+    `missing`: the top's evidence, and a sub-analysis's, whose evidence a check always covers.
+    `astra status` exits 1, though every result is unchanged."""
+    top = repository(tmp_path, {"astra.yaml": UNBUILT, "lib/astra.yaml": CITES_OUT})
     build(top)
     report = api.status(top)
     assert statuses(report) == {"result": ("unchanged", "present")}
-    assert cited(api.resolve(top), report) == [("findings.insight1", 0, (), "missing")]
+    assert cited(api.resolve(top), report) == [
+        ("findings.insight1", 0, (), "missing"),
+        ("lib.findings.own", 0, (), "missing"),
+    ]
     assert [d.code for d in report.evidence[0].why] == ["STALE_EVIDENCE"]
-    assert "cites no result" in report.evidence[0].why[0].message
+    assert report.evidence[0].why[0].message == "the evidence cites no result: `lib.out` has none"
+    assert [(d.code, d.location.file) for d in report.evidence[1].why] == [
+        ("STALE_EVIDENCE", "lib/astra.yaml")
+    ]
     assert astra("status", str(top)).exit_code == 1
 
 
@@ -590,48 +606,32 @@ def pair(tmp_path: Path) -> Path:
     return top
 
 
-def test_a_result_with_two_names_has_the_worst_status_of_its_places(pair: Path) -> None:
-    """A result with two names has a record at each of its places and one status, the worst of
-    its places': what each place breaks, there; its bytes `present` only where they are at each
-    default place; and its record, the first place's, only where every place holds one that is
-    the result's. Whatever reads it reads a result that isn't unchanged, by whichever name."""
+def test_a_result_reached_through_two_chains_is_checked_at_its_one_place(pair: Path) -> None:
+    """A result reached through two chains has one place, in its output's folder, its record
+    and bytes there: what it breaks is there. Whatever reads it reads a result that isn't
+    unchanged, by whichever chain."""
     whole = api.status(pair).statuses["inner.output1#u1"]
     assert (whole.state, whole.bytes, whole.why) == ("unchanged", api.Bytes("present"), ())
-    assert whole.record is not None and whole.record.address == "inner.output1#u1"
-    (pair / "results" / "u1" / "stage.inner.output1.json").unlink()
+    assert whole.record is not None and whole.record.address == "output1#u1"
+    (pair / "stage" / "inner" / "results" / "u1" / "output1.json").unlink()
     absent = api.status(pair).statuses["inner.output1#u1"]
     assert (absent.state, absent.bytes) == ("unchanged", api.Bytes("absent"))
     assert [(d.code, d.location.file) for d in absent.why] == [
-        ("ABSENT_RESULT", "results/u1/stage.inner.output1.json")
+        ("ABSENT_RESULT", "stage/inner/results/u1/output1.json")
     ]
     assert absent.record == whole.record
-    (pair / ".astra" / "records" / "u1" / "stage.inner.output1.json").unlink()
+    (pair / "stage" / "inner" / ".astra" / "records" / "u1" / "output1.json.json").unlink()
     report = api.status(pair)
     missing = report.statuses["inner.output1#u1"]
     assert (missing.state, missing.bytes, missing.record) == ("missing", api.Bytes("absent"), None)
     assert [(d.code, d.location.file) for d in missing.why] == [
-        ("MISSING_RECORD", ".astra/records/u1/stage.inner.output1.json")
+        ("MISSING_RECORD", "stage/inner/.astra/records/u1/output1.json.json")
     ]
     assert report.statuses["through_inner#u1"].stale_inputs == ("inner.output1",)
     assert report.statuses["through_stage#u1"].stale_inputs == ("stage.inner.output1",)
     assert report.statuses["stage.staged#u1"].stale_inputs == ("inner.output1",)
-    # The same result in the other universe is another result, with its own places.
+    # The same output in the other universe has another result, with its own place.
     assert statuses(report)["inner.output1#u2"] == ("unchanged", "present")
-
-
-def test_a_place_that_is_stale_and_one_that_is_missing_make_the_result_missing(pair: Path) -> None:
-    """The worst of its places', `missing` then `stale`, with what each breaks."""
-    records = pair / ".astra" / "records" / "u1"
-    rewrite(records / "inner.output1.json", lambda v: v["generated_by"].update(commit="0" * 40))
-    report = api.status(pair)
-    stale = report.statuses["inner.output1#u1"]
-    assert (stale.state, codes(report, "inner.output1#u1")) == ("stale", ["STALE_RESULT"])
-    assert stale.record is not None and stale.record.generated_by.commit == "0" * 40
-    (records / "stage.inner.output1.json").unlink()
-    report = api.status(pair)
-    missing = report.statuses["inner.output1#u1"]
-    assert (missing.state, missing.record) == ("missing", None)
-    assert codes(report, "inner.output1#u1") == ["STALE_RESULT", "MISSING_RECORD"]
 
 
 CITING_SUBANALYSIS = SUBANALYSIS + (
@@ -644,35 +644,31 @@ findings:
       - artifact: unread
 """
 )
-"""`subanalysis`, whose evidence cites its `output1`, built per universe, and `unread`,
-which nothing plans."""
+"""`subanalysis`, whose evidence cites its `output1`, with results per universe, and `unread`,
+which nothing reads."""
 
 
-def test_a_declared_analysiss_evidence_citing_a_planned_result_gets_a_status(
-    tmp_path: Path,
-) -> None:
-    """A check covers the evidence of each declared analysis that cites a result
-    the root plans, not only the root's. `subanalysis`'s `output1` cites its results in each of
-    the root's universes, as the root's evidence does. `unread`, which the root doesn't plan,
-    gets no status. A missing one fails the check (`STALE_EVIDENCE`), located in the file that
-    holds it. The root has no `output5` here, as `build` reads no result of another
-    repository's."""
+def test_a_sub_analysiss_evidence_gets_a_status(tmp_path: Path) -> None:
+    """A check covers the evidence of each sub-analysis, not only the root's. `subanalysis`'s
+    `output1` cites its results in each of the root's universes, as the root's evidence does,
+    and `unread`, which nothing reads, its own. A missing one fails the check
+    (`STALE_EVIDENCE`), located in the file that holds it. The root has no `output5` here, as
+    `build` reads no result of another repository's."""
     root = ROOT.split("  output5:")[0] + "universes:" + ROOT.split("universes:")[1]
     files = {**PINNING, "astra.yaml": root % by_url(tmp_path / "upstream", UPSTREAM)}
     top = repository(tmp_path / "top", {**files, "subanalysis/astra.yaml": CITING_SUBANALYSIS})
     build(top)
     cites = ("subanalysis.output1#u1", "subanalysis.output1#u2")
+    unread = ("subanalysis.unread#u1", "subanalysis.unread#u2")
     report = api.status(top)
     assert cited(api.resolve(top), report) == [
         ("findings.insight1", 0, cites, "unchanged"),
         ("subanalysis.findings.own", 0, cites, "unchanged"),
+        ("subanalysis.findings.own", 1, unread, "unchanged"),
     ]
-    # `unread` cites nothing planned: the analysis says so, and a check doesn't cover it.
-    (own,) = api.resolve(top).analyses[1].findings
-    assert [evidence.cites for evidence in own.evidence] == [cites, ()]
-    (top / ".astra" / "records" / "u2" / "subanalysis.output1.json").unlink()
+    (top / "subanalysis" / ".astra" / "records" / "u2" / "output1.json.json").unlink()
     report = api.status(top)
-    assert [e.state for e in report.evidence] == ["missing", "missing"]
+    assert [e.state for e in report.evidence] == ["missing", "missing", "unchanged"]
     assert [(d.code, d.location.file, d.location.pointer) for d in report.evidence[1].why] == [
         ("STALE_EVIDENCE", "subanalysis/astra.yaml", "/findings/own/evidence/0/artifact")
     ]
@@ -688,15 +684,95 @@ def test_a_declared_analysiss_evidence_citing_a_planned_result_gets_a_status(
 
 def test_evidence_citing_a_result_by_either_name_gets_that_results_status(pair: Path) -> None:
     """Evidence citing `stage.inner.output1#u1` cites the one result `inner`'s `output1` has in
-    `u1`, whichever of its names the `artifact` gives, and gets its status, the worst of its
-    places'."""
+    `u1`, whichever chain the `artifact` goes through, and gets its status."""
     assert cited(api.resolve(pair), api.status(pair)) == [
         ("findings.insight1", 0, ("inner.output1#u1",), "unchanged")
     ]
-    (pair / ".astra" / "records" / "u1" / "inner.output1.json").unlink()
+    (pair / "stage" / "inner" / ".astra" / "records" / "u1" / "output1.json.json").unlink()
     (evidence,) = api.status(pair).evidence
     assert evidence.state == "missing"
     assert [d.code for d in evidence.why] == ["STALE_EVIDENCE"]
+
+
+# --- A sub-analysis's results, compared from the top of the repository ---
+
+
+PICKING = """\
+spec_version: "0.1.0"
+inputs:
+  first: {path: first.csv}
+  second: {path: second.csv}
+decisions:
+  d:
+    options: {a: {}, b: {}}
+switches:
+  pick:
+    decision: d
+    cases: {a: first, b: second}
+outputs:
+  out:
+    type: metric
+    format: json
+    decisions: [d]
+    recipe:
+      command: python make.py '{decisions.d}' '{output}'
+  picked:
+    type: metric
+    format: json
+    inputs: [pick#u1]
+    recipe:
+      command: python make.py {inputs} '{output}'
+"""
+"""A sub-analysis whose decision `d` is set in the universes of the top of its repository:
+`out` lists it, and `picked`, with one result, reads `pick`, which switches on it, pinned to
+`u1`."""
+
+READS_PICKING = """\
+spec_version: "0.1.0"
+analyses:
+  stage: {path: stage}
+outputs:
+  result:
+    type: metric
+    format: json
+    inputs: [stage.out#u1, stage.picked]
+    recipe:
+      command: python make.py {inputs} '{output}'
+universes:
+  u1: {decisions: {stage.d: a}}
+"""
+
+
+def test_a_sub_analysiss_result_is_compared_with_its_records_commit_from_the_top(
+    tmp_path: Path,
+) -> None:
+    """A result is compared with the stack at its record's commit bound from the top of its
+    repository, whose universes set a sub-analysis's decisions and name its pins. `stage`'s
+    `picked`, with one result and recorded in `stage`'s folder, is unchanged as built, as
+    `pick#u1` names the top's `u1`. Once `u1` selects `b` for `stage.d`, `out#u1` is stale by its
+    decision, `picked` by the option `pick` takes and the other input its case reads, and
+    `result` only through both."""
+    files = {
+        "astra.yaml": READS_PICKING,
+        "stage/astra.yaml": PICKING,
+        "stage/first.csv": "1\n",
+        "stage/second.csv": "2\n",
+    }
+    top = repository(tmp_path, files)
+    build(top)
+    assert {state for state, _ in statuses(api.status(top)).values()} == {"unchanged"}
+    (top / "astra.yaml").write_text(READS_PICKING.replace("stage.d: a", "stage.d: b"))
+    report = api.status(top)
+    commit = head(top)[:12]
+    assert {id_: messages(report, id_) for id_ in report.statuses} == {
+        "stage.out#u1": [f"`d` selects `b` in `u1`, where it selected `a` at {commit}"],
+        "stage.picked": [
+            f"`pick` switches on `d`, which selects `b` in `u1`, where it selected `a` at {commit}",
+            f"the content of `pick#u1`, stage/second.csv, has changed since {commit}",
+        ],
+        "result": [],
+    }
+    assert report.statuses["result"].stale_inputs == ("stage.out#u1", "stage.picked")
 
 
 # --- Results from a commit ---
@@ -705,7 +781,7 @@ def test_evidence_citing_a_result_by_either_name_gets_that_results_status(pair: 
 FROM_COMMIT = """\
 spec_version: "0.1.0"
 analyses:
-  lib: %s
+  %s
 outputs:
   result:
     type: table
@@ -717,10 +793,11 @@ findings:
   insight1:
     claim: lib's once is cited, and read by nothing.
     evidence:
-      - artifact: lib.once
+      - artifact: %s
 """
-"""A root that reads something of `lib`, and cites `lib`'s `once`: given `lib`'s declaration
-(a flow map), at a commit that holds its records, and what `result` reads of it."""
+"""A root that reads something of `lib`, and cites `lib`'s `once`: given a declaration (`id:`
+and a flow map), of `lib` or of the root's own top, which declares `lib`, at a commit that
+holds its records; what `result` reads of `lib`; and the address of `lib`'s `once`."""
 
 
 def test_results_of_an_analysis_from_a_commit_are_read_through_their_records(
@@ -728,34 +805,34 @@ def test_results_of_an_analysis_from_a_commit_are_read_through_their_records(
 ) -> None:
     """`lib` is built at `A` and its records committed in `B`, which the root declares, in the
     repository that holds `lib`, got from its `url`. Its results are read through their records
-    at `B`, unchanged where nothing changed between `A` and `B`; only `out`, which a planned
-    result reads, gets a bytes status, from what `B` holds."""
+    at `B`, unchanged where nothing changed between `A` and `B`; only `out`, which a result of
+    the working tree reads, gets a bytes status, from what `B` holds."""
     remote = repository(tmp_path / "remote", {"astra.yaml": LIB})
     build(remote)
     holding = git(repository(remote, {}), "rev-parse", "HEAD").strip()
     url = remote.as_uri()
-    text = FROM_COMMIT % (f"{{url: '{url}', commit: '{holding}'}}", "lib.out#v1")
+    text = FROM_COMMIT % (f"lib: {{url: '{url}', commit: '{holding}'}}", "lib.out#v1", "lib.once")
     top = repository(tmp_path / "top", {"astra.yaml": text})
     report = api.status(top)
     assert statuses(report) == {
-        "lib:out#v1": ("unchanged", "present"),
+        "lib.out#v1": ("unchanged", "present"),
         "result": ("missing", "absent"),
-        "lib:once": ("unchanged", None),
+        "lib.once": ("unchanged", None),
     }
     resolved = api.resolve(top)
     results = {result.id: result for result in resolved.results}
-    assert owner(resolved, results["lib:out#v1"]).commit == api.Commit(holding, url)
+    assert owner(resolved, results["lib.out#v1"]).commit == api.Commit(holding, url)
     # A result says itself which tree its places are in: a commit's, or the working tree.
     assert {id_: result.commit for id_, result in results.items()} == {
-        "lib:out#v1": api.Commit(holding, url),
+        "lib.out#v1": api.Commit(holding, url),
         "result": None,
-        "lib:once": api.Commit(holding, url),
+        "lib.once": api.Commit(holding, url),
     }
     with pytest.raises(ValueError, match="is a result from the commit"):
         run = api.Generation(holding, ENVIRONMENT, api.Runner("a-runner", "1"))
-        api.write_records(top, results["lib:out#v1"], "sha256:" + "0" * 64, 1, run)
+        api.write_records(top, results["lib.out#v1"], "sha256:" + "0" * 64, 1, run)
     assert git(top, "status", "--porcelain") == ""
-    assert cited(api.resolve(top), report) == [("findings.insight1", 0, ("lib:once",), "unchanged")]
+    assert cited(api.resolve(top), report) == [("findings.insight1", 0, ("lib.once",), "unchanged")]
 
 
 CHAINED = LIB.replace(
@@ -765,26 +842,33 @@ CHAINED = LIB.replace(
 )
 """`lib`, with no universes, whose `twice` reads its `once`."""
 
+READS_TWICE = FROM_COMMIT.split("findings:")[0] % ("lib: {path: lib}", "lib.twice")
+"""A root that reads `lib`'s `twice` in the working tree, so that `lib`'s results are built
+and recorded there."""
 
-def test_a_result_of_an_analysis_from_a_commit_that_a_planned_result_reads_has_its_bytes(
+
+def test_a_result_of_an_analysis_from_a_commit_that_a_result_reads_has_its_bytes(
     tmp_path: Path,
 ) -> None:
     """ABSENT_RESULT: only a result of an analysis from a commit that no
-    planned result reads is left out. `once` is read by `twice`, itself read through its
+    result reads is left out. `once` is read by `twice`, itself read through its
     record, so it gets a bytes status from what `B` holds, which hasn't its bytes: `absent`,
     and ABSENT_RESULT, at its default place in that commit."""
-    top = repository(tmp_path, {"astra.yaml": MINIMAL, "lib/astra.yaml": CHAINED})
-    build(top, top / "lib")
+    top = repository(tmp_path, {"astra.yaml": READS_TWICE, "lib/astra.yaml": CHAINED})
+    build(top)
     (top / "lib" / "results" / "once.json").unlink()
+    for own in (".astra", "results"):  # the root's own, read nowhere
+        shutil.rmtree(top / own)
     holding = git(repository(top, {}), "rev-parse", "HEAD").strip()
-    root = FROM_COMMIT.split("findings:")[0] % (f"{{path: lib, commit: '{holding}'}}", "lib.twice")
+    old = f"old: {{path: ., commit: '{holding}'}}"
+    root = FROM_COMMIT.split("findings:")[0] % (old, "old.lib.twice")
     report = api.status(repository(top, {"astra.yaml": root}))
     assert statuses(report) == {
-        "lib:twice": ("unchanged", "present"),
-        "lib:once": ("unchanged", "absent"),
+        "old.lib.twice": ("unchanged", "present"),
+        "old.lib.once": ("unchanged", "absent"),
         "result": ("missing", "absent"),
     }
-    (broken,) = report.statuses["lib:once"].why
+    (broken,) = report.statuses["old.lib.once"].why
     assert (broken.code, broken.location.file, broken.location.commit) == (
         "ABSENT_RESULT",
         "lib/results/once.json",
@@ -798,19 +882,19 @@ def test_a_result_of_an_analysis_from_a_commit_is_stale_where_its_commit_changed
     """Unchanged only where nothing STALE_RESULT compares changed between the commit its
     record names, `A`, and the declared one, `B`; and a result made from it is stale too,
     through the entry that reads it."""
-    top = repository(tmp_path, {"astra.yaml": MINIMAL, "lib/astra.yaml": CHAINED})
-    build(top, top / "lib")
+    top = repository(tmp_path, {"astra.yaml": READS_TWICE, "lib/astra.yaml": CHAINED})
+    build(top)
     edited = CHAINED.replace("python make.py {inputs}", "python3 make.py {inputs}")
     holding = git(repository(top, {"lib/astra.yaml": edited}), "rev-parse", "HEAD").strip()
-    root = FROM_COMMIT % (f"{{path: lib, commit: '{holding}'}}", "lib.twice")
-    repository(top, {"astra.yaml": root})
+    old = f"old: {{path: ., commit: '{holding}'}}"
+    repository(top, {"astra.yaml": FROM_COMMIT % (old, "old.lib.twice", "old.lib.once")})
     build(top)
     report = api.status(top)
-    assert statuses(report)["lib:twice"] == ("stale", "present")
-    assert errors(report.statuses["lib:twice"]) == ["STALE_RESULT"]
-    assert statuses(report)["lib:once"] == ("unchanged", "present")
+    assert statuses(report)["old.lib.twice"] == ("stale", "present")
+    assert errors(report.statuses["old.lib.twice"]) == ["STALE_RESULT"]
+    assert statuses(report)["old.lib.once"] == ("unchanged", "present")
     found = report.statuses["result"]
-    assert (found.state, found.why, found.stale_inputs) == ("stale", (), ("lib.twice",))
+    assert (found.state, found.why, found.stale_inputs) == ("stale", (), ("old.lib.twice",))
 
 
 # --- An analysis that breaks a MUST has no statuses ---
@@ -861,7 +945,7 @@ CYCLE = MINIMAL + "".join(
 def test_an_analysis_that_breaks_a_must_isnt_checked(
     worked: Path, text: str, broken: list[str]
 ) -> None:
-    """An analysis that breaks a `MUST` resolves to nothing, so it has no planned results to
+    """An analysis that breaks a `MUST` resolves to nothing, so it has no results to
     give statuses to, not even those the error leaves alone: `check` raises, with the
     validator's report, which says where."""
     (worked / "astra.yaml").write_text(text)
@@ -910,6 +994,25 @@ def dvc(top: Path, path: str) -> None:
     text = f"outs:\n- md5: {md5}\n  size: {file.stat().st_size}\n  path: {file.name}\n"
     (top / f"{path}.dvc").write_text(text)
     git(top, "add", f"{path}.dvc")
+
+
+def recommitted(top: Path) -> None:
+    """Commit what the test changed of `data/`, and name that commit in each record, as a build
+    from it would: the input's content is as it was."""
+    git(top, "add", "-A", "data")
+    git(top, "commit", "-q", "-m", "the input, kept another way")
+    commit = head(top)
+    for record in (top / ".astra" / "records").rglob("*.json"):
+        rewrite(record, lambda value: value["generated_by"].update(commit=commit))
+
+
+def kept_by_dvc(top: Path, path: str) -> None:
+    """Keep the input at `path` by DVC, as `dvc add` does: its DVC file tracked, and its own
+    file ignored by git."""
+    dvc(top, path)
+    git(top, "rm", "-q", "--cached", path)
+    folder, _, name = path.rpartition("/")
+    (top / folder / ".gitignore").write_text(f"/{name}\n")
 
 
 NOT_FETCHED: dict[str, Callable[[Path, str], None]] = {
@@ -983,6 +1086,7 @@ def test_each_inputs_bytes_are_in_the_report(worked: Path) -> None:
     git-annex link too."""
     assert api.status(worked).inputs == {"inputs.input1": api.Bytes("present")}
     annexed(worked, "data/input1.csv", fetched=True)
+    recommitted(worked)
     report = api.status(worked)
     assert report.inputs == {"inputs.input1": api.Bytes("present", "git-annex")}
     assert statuses(report) == UNCHANGED
@@ -990,9 +1094,10 @@ def test_each_inputs_bytes_are_in_the_report(worked: Path) -> None:
 
 @pytest.mark.parametrize("kept", sorted(NOT_FETCHED))
 def test_an_input_that_isnt_fetched_leaves_its_results_unchanged(worked: Path, kept: str) -> None:
-    """Its stand-in gives its content's SHA-256, which is compared with what each record says
-    was read: the analysis is valid and up to date with none of the input's content here."""
+    """Git holds its stand-in, which is what is compared: the analysis is valid and up to date
+    with none of the input's content here."""
     NOT_FETCHED[kept](worked, "data/input1.csv")
+    recommitted(worked)
     assert api.validate(worked).valid
     report = api.status(worked)
     assert statuses(report) == UNCHANGED
@@ -1002,10 +1107,12 @@ def test_an_input_that_isnt_fetched_leaves_its_results_unchanged(worked: Path, k
     assert f"inputs.input1  absent, kept by {kept.partition(',')[0]}\n" in shown.stdout
 
 
-def test_an_input_kept_by_dvc_is_compared_only_once_fetched(worked: Path) -> None:
-    """A DVC file gives an MD5, which a record's SHA-256 can't be compared with: with the
-    content at the input's path the results are unchanged, and without it they are stale."""
-    dvc(worked, "data/input1.csv")
+def test_an_input_kept_by_dvc_is_compared_by_its_dvc_file(worked: Path) -> None:
+    """Git holds a DVC file for the content it keeps: an input kept by DVC is compared by it,
+    so its results are unchanged with the content here or not, and stale once the DVC file
+    names other content."""
+    kept_by_dvc(worked, "data/input1.csv")
+    recommitted(worked)
     report = api.status(worked)
     assert statuses(report) == UNCHANGED
     assert report.inputs == {"inputs.input1": api.Bytes("present", "DVC")}
@@ -1013,22 +1120,33 @@ def test_an_input_kept_by_dvc_is_compared_only_once_fetched(worked: Path) -> Non
     assert api.validate(worked).valid
     report = api.status(worked)
     assert report.inputs == {"inputs.input1": api.Bytes("absent", "DVC")}
-    assert {state for state, _ in statuses(report).values()} == {"stale"}
-    (message,) = messages(report, "output1#u1")
-    assert "only a stand-in that gives no SHA-256" in message
+    assert statuses(report) == UNCHANGED
+    (worked / "data" / "input1.csv").write_text("2\n")
+    dvc(worked, "data/input1.csv")
+    assert {state for state, _ in statuses(api.status(worked)).values()} == {"stale"}
 
 
-def test_a_git_annex_key_that_gives_no_sha256_is_compared_once_fetched(worked: Path) -> None:
-    """A key of another backend than SHA-256 says nothing a record can be compared with: the
-    content is hashed where the link leads to it, and can't be told where it doesn't."""
+def test_a_git_annex_key_that_gives_no_sha256_is_compared_by_its_link(worked: Path) -> None:
+    """A key of another backend than SHA-256 gives no hash a record could hold, but git holds
+    the link: an input kept so is compared by it, with its content here or not."""
     annexed(worked, "data/input1.csv", fetched=True, backend="MD5E")
+    recommitted(worked)
     report = api.status(worked)
     assert statuses(report) == UNCHANGED
     assert report.inputs == {"inputs.input1": api.Bytes("present", "git-annex")}
     shutil.rmtree(worked / ".git" / "annex")
     report = api.status(worked)
     assert report.inputs == {"inputs.input1": api.Bytes("absent", "git-annex")}
-    assert statuses(report)["output1#u1"] == ("stale", "present")
+    assert statuses(report) == UNCHANGED
+
+
+def test_an_input_kept_another_way_since_the_records_commit_has_changed(worked: Path) -> None:
+    """Git holds another object for an input whose file became a git-annex link, its content
+    as it was: its results are stale until built from a commit that holds the link."""
+    annexed(worked, "data/input1.csv", fetched=True)
+    assert {state for state, _ in statuses(api.status(worked)).values()} == {"stale"}
+    recommitted(worked)
+    assert statuses(api.status(worked)) == UNCHANGED
 
 
 def test_a_link_that_is_no_stand_ins_is_followed_nowhere(worked: Path, tmp_path: Path) -> None:
@@ -1059,11 +1177,16 @@ def test_what_dvc_links_from_a_cache_outside_the_repository_is_present(
     it is followed, for a result's bytes and for an input's content alike."""
     cache = tmp_path / "shared-cache"
     cache.mkdir()
-    for path in ("results/u1/output1.json", "data/input1.csv"):
-        dvc(worked, path)
+    for path in ("data/input1.csv", "results/u1/output1.json"):
+        if path.startswith("data/"):
+            kept_by_dvc(worked, path)
+        else:
+            dvc(worked, path)
         kept = cache / path.replace("/", "-")
         (worked / path).rename(kept)
         (worked / path).symlink_to(kept)
+        if path.startswith("data/"):
+            recommitted(worked)
     report = api.status(worked)
     assert statuses(report) == UNCHANGED
     assert report.statuses["output1#u1"].bytes == api.Bytes("present", "DVC")
@@ -1104,7 +1227,7 @@ def test_the_report_as_json_holds_each_status_by_result_id(worked: Path) -> None
     assert list(shape) == ["head", "statuses", "evidence", "inputs", "schema_version"]
     assert shape["head"] == git(worked, "rev-parse", "HEAD").strip()
     assert list(shape["statuses"]) == ["output1#u1", "output1#u2", "output2"]
-    record = json.loads((worked / ".astra" / "records" / "output2.json").read_text("utf-8"))
+    record = json.loads((worked / ".astra" / "records" / "output2.csv.json").read_text("utf-8"))
     assert record["generated_by"]["environment"] == {"iri": ENVIRONMENT.iri}
     assert shape["statuses"]["output2"] == {
         "state": "unchanged",
@@ -1139,7 +1262,7 @@ def test_the_json_says_what_a_result_breaks_and_which_entries_read_what_isnt_unc
     one = shape["output1#u1"]
     assert (one["state"], one["stale_inputs"]) == ("stale", [])
     assert [(d["code"], d["level"], d["location"]["file"]) for d in one["why"]] == [
-        ("STALE_RESULT", "error", ".astra/records/u1/output1.json")
+        ("STALE_RESULT", "error", ".astra/records/u1/output1.json.json")
     ]
     assert one["record"]["address"] == "output1#u1"
     compared = shape["output2"]
@@ -1149,7 +1272,7 @@ def test_the_json_says_what_a_result_breaks_and_which_entries_read_what_isnt_unc
         "output1#u1",
         "output1#u2",
     ]
-    (worked / ".astra" / "records" / "output2.json").unlink()
+    (worked / ".astra" / "records" / "output2.csv.json").unlink()
     shape = api.status(worked).to_json()
     assert shape["statuses"]["output2"]["state"] == "missing"
     assert "record" not in shape["statuses"]["output2"]
@@ -1168,7 +1291,7 @@ def test_astra_status_exits_0_when_every_result_is_unchanged(worked: Path) -> No
     result = astra("status", str(worked))
     assert result.exit_code == 0, result.output
     lines = result.stdout.splitlines()
-    assert lines[0] == "output1#u1  unchanged  present  .astra/records/u1/output1.json"
+    assert lines[0] == "output1#u1  unchanged  present  .astra/records/u1/output1.json.json"
     # Under each result with a record, the environment it names and the runner that recorded
     # it, which is the one to say what that environment holds.
     assert lines[1] == f"  made in {ENVIRONMENT.iri} by {RUNNER.id} {RUNNER.version}"
@@ -1184,7 +1307,7 @@ def test_astra_status_exits_1_when_one_isnt(worked: Path) -> None:
     assert result.exit_code == 1
     assert "  error STALE_RESULT the content of `input1`" in result.stdout
     lines = result.stdout.splitlines()
-    at = lines.index("output2  stale  present  .astra/records/output2.json")
+    at = lines.index("output2  stale  present  .astra/records/output2.csv.json")
     assert lines[at + 1 : at + 3] == [
         "  `output1#u1` reads `output1#u1`, which isn't what it was made from",
         "  `output1#u2` reads `output1#u2`, which isn't what it was made from",
@@ -1195,21 +1318,125 @@ def test_astra_status_exits_1_when_one_isnt(worked: Path) -> None:
     assert shape == api.status(worked).to_json()
 
 
+GHOST = """\
+spec_version: "0.1.0"
+decisions:
+  d:
+    options: {a: {}, b: {}}
+outputs:
+  fit:
+    type: metric
+    format: json
+    decisions: [d]
+    recipe:
+      command: python fit.py '{output}'
+  ghost:
+    type: metric
+    format: json
+    inputs: [gate]
+    recipe:
+      command: python ghost.py '{inputs.gate}' '{output}'
+switches:
+  gate:
+    decision: d
+    cases: {b: fit}
+universes:
+  u1:
+    decisions: {d: a}
+findings:
+  ghost:
+    claim: ghost is cited.
+    evidence: [{artifact: ghost}]
+"""
+"""`gate` takes no case in `u1`, the only universe, so `ghost` has no result, and the evidence
+that cites it cites none."""
+
+
+def test_astra_status_exits_1_where_evidence_cites_no_result(tmp_path: Path) -> None:
+    """Evidence citing an output with no result is a sign of an incomplete astra.yaml: every
+    result is unchanged, and the check still fails."""
+    top = repository(tmp_path, {"astra.yaml": GHOST})
+    build(top)
+    assert [status.state for status in api.status(top).statuses.values()] == ["unchanged"]
+    assert astra("status", str(top)).exit_code == 1
+
+
 def test_astra_status_names_the_environment_only_of_a_record_that_is_the_results(
     worked: Path,
 ) -> None:
     """A result with no record, or one that breaks a rule, has no environment to name."""
-    (worked / ".astra" / "records" / "output2.json").unlink()
-    (worked / ".astra" / "records" / "u2" / "output1.json").write_text("{")
-    result = astra("status", str(worked))
+    (worked / ".astra" / "records" / "output2.csv.json").unlink()
+    (worked / ".astra" / "records" / "u2" / "output1.json.json").write_text("{")
+    result = astra("status", str(worked), "--all")
     assert result.exit_code == 1
     assert result.stdout.count("  made in ") == 1
     lines = result.stdout.splitlines()
     at = lines.index(f"  made in {ENVIRONMENT.iri} by {RUNNER.id} {RUNNER.version}")
     assert lines[at - 1].startswith("output1#u1  unchanged")
-    broken = lines[lines.index("output1#u2  missing  absent  .astra/records/u2/output1.json") + 1]
+    broken = lines[
+        lines.index("output1#u2  missing  absent  .astra/records/u2/output1.json.json") + 1
+    ]
     assert broken.startswith("  1:2 error INVALID_RECORD ") and broken.endswith(" (INVALID_SYNTAX)")
     assert lines[-1] == "3 result(s), 1 unchanged, 0 stale, 2 missing; 2 absent"
+
+
+TWO = """\
+spec_version: "0.1.0"
+outputs:
+  a:
+    type: metric
+    format: json
+    recipe:
+      command: python a.py '{output}'
+  b:
+    type: metric
+    format: json
+    recipe:
+      command: python b.py '{output}'
+"""
+"""Two results, `a` and `b`, that read nothing, and no evidence."""
+
+
+def test_astra_status_checks_only_the_results_with_a_record(tmp_path: Path) -> None:
+    """`MISSING_RECORD` is for each result checked, and plain `astra status` checks what has
+    been built: a result with no record is left out, and counted on the last line. With
+    `--all`, every result is checked, so that one is `missing`, and the check fails. JSON leaves
+    out the same results."""
+    top = repository(tmp_path, {"astra.yaml": TWO})
+    build(top)
+    (top / ".astra" / "records" / "b.json.json").unlink()
+    (top / "results" / "b.json").unlink()
+    result = astra("status", str(top))
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines() == [
+        "a  unchanged  present  .astra/records/a.json.json",
+        f"  made in {ENVIRONMENT.iri} by {RUNNER.id} {RUNNER.version}",
+        "1 result(s), 1 unchanged, 0 stale, 0 missing; 0 absent; "
+        "1 more with no record (--all shows them)",
+    ]
+    assert list(json.loads(astra("status", str(top), "--json").stdout)["statuses"]) == ["a"]
+    every = astra("status", str(top), "--all")
+    assert every.exit_code == 1
+    lines = every.stdout.splitlines()
+    assert "b  missing  absent  .astra/records/b.json.json" in lines
+    assert lines[-1] == "2 result(s), 1 unchanged, 0 stale, 1 missing; 1 absent"
+    shape = json.loads(astra("status", str(top), "--all", "--json").stdout)
+    assert shape == api.status(top).to_json()
+
+
+def test_astra_status_fails_on_evidence_citing_a_result_with_no_record(worked: Path) -> None:
+    """The result is left out, as it has no record, but the evidence that cites it is
+    `missing`, and the check fails."""
+    (worked / ".astra" / "records" / "output2.csv.json").unlink()
+    result = astra("status", str(worked))
+    assert result.exit_code == 1
+    lines = result.stdout.splitlines()
+    assert not [line for line in lines if line.startswith("output2 ")]
+    assert "findings.insight1 evidence 0  missing" in lines
+    assert lines[-1] == (
+        "2 result(s), 2 unchanged, 0 stale, 0 missing; 0 absent; "
+        "1 more with no record (--all shows them)"
+    )
 
 
 def test_astra_status_of_an_invalid_analysis_shows_why_and_exits_1(worked: Path) -> None:
@@ -1237,15 +1464,15 @@ def test_astra_status_exits_2_where_it_cant_read(tmp_path: Path) -> None:
 
 def _pop_an_input(top: Path) -> None:
     rewrite(
-        top / ".astra/records/output2.json", lambda value: value["generated_by"]["inputs"].pop()
+        top / ".astra/records/output2.csv.json", lambda value: value["generated_by"]["inputs"].pop()
     )
 
 
 BREAKING: Mapping[str, Callable[[Path], object]] = {
-    "MISSING_RECORD": lambda top: (top / ".astra/records/output2.json").unlink(),
-    "INVALID_RECORD": lambda top: (top / ".astra/records/output2.json").write_text("{"),
+    "MISSING_RECORD": lambda top: (top / ".astra/records/output2.csv.json").unlink(),
+    "INVALID_RECORD": lambda top: (top / ".astra/records/output2.csv.json").write_text("{"),
     "MISPLACED_RECORD": lambda top: shutil.copy(
-        top / ".astra/records/u1/output1.json", top / ".astra/records/u2/output1.json"
+        top / ".astra/records/u1/output1.json.json", top / ".astra/records/u2/output1.json.json"
     ),
     "MISSING_RECORD_INPUTS": _pop_an_input,
     "STALE_RESULT": lambda top: (top / "data/input1.csv").write_text("2\n"),
@@ -1331,8 +1558,8 @@ EDITS: Mapping[str, Edit] = {
         lambda top: (top / "data/input1.csv").write_text("2\n"),
         ("stale", "stale", "stale"),
         {
-            "output1#u1": "the content of `input1`, data/input1.csv, isn't what the recipe read",
-            "output1#u2": "the content of `input1`, data/input1.csv, isn't what the recipe read",
+            "output1#u1": "the content of `input1`, data/input1.csv, has changed since {commit}",
+            "output1#u2": "the content of `input1`, data/input1.csv, has changed since {commit}",
         },
         ("output1#u1", "output1#u2"),
     ),

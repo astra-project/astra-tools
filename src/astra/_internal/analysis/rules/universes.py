@@ -1,48 +1,30 @@
 """Universes: a sub-analysis has no `universes` (`UNIVERSES_IN_SUB_ANALYSIS`); a universe's
 `derived_from` names another of its analysis's universes (`UNKNOWN_DERIVED_FROM`) and its chain
-doesn't loop (`DERIVED_FROM_CYCLE`); its own `decisions` set only decisions it uses on some
-branch (`UNUSED_DECISION`), and should set only those it uses (`INACTIVE_DECISION`); its
-effective selection keeps every constraint of the options it selects, among the decisions in
-play (`MISSING_REQUIRED_OPTION`, `INCOMPATIBLE_OPTIONS`), and selects no excluded one
-(`EXCLUDED_OPTION_SELECTED`).
+doesn't loop (`DERIVED_FROM_CYCLE`); no two keys of its own `decisions` name one decision
+(`DUPLICATE_ELEMENT`); its effective selection selects no excluded option
+(`EXCLUDED_OPTION_SELECTED`); and a universe of the analysis at the top of a repository sets
+every decision of that analysis and its sub-analyses (`MISSING_DECISION`).
 
 A sub-analysis is an analysis in a folder below the top of its repository: one whose identity's
-folder isn't "". Each entry of its `universes`, an import included, breaks the first rule,
-reported at that entry, whether the sub-analysis is validated as the root, driven or not, or read
-at a commit.
+folder isn't "". Each entry of its `universes` breaks the first rule, reported at that entry,
+whether the sub-analysis is in the working tree or read at a commit.
 
-Every universe of every analysis of the stack is checked, on its
-effective selection (`universes.selections`), with its own analysis driving (Results *uses*,
-`Context.runs`). A universe uses on some branch each decision listed or switched on by what its
-analysis would reach there were every case of every switch followed, and each that a universe
-inheriting its key for it, without setting it, uses on some branch.
-
-The constraints hold among the decisions in play: those the universe uses and, in another
-analysis's universe, those that something the root reaches through a pin uses there (Results);
-a decision outside these selects nothing, so a `requires` naming it fails and an
-`incompatible_with` naming it holds. Constraints never make a decision used.
-
-None of the last four is checked for a universe that has no effective selection, for a selection
-that names nothing, nor against a constraint that names nothing. Where a decision's use is
-undetermined, neither `INACTIVE_DECISION` nor a
-constraint on or naming its options is checked; where what an analysis uses on some branch is
-(an address or a pin on the way names nothing), `UNUSED_DECISION` isn't checked on its
-universes' keys. It is checked on a universe with no effective selection, as it doesn't turn on
-the selection.
+Every universe of every analysis of the stack is checked, on its own `decisions` and on its
+effective selection (`universes.selections`). The last two rules aren't checked for a universe
+that has no effective selection, and no rule is checked on a key that names nothing.
+`MISSING_DECISION` is checked on each universe of a top, one read at a commit included, for every
+decision of the top and of each analysis with a valid file that it reaches through declarations
+without a `commit`. It spells each by its shortest address from the top, among equals the first
+in alphabetical order.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 
 from astra._internal.analysis.rules.context import Context
-from astra._internal.analysis.stack import Element, Resolution, Stack
-from astra._internal.analysis.universes import (
-    Selection,
-    names_option,
-    options,
-    own_universes,
-)
+from astra._internal.analysis.stack import Element, Identity, Resolution, Stack
+from astra._internal.analysis.universes import Selection, names_option, options
 from astra._internal.documents import document
 from astra._internal.sources import paths
 from astra.model.diagnostic import Diagnostic, Location
@@ -52,16 +34,11 @@ CODES = frozenset(
         "UNIVERSES_IN_SUB_ANALYSIS",
         "UNKNOWN_DERIVED_FROM",
         "DERIVED_FROM_CYCLE",
-        "UNUSED_DECISION",
-        "INACTIVE_DECISION",
-        "MISSING_REQUIRED_OPTION",
-        "INCOMPATIBLE_OPTIONS",
+        "DUPLICATE_ELEMENT",
         "EXCLUDED_OPTION_SELECTED",
+        "MISSING_DECISION",
     }
 )
-
-Constraints = Mapping[tuple[str, Element, str], tuple[Resolution, ...]]
-"""Each option's `requires` and `incompatible_with`, by the field, the decision and the option."""
 
 
 def check(context: Context) -> Iterator[Diagnostic]:
@@ -71,22 +48,21 @@ def check(context: Context) -> Iterator[Diagnostic]:
             if written.derived_from is not None:
                 at = context.at(member.identity, ("universes", id_, "derived_from"))
                 yield from _derived_from(context, analysis, id_, written.derived_from, at)
-    yield from _unused(context)
-    constraints = _constraints(context.stack)
-    pinned = _pinned(context)
+            universe = Element(member.identity, "universe", id_)
+            yield from _duplicates(context, context.written[universe])
     for selection in context.selections.values():
         if selection is not None:
-            universe = selection.universe
-            play = context.used(universe) | pinned.get(universe, frozenset())
-            maybe = context.maybe(universe)
             for entry in selection.entries:
                 if names_option(context.stack, entry):
-                    yield from _selected(context, constraints, selection, entry, play, maybe)
+                    yield from _selected(context, selection, entry)
+    for member, analysis in context.stack.determined():
+        if not member.identity.folder:
+            yield from _missing(context, member.identity, analysis)
 
 
 def _in_sub_analysis(context: Context) -> Iterator[Diagnostic]:
-    """`UNIVERSES_IN_SUB_ANALYSIS` at each entry of a sub-analysis's `universes`, an import
-    included. The message names the top of its repository as a path from its folder."""
+    """`UNIVERSES_IN_SUB_ANALYSIS` at each entry of a sub-analysis's `universes`. The message
+    names the top of its repository as a path from its folder."""
     for member, analysis in context.stack.determined():
         identity = member.identity
         if not identity.folder:
@@ -103,73 +79,11 @@ def _in_sub_analysis(context: Context) -> Iterator[Diagnostic]:
             yield context.diagnostic("UNIVERSES_IN_SUB_ANALYSIS", message, at)
 
 
-def _unused(context: Context) -> Iterator[Diagnostic]:
-    """`UNUSED_DECISION` and `INACTIVE_DECISION` on each universe's own keys (Results *uses on
-    some branch*, *uses*)."""
-    stack = context.stack
-    blind = frozenset().union(*(run.blind for run in context.runs.values()))
-    for member, _ in stack.determined():
-        run = context.runs[member.identity]
-        universes = own_universes(stack, member.identity)
-        holding: dict[Resolution, list[Element]] = {}  # each key, by who sets or inherits it
-        for universe in universes:
-            selection = context.selections[universe]
-            for key in context.written[universe] if selection is None else selection.entries:
-                holding.setdefault(key, []).append(universe)
-        for universe in universes:
-            selection = context.selections[universe]
-            for key in context.written[universe]:
-                decision = key.element
-                if decision is None:
-                    continue
-                on_branch = any(
-                    decision in run.branches.get(other, frozenset()) for other in holding[key]
-                )
-                location = context.at(key.file, key.pointer, key.key)
-                if not on_branch:
-                    if member.identity not in blind:
-                        message = (
-                            f"`{universe.id}` sets `{key.key}`, which no branch of this "
-                            f"analysis uses in `{universe.id}`: nothing it can plan there, "
-                            "whatever case each switch takes, lists or switches on it, nor in a "
-                            "universe that inherits the key. Remove the key"
-                        )
-                        yield context.diagnostic("UNUSED_DECISION", message, location)
-                    continue
-                if selection is None or decision in context.used(universe):
-                    continue
-                if decision in context.maybe(universe):
-                    continue
-                message = (
-                    f"`{universe.id}` sets `{key.key}`, which it doesn't use: it is used only "
-                    "where a switch takes another case, or in a universe that inherits the key. "
-                    "Set it only in the universes that use it"
-                )
-                yield context.diagnostic("INACTIVE_DECISION", message, location)
-
-
-def _pinned(context: Context) -> Mapping[Element, frozenset[Element]]:
-    """For each universe of another analysis than the root that a pin the root reaches names,
-    the decisions that what is reached through such pins uses there (Results; `Run.pins`)."""
-    root = context.stack.root
-    found: dict[Element, frozenset[Element]] = {}
-    for pin in context.runs[root].pins:
-        found[pin.universe] = found.get(pin.universe, frozenset()) | pin.uses
-    return found
-
-
 def _derived_from(
     context: Context, analysis: document.Analysis, id_: str, named: str, at: Location
 ) -> Iterator[Diagnostic]:
-    entry = analysis.universes.get(named)
-    if entry is None:
+    if named not in analysis.universes:
         message = f"`{id_}` derives from `{named}`, which isn't a universe of this analysis"
-        yield context.diagnostic("UNKNOWN_DERIVED_FROM", message, at)
-    elif entry.is_import:
-        message = (
-            f"`{id_}` derives from `{named}`, an import: a universe derives only from another "
-            "of its own analysis's universes, and an import selects nothing"
-        )
         yield context.diagnostic("UNKNOWN_DERIVED_FROM", message, at)
     else:
         loop = _loop(analysis, id_)
@@ -188,8 +102,7 @@ def _loop(analysis: document.Analysis, id_: str) -> tuple[str, ...] | None:
     chain = [id_]
     while True:
         named = analysis.universes[chain[-1]].derived_from
-        entry = None if named is None else analysis.universes.get(named)
-        if named is None or entry is None or entry.is_import:
+        if named is None or named not in analysis.universes:
             return None
         if named == id_:
             return (*chain, named)
@@ -198,64 +111,20 @@ def _loop(analysis: document.Analysis, id_: str) -> tuple[str, ...] | None:
         chain.append(named)
 
 
-def _constraints(stack: Stack) -> Constraints:
-    found: dict[tuple[str, Element, str], list[Resolution]] = {}
-    for resolution in stack.resolutions:
-        if resolution.field in ("requires", "incompatible_with"):
-            owner, option = resolution.owner, str(resolution.pointer[3])  # the option holding it
-            assert owner is not None
-            found.setdefault((resolution.field, owner, option), []).append(resolution)
-    return {key: tuple(entries) for key, entries in found.items()}
-
-
-def _selected(
-    context: Context,
-    constraints: Constraints,
-    selection: Selection,
-    entry: Resolution,
-    play: frozenset[Element],
-    maybe: frozenset[Element],
-) -> Iterator[Diagnostic]:
-    """The rules on one selection of an effective selection: its constraints only where its
-    decision is in `play` and its use isn't undetermined (`maybe`)."""
+def _selected(context: Context, selection: Selection, entry: Resolution) -> Iterator[Diagnostic]:
+    """`EXCLUDED_OPTION_SELECTED` on one selection of an effective selection."""
     decision, option = entry.element, entry.option
     assert decision is not None and option is not None
-    stack, universe = context.stack, selection.universe.id
+    universe = selection.universe.id
     selects = f"`{universe}` selects `{entry.key}: {option}`"
     if not selection.own(entry):
         assert entry.owner is not None  # the universe whose own `decisions` set it
         selects = f"`{universe}` inherits `{entry.key}: {option}` from `{entry.owner.id}`"
     at, related = _at(context, selection, entry)
-    reason = options(stack, decision)[option].excluded
+    reason = options(context.stack, decision)[option].excluded
     if reason is not None:
         message = f"{selects}, which is excluded: {reason}"
         yield context.diagnostic("EXCLUDED_OPTION_SELECTED", message, at, related)
-    if decision not in play or decision in maybe:
-        return
-    for required in constraints.get(("requires", decision, option), ()):
-        if not names_option(stack, required) or required.element in maybe:
-            continue
-        if not _selects(selection, required, play):
-            message = f"{selects}, which requires `{required.written}`, and it isn't selected"
-            if required.element not in play:
-                message += f": `{universe}` doesn't use its decision, so selects no option of it"
-            where = context.at(required.file, required.pointer)
-            yield context.diagnostic("MISSING_REQUIRED_OPTION", message, at, [*related, where])
-    for refused in constraints.get(("incompatible_with", decision, option), ()):
-        if not names_option(stack, refused) or refused.element in maybe:
-            continue
-        if _selects(selection, refused, play):
-            message = f"{selects}, which is incompatible with `{refused.written}`, selected too"
-            where = context.at(refused.file, refused.pointer)
-            yield context.diagnostic("INCOMPATIBLE_OPTIONS", message, at, [*related, where])
-
-
-def _selects(selection: Selection, constraint: Resolution, play: frozenset[Element]) -> bool:
-    """Whether `selection` selects the option `constraint` names: a decision out of `play`
-    selects none."""
-    decision = constraint.element
-    assert decision is not None
-    return decision in play and constraint.option in selection.options(decision)
 
 
 def _at(
@@ -269,3 +138,48 @@ def _at(
         return written, []
     universe = selection.universe
     return context.at(universe.analysis, ("universes", universe.id, "derived_from")), [written]
+
+
+def _duplicates(context: Context, own: tuple[Resolution, ...]) -> Iterator[Diagnostic]:
+    """`DUPLICATE_ELEMENT` at each key of a universe's own `decisions` that names the decision an
+    earlier one names, which is related."""
+    first: dict[Element, Resolution] = {}
+    for key in own:
+        if key.element is None:
+            continue
+        other = first.setdefault(key.element, key)
+        if other is not key:
+            message = f"`{key.key}` and `{other.key}` name one decision: remove one"
+            location = context.at(key.file, key.pointer, key.key)
+            related = context.at(other.file, other.pointer, other.key)
+            yield context.diagnostic("DUPLICATE_ELEMENT", message, location, [related])
+
+
+def _missing(context: Context, top: Identity, analysis: document.Analysis) -> Iterator[Diagnostic]:
+    """`MISSING_DECISION` for each decision that a universe of `top`, the analysis at the top of
+    a repository, with an effective selection, leaves unset, of `top` and each analysis it
+    reaches through declarations without a `commit` (`_addresses`): at the universe's
+    `decisions`, or at the universe where it has none."""
+    decisions = [
+        (Element(identity, "decision", id_), ".".join((*chain, id_)))
+        for identity, chain in _addresses(context.stack, top).items()
+        for id_ in context.stack.analysis(identity).decisions
+    ]
+    for id_, universe in analysis.universes.items():
+        selection = context.selections[Element(top, "universe", id_)]
+        if selection is None:
+            continue
+        pointer = ("universes", id_, "decisions") if universe.decisions else ("universes", id_)
+        location = context.at(top, pointer)
+        for decision, address in decisions:
+            if not selection.options(decision):
+                message = f"`{id_}` selects nothing for `{address}`: select one of its options"
+                yield context.diagnostic("MISSING_DECISION", message, location)
+
+
+def _addresses(stack: Stack, top: Identity) -> dict[Identity, tuple[str, ...]]:
+    """Each analysis whose file is valid that `top` reaches through declarations without a
+    `commit`, with the ids of the shortest chain of them that reaches it, among equals the first
+    in alphabetical order; () for `top`. In that order (`Stack.chains`)."""
+    chains = stack.chains(top, lambda declaration: declaration.declared.commit is None)
+    return dict(sorted(chains.items(), key=lambda item: (len(item[1]), item[1])))

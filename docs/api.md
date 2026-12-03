@@ -16,7 +16,7 @@ they raise ([Errors](#errors)).
 | [`resolve`](#resolve) | Says what an analysis means | [`ResolvedAnalysis`](data-model.md#resolvedanalysis) |
 | [`status`](#status) | Says how each of its results stands: whether its record still holds | [`StatusReport`](data-model.md#statusreport) |
 | [`init_analysis`](#init_analysis) | Makes a folder an analysis, where it isn't one | nothing |
-| [`write_records`](#write_records) | Writes a result's record at each of its places | nothing |
+| [`write_records`](#write_records) | Writes a result's record at its place | nothing |
 | [`paper`](#paper) | Looks a paper up in the paper cache | [`Paper`](data-model.md#paper), or `None` |
 | [`add_paper`](#add_paper) | Puts a paper in the paper cache | [`Paper`](data-model.md#paper) |
 | [`verify_quote`](#verify_quote) | Seeks a quote in a cached paper | [`QuoteStatus`](data-model.md#quotestatus) |
@@ -27,17 +27,20 @@ business, and nothing here says it.
 
 ## Reading an analysis
 
-`validate`, `resolve` and `status` read an analysis the same way. `path` is the analysis's
-folder, the current folder by default, and it holds the analysis's `astra.yaml`: nothing is
-searched for. The analysis is read in the working tree of the git repository that holds it, and
-each analysis it declares is read with it, in the working tree or at its commit.
+`validate`, `resolve` and `status` read an analysis the same way. `path` is a folder, the
+current folder by default, and the analysis is the one at the top of the git repository that
+holds it: any folder of the repository's working tree, such as a sub-analysis's, gives the same
+analysis. The analysis is read in that working tree, and each analysis it declares is read with
+it, in the working tree or at its commit. Outside a repository, the analysis is the one whose
+`astra.yaml` is in `path`, and the report says that it breaks `NOT_IN_REPOSITORY`.
 
 A commit of another repository is fetched into the cache, once. With `offline=True` nothing is
 fetched, and only the commits kept from earlier fetches can be read.
 
 All three raise:
 
-- [`NoAnalysisError`](#errors) where `path` holds no `astra.yaml`;
+- [`NoAnalysisError`](#errors) where `path` isn't a folder, or is in no repository and holds
+  no `astra.yaml`;
 - [`GitError`](#errors) where git can't be run;
 - [`CacheError`](#errors) where the cache can't be used;
 - `OSError` where a file can't be read.
@@ -51,6 +54,7 @@ def validate(path=None, *, offline=False) -> ValidationReport
 The validator's report on the analysis: a [`Diagnostic`](data-model.md#diagnostic) for each
 parse, schema and validator rule it breaks, over its whole stack. An analysis that breaks a
 `MUST` isn't an error of the function: the report says so, in `valid` and in its diagnostics.
+A repository whose top holds no `astra.yaml` is one: its report is `MISSING_TOP_ANALYSIS`.
 
 ```python
 report = api.validate("my-analysis")
@@ -66,7 +70,7 @@ def resolve(path=None, *, offline=False, commits=None) -> ResolvedAnalysis
 ```
 
 The analysis, resolved: every analysis of its stack with what it declares, each universe's
-selection, and its results, each with its places, what it reads and its command as it runs. It
+selection, and its results, each with its place, what it reads and its command as it runs. It
 also gives `head`, the commit the repository is on. Every rule of the specification is already applied, so a reader follows ids and applies
 none itself.
 
@@ -83,8 +87,8 @@ for result in analysis.results:
 
 A file of an analysis read at a commit has no place in the working tree, so a result that reads
 one, an input's file or a result from a commit's bytes, has no command. A runner that gives its
-recipe such files says where it puts them with `commits`: a folder, from the analysis's folder,
-under which each is at `<commits>/<commit id>/<its path in that commit's tree>`, the path a
+recipe such files says where it puts them with `commits`: a folder, from the top of the
+repository, under which each is at `<commits>/<commit id>/<its path in that commit's tree>`, the path a
 [`Place`](data-model.md#place) or an [`Input`](data-model.md#input) of that commit gives. Such a
 result then has a command, in which the placeholder for the file gives that path:
 
@@ -94,7 +98,7 @@ analysis = api.resolve("my-analysis", commits=".runner/commits")
 
 Putting the files there, the right bytes at the right path, is the runner's. A result from a
 commit still has no command. Raises `ValueError` where `commits` isn't a relative path that
-stays inside the analysis's folder.
+stays inside the repository, below its top.
 
 ## `status`
 
@@ -122,8 +126,8 @@ for ref, content in report.inputs.items():
         print(f"{ref} needs fetching with {content.kept_by}")
 ```
 
-git-annex and Git LFS are read without their content. An input kept by DVC must be pulled for
-the results made from it to be compared ([why](data-model.md#bytes)).
+git-annex, Git LFS and DVC are read without their content: an input is compared through git
+([how](data-model.md#bytes)).
 
 The report holds none of the analysis: `resolve` gives that. Raises
 [`InvalidAnalysisError`](#errors) where the analysis breaks a `MUST`.
@@ -172,29 +176,34 @@ Raises `OSError` where the file can't be written.
 ## `write_records`
 
 ```python
-def write_records(folder, result, content_hash, size, generated_by) -> None
+def write_records(folder, result, content_hash, size, generated_by, *, at_top=False) -> None
 ```
 
-Records a result as a run made it. `folder` is the analysis's folder, `result` a
-[`Result`](data-model.md#result) of its resolved analysis, `content_hash` and `size` the hash
+Records a result as a run made it. `folder` is a folder of the analysis's repository, its
+top or any folder below it, `result` a [`Result`](data-model.md#result) of its resolved
+analysis, `content_hash` and `size` the hash
 (`sha256:<hex>`) and size of the bytes the recipe made, and `generated_by` the run, a
 [`Generation`](data-model.md#generation).
 
-A [`ProvenanceRecord`](data-model.md#provenancerecord) is written at each of the result's
-places, with that place's address. Each is JSON with sorted keys, written to a temporary file
-and moved into place.
+A [`ProvenanceRecord`](data-model.md#provenancerecord) is written at the result's place, in
+the folder of its output's analysis, with the place's address. It is JSON with sorted keys,
+written to a temporary file and moved into place.
 
 What a record says is the runner's to find out, and true of its run: this function hashes no
 file and reads no checkout.
 
+A runner that already knows the top of its staging tree can pass that directory with
+`at_top=True`. The writer places the record relative to it without invoking Git.
+
 Raises `ValueError`, and writes nothing, where:
 
-- `result` is a result from a commit (it has a `commit`): it is never built, and its places
-  aren't in the working tree;
+- `result` is a result from a commit (it has a `commit`): it is never built, and its place
+  isn't in the working tree;
 - the record would be invalid: `generated_by` hasn't one item of `inputs` for each entry the
   result's output lists, or a field hasn't the form the record schema asks for.
 
-Raises `OSError` where a record can't be written.
+Raises [`GitError`](#errors) where git can't be run, and `OSError` where a record can't be
+written.
 
 ## Papers
 
@@ -264,7 +273,7 @@ Raises [`PaperError`](#errors) where the PDF's text can't be read.
 
 | Error | Raised where |
 |---|---|
-| `NoAnalysisError` | A folder holds no `astra.yaml` |
+| `NoAnalysisError` | A path isn't a folder, or a folder in no repository holds no `astra.yaml` |
 | `InvalidAnalysisError` | The analysis breaks a `MUST`, so it has no resolved analysis and no statuses. Its `report` attribute is the [`ValidationReport`](data-model.md#validationreport) |
 | `GitError` | git can't be run |
 | `CacheError` | The cache can't be used where the environment puts it |
@@ -333,7 +342,7 @@ After it, `astra status` reads the record back:
 
 ```console
 $ astra status
-fit#baseline  unchanged  present  .astra/records/baseline/fit.json
+fit#baseline  unchanged  present  .astra/records/baseline/fit.json.json
   made in urn:example:python-3.13 by example-runner 0.1.0
 1 result(s), 1 unchanged, 0 stale, 0 missing; 0 absent
 ```

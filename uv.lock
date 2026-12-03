@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -96,14 +96,14 @@ wheels = [
 
 [[package]]
 name = "astra-spec"
-version = "0.1.0rc2"
+version = "0.1.0rc3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "linkml-runtime" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0b/3a/9b85d6361ab4465aaaaf0fc010c2509280be6c010907a5247d0253b9648b/astra_spec-0.1.0rc2.tar.gz", hash = "sha256:c690559988b2b0b347dcce28c306c0976f1cda5e1fb2cc9d4269c4179e22dd3d", size = 56307, upload-time = "2026-11-29T09:54:31.391Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4d/24/0cbaf08fcf737717d7e678296a113f322993ef8e35ff1786511c43bd478a/astra_spec-0.1.0rc3.tar.gz", hash = "sha256:df6da1b7796f3d3a6bb3943e4a8c8957c8c569f0f85f4d3cfbf466c49abb991d", size = 52023, upload-time = "2026-12-02T08:37:48.203Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ce/d7/6c7358aa5be7c90d61d406bf452cd78b78de4b9e35ccbd92213b3b1f5d97/astra_spec-0.1.0rc2-py3-none-any.whl", hash = "sha256:41de8b3b5a740a0d338b1d505ad18305eaffee6375d5b3af708cb5edc009088f", size = 65107, upload-time = "2026-11-29T09:54:30.196Z" },
+    { url = "https://files.pythonhosted.org/packages/86/07/91e764bd246c0eead30d394fc0ddeea37fe6b9ad9e655ba26bf808f27eeb/astra_spec-0.1.0rc3-py3-none-any.whl", hash = "sha256:a4bbf949b36339e8d4b69cbb3502fe6819a8a7ac8166cd4b3662124ef68d0743", size = 60798, upload-time = "2026-12-02T08:37:47.01Z" },
 ]
 
 [[package]]
@@ -135,7 +135,7 @@ docs = [
 
 [package.metadata]
 requires-dist = [
-    { name = "astra-spec", specifier = ">=0.1.0rc2,<0.2" },
+    { name = "astra-spec", specifier = ">=0.1.0rc3,<0.2" },
     { name = "click", specifier = ">=8.2.1" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "jsonschema", specifier = ">=4.23" },

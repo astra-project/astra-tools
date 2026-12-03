@@ -1,5 +1,5 @@
 """History: `timeline`, `lineage`, `find` and `get` over the git history of the records of the
-root's planned results (`astra._internal.results.history.History`), and `astra history`.
+results (`astra._internal.results.history.History`), and `astra history`.
 
 The repository is the worked example with a few commits of records, records and bytes both
 committed: built and committed (`first`); `data/input1.csv` changed, `output1` made again in
@@ -32,17 +32,18 @@ OTHER = api.Environment("urn:example:environment2")
 FROM_COMMIT = """\
 spec_version: "0.1.0"
 analyses:
-  lib: {path: lib, commit: "%s"}
+  %s
 outputs:
   result:
     type: table
     format: csv
-    inputs: [lib.once]
+    inputs: [%s]
     recipe:
       command: python make.py {inputs} '{output}'
 """
-"""A root that reads `lib`'s `once`, built once, `lib` read at a commit that holds its
-records."""
+"""A root that reads `lib`'s `once`, with one result: given a declaration (`id:` and a flow
+map), of `lib` by `path` alone, or of the root's own top at a commit that holds their records,
+which declares `lib`; and the address of `once`."""
 
 
 def astra(*args: str) -> Result:
@@ -128,7 +129,7 @@ def test_timeline_gives_each_version_of_a_record_newest_first(recorded: Recorded
         ENVIRONMENT,
         ENVIRONMENT,
     ]
-    assert {v.place.record for v in versions} == {".astra/records/u2/output1.json"}
+    assert {v.place.record for v in versions} == {".astra/records/u2/output1.json.json"}
     versions = kept.timeline("output1#u1")
     assert [v.commit for v in versions] == [recorded.second, recorded.first]
 
@@ -136,9 +137,9 @@ def test_timeline_gives_each_version_of_a_record_newest_first(recorded: Recorded
 def test_timeline_says_where_a_version_isnt_a_valid_record(copied: Path) -> None:
     """A version is read as a checker reads a record (`INVALID_RECORD`): one that breaks a
     parse rule gives its code, and a commit that removes the record gives none."""
-    (copied / ".astra" / "records" / "output2.json").write_text("{")
+    (copied / ".astra" / "records" / "output2.csv.json").write_text("{")
     broken = commit(copied)
-    (copied / ".astra" / "records" / "output2.json").unlink()
+    (copied / ".astra" / "records" / "output2.csv.json").unlink()
     removed = commit(copied)
     versions = history(copied).timeline("output2")
     assert [v.commit for v in versions[:2]] == [removed, broken]
@@ -155,13 +156,54 @@ def test_a_record_never_committed_has_no_version(tmp_path: Path) -> None:
     assert history(top).timeline("output2") == ()
 
 
-def test_an_address_names_a_planned_results_place(recorded: Recorded) -> None:
-    """A result's address, not an output's: `output1` is built per universe, so its
-    results' addresses name a universe."""
+def test_an_id_names_a_result(recorded: Recorded) -> None:
+    """A result's id, not an output's: `output1` has results per universe, so its results'
+    ids name a universe."""
     kept = history(recorded.top)
     for address in ("output1", "output3", "output1#u3", "decision1"):
-        with pytest.raises(RequestError, match="no planned result"):
+        with pytest.raises(RequestError, match="is the address of no result"):
             kept.timeline(address)
+
+
+TWO_STAGES = """\
+spec_version: "0.1.0"
+analyses:
+  one: {path: one}
+  two: {path: two}
+universes:
+  u1: {decisions: {one.d: a, two.d: a}}
+"""
+"""A top whose `one` and `two` each have a `fit` (`STAGE_FIT`), so that their results in `u1`
+share the address `fit#u1` in their own folders."""
+
+STAGE_FIT = """\
+spec_version: "0.1.0"
+decisions:
+  d:
+    options: {a: {}}
+outputs:
+  fit:
+    type: metric
+    format: json
+    decisions: [d]
+    recipe:
+      command: python fit.py '{decisions.d}' '{output}'
+"""
+
+
+def test_a_bare_address_names_a_result_only_where_no_other_has_it(tmp_path: Path) -> None:
+    """`one.fit#u1` is the id of `one`'s `fit` in `u1`, whose record is in `one`'s folder at the
+    address `fit#u1`, which `two`'s `fit` has too: so that address names neither."""
+    files = {"astra.yaml": TWO_STAGES, "one/astra.yaml": STAGE_FIT, "two/astra.yaml": STAGE_FIT}
+    top = repository(tmp_path, files)
+    build(top)
+    first = commit(top)
+    kept = history(top)
+    (version,) = kept.timeline("one.fit#u1")
+    assert (version.commit, version.place.address) == (first, "fit#u1")
+    assert version.place.record == "one/.astra/records/u1/fit.json.json"
+    with pytest.raises(RequestError, match="`fit#u1` is the address of 2 results"):
+        kept.timeline("fit#u1")
 
 
 # --- lineage ---
@@ -190,7 +232,7 @@ def test_lineage_where_no_version_has_the_hash_recorded(copied: Path) -> None:
     none, and nothing is below it."""
     remake(copied, "output1#u1", b"never committed\n")
     remake(copied, "output2", b"output2 3\n")
-    git(copied, "add", ".astra/records/output2.json")
+    git(copied, "add", ".astra/records/output2.csv.json")
     git(copied, "commit", "--quiet", "--message", "output2")
     lineage = history(copied).lineage("output2")
     made_from = {link.entry: link for link in lineage.inputs}
@@ -313,15 +355,22 @@ def test_an_invalid_analysis_has_no_history(tmp_path: Path) -> None:
 
 def test_a_result_of_an_analysis_from_a_commit_has_its_one_version(tmp_path: Path) -> None:
     """Its records are read at the declared commit, which is its one version, and
-    `get` reads at a revision of the repository that holds it."""
-    files = {"astra.yaml": MINIMAL, "lib/astra.yaml": TABLES, "lib/data/table.csv": "1\n"}
+    `get` reads at a revision of the repository that holds it. It is named by its id,
+    `old.lib.once`, or by its address, `once`, which no other result has."""
+    files = {
+        "astra.yaml": FROM_COMMIT % ("lib: {path: lib}", "lib.once"),
+        "lib/astra.yaml": TABLES,
+        "lib/data/table.csv": "1\n",
+    }
     top = repository(tmp_path, files)
-    build(top, top / "lib")
+    build(top)
     holding = commit(top)
-    repository(top, {"astra.yaml": FROM_COMMIT % holding})
+    old = f"old: {{path: ., commit: '{holding}'}}"
+    repository(top, {"astra.yaml": FROM_COMMIT % (old, "old.lib.once")})
     kept = history(top)
     (version,) = kept.timeline("once")
-    assert (version.commit, version.place.record) == (holding, "lib/.astra/records/once.json")
+    assert kept.timeline("old.lib.once") == (version,)
+    assert (version.commit, version.place.record) == (holding, "lib/.astra/records/once.json.json")
     assert record(version).address == "once"
     assert kept.get("once", holding) == b"once\n"
 
@@ -333,7 +382,7 @@ def test_astra_history_timeline(recorded: Recorded) -> None:
     result = astra("history", "timeline", "output1#u2", str(recorded.top))
     assert result.exit_code == 0, result.output
     lines = result.stdout.splitlines()
-    assert lines[0] == "output1#u2  .astra/records/u2/output1.json"
+    assert lines[0] == "output1#u2  .astra/records/u2/output1.json.json"
     commits = [line.strip() for line in lines if line.startswith("  ") and line[2] != " "]
     assert commits == [recorded.third, recorded.second, recorded.first]
     third = digest_bytes(b"output1#u2 3\n").content_hash
@@ -359,7 +408,7 @@ def test_astra_history_lineage(recorded: Recorded) -> None:
     result = astra("history", "lineage", "output2", str(recorded.top))
     assert result.exit_code == 0, result.output
     lines = result.stdout.splitlines()
-    assert lines[:2] == ["output2  .astra/records/output2.json", f"  {recorded.second}"]
+    assert lines[:2] == ["output2  .astra/records/output2.csv.json", f"  {recorded.second}"]
     at = lines.index("made from")
     u1, input1 = (digest_bytes(data).content_hash for data in (b"output1#u1 2\n", b"2\n"))
     assert lines[at + 1 : at + 5] == [
@@ -383,7 +432,7 @@ def test_astra_history_lineage_used_by(recorded: Recorded) -> None:
 
 
 def test_astra_history_lineage_of_a_record_that_isnt_valid_exits_1(copied: Path) -> None:
-    (copied / ".astra" / "records" / "output2.json").write_text("{")
+    (copied / ".astra" / "records" / "output2.csv.json").write_text("{")
     commit(copied)
     result = astra("history", "lineage", "output2", str(copied))
     assert result.exit_code == 1
@@ -395,13 +444,13 @@ def test_astra_history_find(recorded: Recorded) -> None:
     result = astra("history", "find", str(recorded.top), "--hash", old)
     assert result.exit_code == 0, result.output
     lines = result.stdout.splitlines()
-    assert lines[:2] == ["output1#u1  .astra/records/u1/output1.json", f"  {recorded.first}"]
+    assert lines[:2] == ["output1#u1  .astra/records/u1/output1.json.json", f"  {recorded.first}"]
     assert lines[-1] == "1 version(s)"
     result = astra("history", "find", str(recorded.top), "--environment", ENVIRONMENT.iri)
     assert (result.exit_code, result.stdout.splitlines()[-1]) == (0, "6 version(s)")
     result = astra("history", "find", str(recorded.top), "--environment", "urn:example:none")
     assert result.exit_code == 1
-    assert "no version of a planned result's record has urn:example:none" in result.stderr
+    assert "no version of a result's record has urn:example:none" in result.stderr
     assert astra("history", "find", str(recorded.top)).exit_code == 2
     both = ("--hash", old, "--environment", ENVIRONMENT.iri)
     assert astra("history", "find", str(recorded.top), *both).exit_code == 2

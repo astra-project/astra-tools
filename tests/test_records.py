@@ -19,7 +19,7 @@ from astra._internal.results.hashing import digest_bytes
 from astra._internal.results.records import read_record
 from astra._internal.sources.reader import WorktreeReader
 from astra.model import to_json
-from tests.conftest import ENVIRONMENT, RUNNER
+from tests.conftest import ENVIRONMENT, RUNNER, git_init
 from tests.spec import DOCUMENTS
 
 VALID = sorted((DOCUMENTS / "valid").glob("ProvenanceRecord-*.json"))
@@ -36,8 +36,7 @@ RESULT = api.Result(
     "universes.u1",
     (api.Source("root.data", input="inputs.data"),),
 )
-"""The planned result `RECORD` is the record of: one place, and one entry, which reads an
-input."""
+"""The result `RECORD` is the record of: one place, and one entry, which reads an input."""
 
 RUN = api.Generation(
     RECORD["generated_by"]["commit"],
@@ -204,6 +203,26 @@ def test_a_record_is_written_with_sorted_keys_two_spaces_and_a_final_line_break(
     found = read_record(WorktreeReader(tmp_path, None), PLACE, contract)
     assert found == api.ProvenanceRecord(RESULT.id, RECORD["content_hash"], RECORD["size"], RUN)
     assert isinstance(found, api.ProvenanceRecord) and found.spec_version == "0.1.0"
+
+
+def test_a_record_is_written_from_the_top_whatever_folder_of_the_repository_is_given(
+    tmp_path: Path,
+) -> None:
+    """A result's places are from the top of its repository, which a runner needn't give: any
+    folder of the repository will do, as for `api.resolve`."""
+    top = git_init(tmp_path / "repo")
+    (top / "stage").mkdir()
+    api.write_records(top / "stage", RESULT, RECORD["content_hash"], RECORD["size"], RUN)
+    assert json.loads((top / PLACE).read_text("utf-8")) == RECORD
+    assert list((top / "stage").iterdir()) == []
+
+
+def test_a_runner_at_the_top_writes_without_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", "")
+    api.write_records(tmp_path, RESULT, RECORD["content_hash"], RECORD["size"], RUN, at_top=True)
+    assert json.loads((tmp_path / PLACE).read_text("utf-8")) == RECORD
 
 
 def test_a_record_of_a_run_holds_what_the_runner_gives_it(

@@ -53,12 +53,12 @@ outputs:
 """
 
 
-def bound(top: Path, folder: str = "") -> tuple[Stack | None, tuple[Diagnostic, ...]]:
-    return bind(WorktreeReader(top, Repository(top)), folder)
+def bound(top: Path) -> tuple[Stack | None, tuple[Diagnostic, ...]]:
+    return bind(WorktreeReader(top, Repository(top)))
 
 
-def stack(top: Path, folder: str = "") -> Stack:
-    found, diagnostics = bound(top, folder)
+def stack(top: Path) -> Stack:
+    found, diagnostics = bound(top)
     assert found is not None, diagnostics
     return found
 
@@ -84,18 +84,24 @@ def test_each_analysis_is_read_once_by_its_identity(tmp_path: Path) -> None:
 
 
 def test_an_identity_is_a_folder_from_the_top_of_the_working_tree(tmp_path: Path) -> None:
-    """Elements *identity*: read in the working tree, from the top of the root's working tree,
-    and each file named from there."""
+    """Elements *identity*: read in the working tree, from the top of the working tree, and
+    each file named from there, however it is declared: `stage` declares `sub` as `../sub`."""
     top = repository(
-        tmp_path, {"stage/astra.yaml": root("{sub: {path: ../sub}}"), "sub/astra.yaml": SUB}
+        tmp_path,
+        {
+            "astra.yaml": root("{stage: {path: stage}}"),
+            "stage/astra.yaml": root("{sub: {path: ../sub}}"),
+            "sub/astra.yaml": SUB,
+        },
     )
-    found = stack(top, "stage")
-    assert found.root == Identity("stage")
+    found = stack(top)
+    assert found.root == Identity("")
     assert [member.file for member in found.analyses.values()] == [
+        "astra.yaml",
         "stage/astra.yaml",
         "sub/astra.yaml",
     ]
-    assert found.analyses[Identity("sub")].declarations["parent"].outcome == "missing"
+    assert found.analyses[Identity("stage")].declarations["sub"].reached == Identity("sub")
 
 
 def test_self_names_the_analysis_itself(tmp_path: Path) -> None:
@@ -119,13 +125,16 @@ def test_self_names_the_analysis_itself(tmp_path: Path) -> None:
         ("empty", "missing"),
         ("linked", "missing"),
         ("aliased", "missing"),
+        ("other", "outside"),
+        ("other/inner", "outside"),
     ],
 )
 def test_a_declaration_by_path_reaches_an_analysis_or_says_why_not(
     tmp_path: Path, path: str, outcome: str
 ) -> None:
     """Above the top, nothing; a folder with no astra.yaml file, or one reached through a
-    symlink, nothing."""
+    symlink, nothing; a folder that holds a `.git` of its own, or one inside it, is in another
+    repository, and nothing."""
     top = repository(
         tmp_path,
         {"astra.yaml": root(f"{{it: {{path: '{path}'}}}}"), "sub/astra.yaml": SUB, "empty/x": ""},
@@ -133,7 +142,33 @@ def test_a_declaration_by_path_reaches_an_analysis_or_says_why_not(
     (top / "linked").symlink_to("sub")
     (top / "aliased").mkdir()
     (top / "aliased" / "astra.yaml").symlink_to("../sub/astra.yaml")
+    repository(top / "other", {"astra.yaml": MINIMAL, "inner/astra.yaml": MINIMAL})
     assert stack(top).analyses[Identity("")].declarations["it"].outcome == outcome
+
+
+def test_a_folder_in_another_repository_keeps_its_folder(tmp_path: Path) -> None:
+    """Unlike a `path` above the top, one into another repository names a folder, which the
+    declaration keeps."""
+    top = repository(tmp_path, {"astra.yaml": root("{it: {path: other/inner}}")})
+    repository(top / "other", {"inner/astra.yaml": MINIMAL})
+    found = stack(top).analyses[Identity("")].declarations["it"]
+    assert (found.outcome, found.folder, found.reached) == ("outside", "other/inner", None)
+
+
+def test_with_a_commit_a_folder_below_the_top_is_missing_before_any_git_call(
+    tmp_path: Path,
+) -> None:
+    """With a `commit`, a declaration names the top of its repository: `sub`, below it, is
+    `missing`, though it holds an analysis, and its commit, which the repository hasn't, isn't
+    looked for; `..` goes above the top."""
+    zero = "0" * 40
+    analyses = f"{{below: {{path: sub, commit: '{zero}'}}, up: {{path: .., commit: '{zero}'}}}}"
+    top = repository(tmp_path, {"astra.yaml": root(analyses), "sub/astra.yaml": SUB})
+    found = stack(top).analyses[Identity("")].declarations
+    assert {id_: (d.outcome, d.folder) for id_, d in found.items()} == {
+        "below": ("missing", "sub"),
+        "up": ("outside", None),
+    }
 
 
 def test_a_commit_that_cant_be_got_leaves_its_analysis_undetermined(tmp_path: Path) -> None:
@@ -238,9 +273,8 @@ def test_an_address_that_names_nothing_resolves_to_nothing(tmp_path: Path) -> No
 
 def test_every_address_field_is_resolved(tmp_path: Path) -> None:
     """Each field `UNRESOLVED_ADDRESS` judges: Output.inputs, Output.decisions, a switch's
-    `switch` and its cases, each keyed by an option and maybe pinned (Elements *switch*),
-    Option.requires and Option.incompatible_with, the keys of Universe.decisions,
-    Evidence.artifact, and an import's analysis and universe."""
+    `decision` and its cases, each keyed by an option and maybe pinned (Elements *switch*), the
+    keys of Universe.decisions, and Evidence.artifact."""
     text = """\
 spec_version: "0.1.0"
 analyses:
@@ -249,11 +283,7 @@ inputs:
   input1: {path: data/input1.csv}
 decisions:
   decision1:
-    options:
-      a: {requires: [sub.decision1.a]}
-      b: {incompatible_with: [decision2.a]}
-  decision2:
-    options: {a: {}}
+    options: {a: {}, b: {}}
 outputs:
   output1:
     type: metric
@@ -262,13 +292,13 @@ outputs:
     decisions: [decision1]
     recipe:
       command: python make.py '{output}'
+switches:
   switch1:
-    switch: sub.decision1
+    decision: sub.decision1
     cases: {a: input1, b: sub.output1#v1}
 universes:
   u1:
     decisions: {decision1: a, sub.decision1: b}
-  sub_v1: {analysis: sub, universe: v1}
 findings:
   insight1:
     claim: x
@@ -285,16 +315,13 @@ findings:
         ("inputs", "input1", None, None, "input"),
         ("inputs", "sub.output1#u1", None, None, "output"),
         ("decisions", "decision1", None, None, "decision"),
-        ("switch", "sub.decision1", None, None, "decision"),
+        ("decision", "sub.decision1", None, None, "decision"),
         ("case", "input1", None, "a", "input"),
         ("case", "sub.output1#v1", None, "b", "output"),
-        ("requires", "sub.decision1.a", None, "a", "decision"),
-        ("incompatible_with", "decision2.a", None, "a", "decision"),
         ("selection", "decision1", "decision1", "a", "decision"),
         ("selection", "sub.decision1", "sub.decision1", "b", "decision"),
-        ("import", "sub.v1", None, None, "universe"),
         ("artifact", "output1", None, None, "output"),
-        ("artifact", "switch1", None, None, "switch"),
+        ("artifact", "switch1", None, None, None),
     ]
 
 
@@ -315,14 +342,15 @@ outputs:
     inputs: [switch1, shared]
     recipe:
       command: python make.py '{output}'
+switches:
   switch1:
-    switch: decision1
+    decision: decision1
     cases: {a: sub.output1#v1, b: switch2}
   switch2:
-    switch: sub.decision1
+    decision: sub.decision1
     cases: {a: input1, b: shared}
   shared:
-    switch: decision1
+    decision: decision1
     cases: {a: input1}
 """
 """Two switches, one nested in the other, read by an output; and a switch whose id an input has
@@ -330,9 +358,9 @@ too."""
 
 
 def test_a_switch_is_bound_as_a_switch(tmp_path: Path) -> None:
-    """Elements *switch*: a switch is an entry of `outputs` but an element of its own kind, which
+    """Elements *switch*: a switch is an entry of `switches`, an element of its own kind, which
     `inputs`, a case and `artifact` take as they take an output, and never of kind `output`.
-    `Stack.switches` holds its `switch` and its cases by option, as resolved. An id that is an
+    `Stack.switches` holds its `decision` and its cases by option, as resolved. An id that is an
     input and a switch names nothing, as one an input and an output share."""
     sub = SUB + "universes:\n  v1:\n    decisions: {decision1: a}\n"
     found = stack(repository(tmp_path, {"astra.yaml": SWITCHES, "sub/astra.yaml": sub}))
@@ -343,7 +371,7 @@ def test_a_switch_is_bound_as_a_switch(tmp_path: Path) -> None:
     assert found.element("switch1", "switch") == switch1
     one, two = found.switches[switch1], found.switches[switch2]
     assert (one.decision.field, one.decision.element) == (
-        "switch",
+        "decision",
         Element(root, "decision", "decision1"),
     )
     assert two.decision.element == Element(Identity("sub"), "decision", "decision1")
@@ -351,7 +379,7 @@ def test_a_switch_is_bound_as_a_switch(tmp_path: Path) -> None:
     assert (one.cases["a"].pin, one.cases["a"].option, one.cases["a"].pointer) == (
         "v1",
         "a",
-        ("outputs", "switch1", "cases", "a"),
+        ("switches", "switch1", "cases", "a"),
     )
     assert one.cases["a"].element == Element(Identity("sub"), "output", "output1")
     assert one.cases["b"].element == switch2

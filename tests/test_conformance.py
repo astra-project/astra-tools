@@ -35,9 +35,6 @@ def environment(place: Path) -> dict[str, str]:
         "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
         "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
         "GIT_CEILING_DIRECTORIES": str(place),
-        "GIT_CONFIG_COUNT": "1",
-        "GIT_CONFIG_KEY_0": "protocol.file.allow",
-        "GIT_CONFIG_VALUE_0": "always",
         "ASTRA_CASE_REMOTES": str(place / "remotes"),
     }
 
@@ -81,7 +78,7 @@ def test_a_case_gives_its_verdict(
     expected = json.loads((case / "expected.json").read_text("utf-8"))
     work = build(case, tmp_path)
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
-    report = api.validate(work / expected.get("root", "."))
+    report = api.validate(work)
     found = [(d.code, d.location.file, d.location.pointer) for d in report.diagnostics]
     assert report.valid == expected["valid"], found
     unmatched = [

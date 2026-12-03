@@ -61,8 +61,6 @@ class Option:
     description: str | None = None
     tags: tuple[str, ...] = ()
     excluded: str | None = None
-    requires: tuple[str, ...] = ()
-    incompatible_with: tuple[str, ...] = ()
     insights: tuple[str, ...] = ()
 
     @classmethod
@@ -98,45 +96,47 @@ class Recipe:
 
 @dataclass(frozen=True)
 class Output:
-    """An entry of `outputs` (Elements): an output, with a `type`, a `format` and a `recipe`; or
-    a switch, with a `switch` and `cases` and none of those (`INVALID_SWITCH`)."""
+    """An entry of `outputs` (Elements): an output, with a `type`, a `format` and a `recipe`."""
 
-    type: str | None = None
-    format: str | None = None
-    recipe: Recipe | None = None
+    type: str
+    format: str
+    recipe: Recipe
     label: str | None = None
     description: str | None = None
     tags: tuple[str, ...] = ()
     inputs: tuple[str, ...] = ()
     decisions: tuple[str, ...] = ()
-    switch: str | None = None  # a decision's address
-    cases: Mapping[str, str] = field(default_factory=_empty)  # option id -> reference
-
-    @property
-    def is_switch(self) -> bool:
-        return self.switch is not None
 
     @classmethod
     def from_json(cls, value: Mapping[str, Any]) -> Output:
-        return _read(cls, value, recipe=Recipe.from_json, cases=MappingProxyType)
+        return _read(cls, value, recipe=Recipe.from_json)
+
+
+@dataclass(frozen=True)
+class Switch:
+    """An entry of `switches` (Elements *switch*): the address of the decision it switches on,
+    and what it is read as for each option that has a case."""
+
+    decision: str  # a decision's address
+    cases: Mapping[str, str]  # option id -> reference
+    label: str | None = None
+    description: str | None = None
+    tags: tuple[str, ...] = ()
+
+    @classmethod
+    def from_json(cls, value: Mapping[str, Any]) -> Switch:
+        return _read(cls, value, cases=MappingProxyType)
 
 
 @dataclass(frozen=True)
 class Universe:
-    """An entry of `universes`: a universe, or an import, which has `analysis` and `universe`
-    and selects nothing."""
+    """An entry of `universes`: a universe."""
 
     label: str | None = None
     description: str | None = None
     tags: tuple[str, ...] = ()
     decisions: Mapping[str, str] = field(default_factory=_empty)  # address -> option id
     derived_from: str | None = None
-    analysis: str | None = None
-    universe: str | None = None
-
-    @property
-    def is_import(self) -> bool:
-        return self.analysis is not None
 
     @classmethod
     def from_json(cls, value: Mapping[str, Any]) -> Universe:
@@ -202,6 +202,7 @@ class Analysis:
     tags: tuple[str, ...] = ()
     inputs: Mapping[str, Input] = field(default_factory=_empty)
     outputs: Mapping[str, Output] = field(default_factory=_empty)
+    switches: Mapping[str, Switch] = field(default_factory=_empty)
     decisions: Mapping[str, Decision] = field(default_factory=_empty)
     universes: Mapping[str, Universe] = field(default_factory=_empty)
     analyses: Mapping[str, AnalysisDeclaration] = field(default_factory=_empty)
@@ -215,6 +216,7 @@ class Analysis:
             cls,
             value,
             outputs=_map(Output.from_json),
+            switches=_map(Switch.from_json),
             inputs=_map(Input.from_json),
             decisions=_map(Decision.from_json),
             universes=_map(Universe.from_json),
