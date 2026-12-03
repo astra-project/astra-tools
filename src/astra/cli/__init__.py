@@ -9,6 +9,10 @@ Exit codes: 0; 1 when `validate` finds an error or no `astra.yaml` under the cur
 analysis that breaks a `MUST`, `history` nothing in git of what it is asked for, or a `paper`
 command a paper or a quote that isn't there; 2 for a usage error, a broken environment or an
 internal error; 141, quietly, where what reads the output stops reading it, as `head` does.
+
+Where there is no analysis, the code is each command's: 1 in a repository whose top holds no
+`astra.yaml`, an analysis that breaks a `MUST` (`MISSING_TOP_ANALYSIS`), and 2 for a folder in
+no repository that holds none, as nothing is there to judge (`environment`).
 """
 
 from __future__ import annotations

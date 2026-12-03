@@ -19,10 +19,12 @@ reads them.
   breaks no `MUST`. For one that does, they print what `astra validate` prints, and exit 1.
 - **Exit codes:**
     - 0 when the command answers;
-    - 1 when the analysis breaks a `MUST`, a result `astra status` checks isn't `unchanged`,
-      or what was asked for isn't there (no analysis, nothing in git, a paper or a quote);
-    - 2 for a usage error, an analysis that can't be read, a broken environment (git or the
-      cache unusable, a folder that can't be written), or an internal error;
+    - 1 when the analysis breaks a `MUST`, as a repository whose top holds no `astra.yaml`
+      does, a result `astra status` checks isn't `unchanged`, or what was asked for isn't
+      there (nothing in git, a paper or a quote);
+    - 2 for a usage error, a folder in no repository that holds no `astra.yaml`, an analysis
+      that can't be read, a broken environment (git or the cache unusable, a folder that can't
+      be written), or an internal error;
     - 141, with nothing on standard error, when what reads the output stops reading it, as
       `astra status | head` does: the code of a command stopped by `SIGPIPE`.
 - **Diagnostics** are grouped by file, one per line, as `line:col level CODE message`. A code
