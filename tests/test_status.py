@@ -1407,8 +1407,9 @@ outputs:
 def test_astra_status_checks_only_the_results_with_a_record(tmp_path: Path) -> None:
     """`MISSING_RECORD` is for each result checked, and plain `astra status` checks what has
     been built: a result with no record is left out, and counted on the last line. With
-    `--all`, every result is checked, so that one is `missing`, and the check fails. JSON leaves
-    out the same results."""
+    `--all`, every result is checked, so that one is `missing`, and the check fails. JSON is
+    the report as `api.status` gives it either way, that result in it: `--all` changes what is
+    checked, so the exit code, and no shape."""
     top = repository(tmp_path, {"astra.yaml": TWO})
     build(top)
     (top / ".astra" / "records" / "b.json.json").unlink()
@@ -1421,14 +1422,20 @@ def test_astra_status_checks_only_the_results_with_a_record(tmp_path: Path) -> N
         "1 result(s), 1 unchanged, 0 stale, 0 missing; 0 absent; "
         "1 more with no record (--all shows them)",
     ]
-    assert list(json.loads(astra("status", str(top), "--json").stdout)["statuses"]) == ["a"]
     every = astra("status", str(top), "--all")
     assert every.exit_code == 1
     lines = every.stdout.splitlines()
     assert "b  missing  absent  .astra/records/b.json.json" in lines
     assert lines[-1] == "2 result(s), 1 unchanged, 0 stale, 1 missing; 1 absent"
-    shape = json.loads(astra("status", str(top), "--all", "--json").stdout)
-    assert shape == api.status(top).to_json()
+    for options, code in (((), 0), (("--all",), 1)):
+        shown = astra("status", str(top), *options, "--json")
+        assert shown.exit_code == code
+        shape = json.loads(shown.stdout)
+        assert shape == api.status(top).to_json()
+        assert {id_: each["state"] for id_, each in shape["statuses"].items()} == {
+            "a": "unchanged",
+            "b": "missing",
+        }
 
 
 def test_astra_status_fails_on_evidence_citing_a_result_with_no_record(worked: Path) -> None:

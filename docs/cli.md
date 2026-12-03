@@ -285,13 +285,13 @@ bytes:
 Each result is shown with its state, its bytes' and where its record goes, and under it each
 rule it breaks. A result with no record is left out, and counted on the last line. Then each
 evidence that cites an output gets the status of what it cites, record or not: evidence that
-cites a result with no record is `missing`. Exits 0 when every result shown and every evidence
-is `unchanged`, and 1 otherwise.
+cites a result with no record is `missing`. Exits 0 when every result it checks and every
+evidence is `unchanged`, and 1 otherwise.
 
 | Option | Meaning |
 |---|---|
 | `--all` | Check every result, so that one with no record is shown, `missing` |
-| `--json` | Print the [`StatusReport`](data-model.md#statusreport) as JSON: the commit the repository is on, each result's status by its id, and the evidence's. Without `--all`, the results with no record are left out |
+| `--json` | Print the [`StatusReport`](data-model.md#statusreport) as JSON, as `astra.api.status` gives it: the commit the repository is on, each result's status by its id, and the evidence's. A result with no record is in it, `missing`, with `--all` or without: `--all` changes which results the exit code counts, and nothing of the JSON |
 
 ```console
 $ astra status

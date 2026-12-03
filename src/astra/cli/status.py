@@ -28,10 +28,11 @@ def command(path: Path | None, every: bool, as_json: bool) -> None:
     reads the same whether or not its own bytes are fetched, and so does one whose input isn't,
     with git-annex or Git LFS. An input kept by DVC must be pulled, or its results read stale.
 
-    With --json, the report is printed as `astra.api.status` gives it, less the results with no
-    record unless --all is given. Exits 0 when every result shown and every evidence is
-    unchanged, 1 when one isn't or the analysis breaks a MUST, which is shown as `astra
-    validate` shows it, and 2 where it can't be read.
+    With --json, the report is printed as `astra.api.status` gives it: every result, one with
+    no record too, as missing, with --all or without. Exits 0 when every result checked, each
+    with a record or, with --all, every one, and every evidence is unchanged, 1 when one isn't
+    or the analysis breaks a MUST, which is shown as `astra validate` shows it, and 2 where it
+    can't be read.
     """
     from astra._internal.results.status import status
     from astra._internal.sources.remote import Remotes
@@ -40,20 +41,21 @@ def command(path: Path | None, every: bool, as_json: bool) -> None:
     resolved = read(path, remotes := Remotes(), as_json=as_json, err=as_json)
     with environment():
         report = status(resolved, remotes)
+    checked = report
     if not every:  # a result is checked where it has a record (MISSING_RECORD)
         recorded = {
             id: each
             for id, each in report.statuses.items()
             if all(broken.code != "MISSING_RECORD" for broken in each.why)
         }
-        report = replace(report, statuses=recorded)
-    if as_json:
+        checked = replace(report, statuses=recorded)
+    if as_json:  # what `astra.api.status` gives, whole: no shape of the command's own
         write_json(report.to_json())
     else:
         from astra.cli.text.status import show
 
-        show(resolved.analysis, report)
-    states = [each.state for each in report.statuses.values()]
-    states += [evidence.state for evidence in report.evidence]
+        show(resolved.analysis, checked)
+    states = [each.state for each in checked.statuses.values()]
+    states += [evidence.state for evidence in checked.evidence]
     if any(state != "unchanged" for state in states):
         raise click.exceptions.Exit(FAILED)
