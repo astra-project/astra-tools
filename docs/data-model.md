@@ -788,7 +788,7 @@ classDiagram
 |---|---|---|
 | `head` | `str`, optional | The commit the repository was on when it was read, as [`ResolvedAnalysis`](#resolvedanalysis) gives it |
 | `statuses` | map of `str` to [`Status`](#status) | Each result's status, by the result's id, in the results' order |
-| `evidence` | list of [`EvidenceStatus`](#evidencestatus) | The status of each evidence that cites an output; of an analysis read at a commit, only where it cites a result |
+| `evidence` | list of [`EvidenceStatus`](#evidencestatus) | The status of each evidence of the working tree that cites an output; the evidence of an analysis read at a commit gets none |
 | `inputs` | map of `str` to [`Bytes`](#bytes) | Where each input's content is, by the input's ref |
 | `schema_version` | `str` | Always `astra-tools.status-report.v1`; the JSON report format |
 
@@ -856,8 +856,8 @@ breaks no rule.
 
 ### `EvidenceStatus`
 
-An item of evidence that cites an output, and the status it gets: the worst of the results it
-cites, and `missing` where it cites none.
+An item of the working tree's evidence that cites an output, and the status it gets: the worst
+of the results it cites, and `missing` where it cites none.
 
 | Field | Type | Meaning |
 |---|---|---|

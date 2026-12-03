@@ -869,6 +869,35 @@ def test_results_of_an_analysis_from_a_commit_are_read_through_their_records(
     assert cited(api.resolve(top), report) == [("findings.insight1", 0, ("lib.once",), "unchanged")]
 
 
+CITING_LIB = (
+    LIB
+    + """\
+findings:
+  own:
+    claim: lib's out and once back this.
+    evidence:
+      - artifact: out#v1
+      - artifact: once
+"""
+)
+"""`lib`, whose own finding cites its `out` in `v1` and its `once`."""
+
+
+def test_the_evidence_of_an_analysis_from_a_commit_gets_no_status(tmp_path: Path) -> None:
+    """A check covers only the working tree's evidence: the evidence of an analysis declared
+    with a `commit` is that analysis's own. `lib`'s finding gets no status, though the results
+    it cites have one, as the root reads `lib.out#v1` and cites `lib.once`."""
+    remote = repository(tmp_path / "remote", {"astra.yaml": CITING_LIB})
+    build(remote)
+    holding = git(repository(remote, {}), "rev-parse", "HEAD").strip()
+    declared = f"lib: {{url: '{remote.as_uri()}', commit: '{holding}'}}"
+    text = FROM_COMMIT % (declared, "lib.out#v1", "lib.once")
+    top = repository(tmp_path / "top", {"astra.yaml": text})
+    report = api.status(top)
+    assert statuses(report)["lib.out#v1"] == ("unchanged", "present")
+    assert cited(api.resolve(top), report) == [("findings.insight1", 0, ("lib.once",), "unchanged")]
+
+
 CHAINED = LIB.replace(
     "universes:\n  v1:\n    decisions: {d: b}\n",
     "  twice:\n    type: metric\n    format: json\n    inputs: [once]\n"
