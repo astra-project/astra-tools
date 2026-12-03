@@ -1,27 +1,26 @@
 """Stand-ins: what a large-file tool keeps in a file's place.
 
-Which stand-ins count is the validator's to say. astra-tools recognises three, and never
-fetches what they stand for:
+Which stand-ins count is the validator's to say. astra-tools recognises two, each at the
+file's own path, which is what git tracks, and never fetches what they stand for:
 
 - Git LFS: a pointer file at the path (`version https://git-lfs.github.com/spec/v1`, then
   `oid sha256:…` and `size …`);
 - git-annex: a symlink at the path whose target, a relative one, names a file in an
   `annex/objects/` folder of the tree, or an unlocked pointer file there, whose one line is a
-  path into `/annex/objects/`;
-- DVC: a `<path>.dvc` file beside the path.
+  path into `/annex/objects/`.
 
-A stand-in isn't the content, but it can give the content's hash and size, which the checker
-compares: a Git LFS pointer gives both, a git-annex link both for a key of its `SHA256` and
-`SHA256E` backends, and a DVC file no SHA-256.
+A stand-in isn't the content, but it gives the content's hash and size, which the checker
+compares, so nothing needs fetching to be compared: a Git LFS pointer gives both, and a
+git-annex link both for a key of its `SHA256` and `SHA256E` backends, `SHA256E` being its
+default. A key of another backend gives none.
 
 It can also say where the content is on disk, where it is in this clone. A link is followed
 only for that, as the operating system follows it: a git-annex link to the file it names, once
 it is fetched, where that file really is in an `annex/objects` folder, so in a submodule or a
-linked worktree too, whose store is outside the tree; and what is at the path beside a DVC
-file, wherever DVC's cache is. A pointer file, of Git LFS or of git-annex, is there only while
-the content isn't, as the tool puts the content in its place. A link that is no stand-in's is
-never followed. Nothing asks a tool, or a remote, whether it has the content: fetching is a
-runner's.
+linked worktree too, whose store is outside the tree. A pointer file, of Git LFS or of
+git-annex, is there only while the content isn't, as the tool puts the content in its place. A
+link that is no stand-in's is never followed. Nothing asks a tool, or a remote, whether it has
+the content: fetching is a runner's.
 
 A file an analysis names, an input's or a result's, is read one way, `look`: it is its content,
 a stand-in for it, or neither.
@@ -62,28 +61,24 @@ def _pointer(reader: Reader, path: str) -> bytes | None:
 
 
 class StandIn(Protocol):
-    """A kind of stand-in a tool keeps in a file's place."""
+    """A kind of stand-in a tool keeps in a file's place: at the file's own path."""
 
     @property
     def name(self) -> str:
         """The tool's name, as messages give it."""
         ...
 
-    def place(self, path: str) -> str:
-        """Where the tool keeps the stand-in for the file at `path`: what git tracks for it."""
-        ...
-
     def recognises(self, reader: Reader, path: str) -> bool:
-        """Whether what is at `place(path)` in `reader` stands in for the file at `path`."""
+        """Whether what is at `path` in `reader` stands in for the file whose path it is."""
         ...
 
     def gives(self, reader: Reader, path: str) -> tuple[str, int] | None:
         """The hash (`sha256:` and the digest) and the size of the file that what is at
-        `place(path)`, which it recognises, stands in for; None where it doesn't give both."""
+        `path`, which it recognises, stands in for; None where it doesn't give both."""
         ...
 
     def content(self, reader: Reader, path: str) -> Path | None:
-        """The file on disk that holds the content that what is at `place(path)`, which it
+        """The file on disk that holds the content that what is at `path`, which it
         recognises, stands in for (`Reader.follow`); None where the content isn't in this
         clone."""
         ...
@@ -97,12 +92,9 @@ _ANNEX_SHA256 = re.compile(r"SHA256E?-s([0-9]+)--([0-9a-f]{64})")
 
 @dataclass(frozen=True)
 class GitLfs:
-    """A Git LFS pointer file, kept at the path itself."""
+    """A Git LFS pointer file."""
 
     name: str = "Git LFS"
-
-    def place(self, path: str) -> str:
-        return path
 
     def recognises(self, reader: Reader, path: str) -> bool:
         return self.gives(reader, path) is not None
@@ -129,13 +121,10 @@ class GitLfs:
 
 @dataclass(frozen=True)
 class GitAnnex:
-    """A git-annex link at the path itself: a symlink into `annex/objects/`, or an unlocked
-    pointer file naming a path there."""
+    """A git-annex link: a symlink into `annex/objects/`, or an unlocked pointer file naming a
+    path there."""
 
     name: str = "git-annex"
-
-    def place(self, path: str) -> str:
-        return path
 
     def recognises(self, reader: Reader, path: str) -> bool:
         return self._key(reader, path) is not None
@@ -171,29 +160,7 @@ class GitAnnex:
         return line.decode("utf-8", errors="replace")
 
 
-@dataclass(frozen=True)
-class Dvc:
-    """A DVC file, `<path>.dvc`, beside the path."""
-
-    name: str = "DVC"
-
-    def place(self, path: str) -> str:
-        return f"{path}.dvc"
-
-    def recognises(self, reader: Reader, path: str) -> bool:
-        entry = reader.stat(self.place(path))
-        return entry is not None and entry.kind == "file"
-
-    def gives(self, reader: Reader, path: str) -> tuple[str, int] | None:
-        return None  # a DVC file gives an MD5, not a SHA-256
-
-    def content(self, reader: Reader, path: str) -> Path | None:
-        """What is at the path itself, where DVC writes the file or links it from its cache,
-        which can be anywhere."""
-        return reader.follow(path)
-
-
-BUILT_IN: tuple[StandIn, ...] = (GitLfs(), GitAnnex(), Dvc())
+BUILT_IN: tuple[StandIn, ...] = (GitLfs(), GitAnnex())
 """The stand-ins astra-tools recognises itself."""
 
 

@@ -44,13 +44,8 @@ def _inputs(
     reader, folder = member.reader, member.identity.folder
     inner = sub_analyses(context.stack, member.identity)
     joined = {id_: paths.join(folder, input_.path) for id_, input_ in analysis.inputs.items()}
-    places = {
-        place
-        for path in joined.values()
-        if path is not None
-        for place in (path, *(standin.place(path) for standin in standins))
-    }
-    tracked = reader.tracked(places)
+    # A stand-in is at the input's own path, so what git tracks there is the one or the other.
+    tracked = reader.tracked({path for path in joined.values() if path is not None})
     for id_, input_ in analysis.inputs.items():
         path, written = joined[id_], input_.path
         at = context.at(member.identity, ("inputs", id_, "path"))
@@ -61,10 +56,7 @@ def _inputs(
         why = _no_file(reader, path, standins)
         if why is not None:
             yield context.diagnostic("MISSING_INPUT_FILE", f"`{written}` {why}", at)
-        elif path not in tracked and not any(
-            standin.place(path) in tracked and standin.recognises(reader, path)
-            for standin in standins
-        ):
+        elif path not in tracked:
             message = (
                 f"`{written}` isn't tracked in the repository that holds this analysis: `git "
                 "add` it (a file kept in another repository, such as a submodule, is never "

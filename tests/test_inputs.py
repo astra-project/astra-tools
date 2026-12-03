@@ -12,7 +12,7 @@ import pytest
 from astra import api
 from astra._internal.analysis.rules import inputs
 from tests.conftest import MINIMAL, git, head, repository
-from tests.test_standins import ANNEXED, DVC_FILE
+from tests.test_standins import ANNEXED, LFS_POINTER
 
 
 def reading(paths: dict[str, str], analyses: str = "{}") -> str:
@@ -40,7 +40,7 @@ def broken(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
             "untracked": "data/new.csv",
             "ignored": "data/ignored.csv",
             "in_lib": "lib/x.csv",
-            "dvc_untracked": "data/big.csv",
+            "pointer_untracked": "data/big.bin",
             "nested": "sub/data/x.csv",
             "kept_out": ".astra/records/x.json",
             "old_result": "results/old.csv",
@@ -69,7 +69,7 @@ def broken(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
     git(top, "update-index", "--add", "--cacheinfo", f"160000,{head(lib)},lib")
     repository(top, {})
     (top / "data" / "new.csv").write_text("1\n")
-    (top / "data" / "big.csv.dvc").write_text(DVC_FILE.format("big.csv"))
+    (top / "data" / "big.bin").write_text(LFS_POINTER)
     return api.validate(top)
 
 
@@ -85,11 +85,11 @@ def test_a_path_naming_no_file_breaks_missing_input_file(broken: api.ValidationR
 
 
 def test_a_file_not_in_the_index_breaks_input_not_tracked(broken: api.ValidationReport) -> None:
-    """Untracked, ignored, inside a plain data submodule, or with a DVC stand-in that isn't
-    tracked either. No input that names no file is checked."""
+    """Untracked, ignored, inside a plain data submodule, or a stand-in that isn't tracked
+    either, as it is at the input's own path. No input that names no file is checked."""
     assert found(broken, "INPUT_NOT_TRACKED") == [
         ("astra.yaml", f"/inputs/{id_}/path")
-        for id_ in ("untracked", "ignored", "in_lib", "dvc_untracked")
+        for id_ in ("untracked", "ignored", "in_lib", "pointer_untracked")
     ]
 
 
@@ -136,22 +136,18 @@ def kept(tmp_path_factory: pytest.TempPathFactory) -> api.ValidationReport:
             "docs": "docs/results/x.csv",
             "near": "results2/x.csv",
             "annexed": "data/big.bin",
-            "dvc": "data/huge.csv",
-            "pulled": "data/pulled.csv",
+            "pointed": "data/huge.bin",
         },
         "{sub: {path: sub}}",
     )
     files = {
         "astra.yaml": root,
-        ".gitignore": "data/huge.csv\ndata/pulled.csv\n",
         "data/input1.csv": "1\n",
         "notes/x.csv": "1\n",
         "notes/astra.yaml": MINIMAL,
         "docs/results/x.csv": "1\n",
         "results2/x.csv": "1\n",
-        "data/huge.csv.dvc": DVC_FILE.format("huge.csv"),
-        "data/pulled.csv": "1\n",
-        "data/pulled.csv.dvc": DVC_FILE.format("pulled.csv"),
+        "data/huge.bin": LFS_POINTER,
         "sub/astra.yaml": reading({"own": "data/x.csv"}),
         "sub/data/x.csv": "1\n",
     }
@@ -174,8 +170,7 @@ def test_a_tracked_file_inside_its_analysis_keeps_every_rule(kept: api.Validatio
 def test_a_stand_in_keeps_missing_input_file_and_input_not_tracked(
     kept: api.ValidationReport,
 ) -> None:
-    """A git-annex symlink into annex/objects/, committed; a DVC file beside a path that names
-    nothing, or an ignored file. A Git LFS pointer is a file kept at the path, so it keeps both
-    rules as any file does."""
-    pointers = {f"/inputs/{id_}/path" for id_ in ("annexed", "dvc", "pulled")}
+    """A git-annex symlink into annex/objects/, committed, and a Git LFS pointer, a file kept
+    at the path, which keeps both rules as any file does."""
+    pointers = {f"/inputs/{id_}/path" for id_ in ("annexed", "pointed")}
     assert not any(d.location.pointer in pointers for d in kept.diagnostics)

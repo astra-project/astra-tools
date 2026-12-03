@@ -1021,15 +1021,6 @@ def pointed(top: Path, path: str, tool: str) -> None:
         file.write_text("\n".join((*lines, f"size {len(data)}", "")))
 
 
-def dvc(top: Path, path: str) -> None:
-    """Put beside `path` the file DVC keeps for it, tracked: it gives an MD5, and no SHA-256."""
-    file = top / path
-    md5 = hashlib.md5(file.read_bytes()).hexdigest()
-    text = f"outs:\n- md5: {md5}\n  size: {file.stat().st_size}\n  path: {file.name}\n"
-    (top / f"{path}.dvc").write_text(text)
-    git(top, "add", f"{path}.dvc")
-
-
 NOT_FETCHED: dict[str, Callable[[Path, str], None]] = {
     "git-annex, locked": lambda top, path: annexed(top, path, fetched=False),
     "git-annex, unlocked": lambda top, path: pointed(top, path, "git-annex"),
@@ -1078,22 +1069,24 @@ def test_a_stand_in_for_other_bytes_than_the_recorded_ones_breaks_absent_result(
     assert "the Git LFS stand-in at results/u1/output1.json is for other bytes" in broken.message
 
 
-def test_a_result_kept_by_dvc_is_present_once_fetched_and_absent_before(worked: Path) -> None:
-    """DVC keeps a file beside the result's, which gives no SHA-256: with the bytes at the
-    result's file they are compared with the record's; without them, the DVC file is taken to
-    stand for them."""
-    dvc(worked, "results/u1/output1.json")
+def test_a_result_behind_a_stand_in_that_gives_no_hash_is_present_once_fetched(
+    worked: Path,
+) -> None:
+    """A git-annex key of another backend than SHA-256 gives no hash: with the bytes where the
+    link leads they are compared with the record's; without them, the link is taken to stand
+    for them, and breaks nothing."""
+    annexed(worked, "results/u1/output1.json", fetched=True, backend="MD5E")
     status = api.status(worked).statuses["output1#u1"]
     assert (status.state, status.bytes, status.why) == (
         "unchanged",
-        api.Bytes("present", "DVC"),
+        api.Bytes("present", "git-annex"),
         (),
     )
-    (worked / "results" / "u1" / "output1.json").unlink()
+    shutil.rmtree(worked / ".git" / "annex")
     report = api.status(worked)
     assert statuses(report) == {**UNCHANGED, "output1#u1": ("unchanged", "absent")}
     status = report.statuses["output1#u1"]
-    assert (status.bytes, status.why) == (api.Bytes("absent", "DVC"), ())
+    assert (status.bytes, status.why) == (api.Bytes("absent", "git-annex"), ())
 
 
 def test_each_inputs_bytes_are_in_the_report(worked: Path) -> None:
@@ -1120,45 +1113,21 @@ def test_an_input_that_isnt_fetched_leaves_its_results_unchanged(worked: Path, k
     assert f"inputs.input1  absent, kept by {kept.partition(',')[0]}\n" in shown.stdout
 
 
-def test_an_input_kept_by_dvc_is_compared_only_once_fetched(worked: Path) -> None:
-    """A DVC file gives an MD5, which a record's SHA-256 can't be compared with: with the
-    content at the input's path the results are unchanged, and without it they are stale."""
-    dvc(worked, "data/input1.csv")
-    report = api.status(worked)
-    assert statuses(report) == UNCHANGED
-    assert report.inputs == {"inputs.input1": api.Bytes("present", "DVC")}
-    (worked / "data" / "input1.csv").unlink()
-    assert api.validate(worked).valid
-    report = api.status(worked)
-    assert report.inputs == {"inputs.input1": api.Bytes("absent", "DVC")}
-    assert {state for state, _ in statuses(report).values()} == {"stale"}
-    (message,) = messages(report, "output1#u1")
-    assert "only a stand-in that gives no SHA-256" in message
-
-
-def test_an_input_kept_by_dvc_is_compared_by_its_content_not_its_dvc_file(worked: Path) -> None:
-    """What is compared is the content at the input's path, never the DVC file beside it: the
-    content edited, and the DVC file left as it was, the results made from it are stale."""
-    dvc(worked, "data/input1.csv")
-    (worked / "data" / "input1.csv").write_text("2\n")
-    report = api.status(worked)
-    assert {state for state, _ in statuses(report).values()} == {"stale"}
-    assert messages(report, "output1#u1") == [
-        "the content of `input1`, data/input1.csv, isn't what the recipe read"
-    ]
-
-
 def test_a_git_annex_key_that_gives_no_sha256_is_compared_once_fetched(worked: Path) -> None:
     """A key of another backend than SHA-256 says nothing a record can be compared with: the
-    content is hashed where the link leads to it, and can't be told where it doesn't."""
+    content is hashed where the link leads to it, and can't be told where it doesn't, which
+    leaves the results made from it stale."""
     annexed(worked, "data/input1.csv", fetched=True, backend="MD5E")
     report = api.status(worked)
     assert statuses(report) == UNCHANGED
     assert report.inputs == {"inputs.input1": api.Bytes("present", "git-annex")}
     shutil.rmtree(worked / ".git" / "annex")
+    assert api.validate(worked).valid
     report = api.status(worked)
     assert report.inputs == {"inputs.input1": api.Bytes("absent", "git-annex")}
     assert statuses(report)["output1#u1"] == ("stale", "present")
+    (message,) = messages(report, "output1#u1")
+    assert "only a stand-in that gives no SHA-256" in message
 
 
 def test_a_link_that_is_no_stand_ins_is_followed_nowhere(worked: Path, tmp_path: Path) -> None:
@@ -1180,24 +1149,6 @@ def test_a_link_that_is_no_stand_ins_is_followed_nowhere(worked: Path, tmp_path:
     (worked / "data" / "input1.csv").symlink_to(link)
     assert (worked / "data" / "input1.csv").read_text() == "1\n"
     assert [d.code for d in api.validate(worked).diagnostics] == ["MISSING_INPUT_FILE"]
-
-
-def test_what_dvc_links_from_a_cache_outside_the_repository_is_present(
-    worked: Path, tmp_path: Path
-) -> None:
-    """DVC's cache can be anywhere, and its `symlink` cache type leaves a link at the path:
-    it is followed, for a result's bytes and for an input's content alike."""
-    cache = tmp_path / "shared-cache"
-    cache.mkdir()
-    for path in ("results/u1/output1.json", "data/input1.csv"):
-        dvc(worked, path)
-        kept = cache / path.replace("/", "-")
-        (worked / path).rename(kept)
-        (worked / path).symlink_to(kept)
-    report = api.status(worked)
-    assert statuses(report) == UNCHANGED
-    assert report.statuses["output1#u1"].bytes == api.Bytes("present", "DVC")
-    assert report.inputs == {"inputs.input1": api.Bytes("present", "DVC")}
 
 
 def test_each_file_is_looked_at_once_however_many_results_read_it(

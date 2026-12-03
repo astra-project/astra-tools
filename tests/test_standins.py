@@ -14,7 +14,6 @@ from astra._internal.sources.reader import CommitReader, WorktreeReader
 from astra._internal.sources.remote import Remotes
 from astra._internal.sources.standins import (
     BUILT_IN,
-    Dvc,
     Found,
     GitAnnex,
     GitLfs,
@@ -28,7 +27,8 @@ ANNEXED = "SHA256E-s6--" + "5" * 64 + ".bin"
 
 LFS_POINTER = f"version https://git-lfs.github.com/spec/v1\noid sha256:{'a' * 64}\nsize 6\n"
 
-DVC_FILE = "outs:\n- md5: 0cc175b9c0f1b6a831c399e269772661\n  size: 6\n  hash: md5\n  path: {}\n"
+OTHER_BACKEND = "MD5E-s6--" + "0" * 32 + ".bin"
+"""A git-annex key of a backend that gives no SHA-256."""
 
 
 @pytest.fixture(scope="module")
@@ -38,10 +38,10 @@ def tree(tmp_path_factory: pytest.TempPathFactory) -> WorktreeReader:
         "lfs-no-size.bin": LFS_POINTER.replace("size 6\n", ""),
         "unlocked.bin": f"/annex/objects/{ANNEXED}\n",
         "plain.csv": "a,b\n1,2\n",
-        "huge.csv.dvc": DVC_FILE.format("huge.csv"),
     }
     top = repository(tmp_path_factory.mktemp("tree"), {})
     (top / "locked.bin").symlink_to(f".git/annex/objects/Jx/3M/{ANNEXED}/{ANNEXED}")
+    (top / "md5.bin").symlink_to(f".git/annex/objects/Jx/3M/{OTHER_BACKEND}/{OTHER_BACKEND}")
     (top / "link.csv").symlink_to("plain.csv")
     repository(top, files)
     return WorktreeReader(top, Repository(top))
@@ -50,7 +50,6 @@ def tree(tmp_path_factory: pytest.TempPathFactory) -> WorktreeReader:
 def test_git_lfs_recognises_its_pointer_file(tree: WorktreeReader) -> None:
     """`version`, then `oid sha256:…` and `size …`, at the path itself."""
     assert GitLfs().recognises(tree, "lfs.bin")
-    assert GitLfs().place("lfs.bin") == "lfs.bin"
     assert not GitLfs().recognises(tree, "lfs-no-size.bin")
     assert not GitLfs().recognises(tree, "plain.csv")
     assert not GitLfs().recognises(tree, "nothere.bin")
@@ -67,35 +66,25 @@ def test_git_annex_recognises_a_symlink_or_a_pointer_into_its_objects(
     assert not GitAnnex().recognises(tree, "plain.csv")
 
 
-def test_dvc_recognises_its_file_beside_the_path(tree: WorktreeReader) -> None:
-    """`<path>.dvc` beside a path that names nothing, which is what git tracks."""
-    assert Dvc().place("huge.csv") == "huge.csv.dvc"
-    assert Dvc().recognises(tree, "huge.csv")
-    assert not Dvc().recognises(tree, "plain.csv")
-
-
 def test_each_gives_the_hash_and_size_of_what_it_stands_for_where_it_can(
     tree: WorktreeReader,
 ) -> None:
     """What each stand-in gives, which the checker compares as an input's content: a Git LFS
-    pointer's `oid` and `size`, a git-annex key of a SHA-256 backend, and nothing of a DVC file,
-    whose hash is an MD5."""
+    pointer's `oid` and `size`, and a git-annex key of a SHA-256 backend; a key of another
+    backend is a stand-in all the same, and gives nothing."""
     assert GitLfs().gives(tree, "lfs.bin") == (f"sha256:{'a' * 64}", 6)
     assert GitLfs().gives(tree, "plain.csv") is None
     assert GitAnnex().gives(tree, "locked.bin") == (f"sha256:{'5' * 64}", 6)
     assert GitAnnex().gives(tree, "unlocked.bin") == (f"sha256:{'5' * 64}", 6)
-    assert Dvc().gives(tree, "huge.csv") is None
+    assert GitAnnex().recognises(tree, "md5.bin")
+    assert GitAnnex().gives(tree, "md5.bin") is None
 
 
 def test_each_says_where_the_content_is_on_disk(tmp_path: Path) -> None:
-    """A git-annex link leads to the content once it is fetched, and DVC puts it at the path
-    beside its file. A pointer file is there only while the content isn't. At a commit, the
-    tree isn't on disk, and a tool's store is the tool's to read."""
-    files = {
-        "lfs.bin": LFS_POINTER,
-        "unlocked.bin": f"/annex/objects/{ANNEXED}\n",
-        "huge.csv.dvc": DVC_FILE.format("huge.csv"),
-    }
+    """A git-annex link leads to the content once it is fetched. A pointer file is there only
+    while the content isn't. At a commit, the tree isn't on disk, and a tool's store is the
+    tool's to read."""
+    files = {"lfs.bin": LFS_POINTER, "unlocked.bin": f"/annex/objects/{ANNEXED}\n"}
     top = repository(tmp_path, files)
     kept = top / ".git" / "annex" / "objects" / "Jx" / "3M" / ANNEXED / ANNEXED
     (top / "locked.bin").symlink_to(kept.relative_to(top))
@@ -104,17 +93,13 @@ def test_each_says_where_the_content_is_on_disk(tmp_path: Path) -> None:
     assert GitLfs().content(reader, "lfs.bin") is None
     assert GitAnnex().content(reader, "unlocked.bin") is None
     assert GitAnnex().content(reader, "locked.bin") is None
-    assert Dvc().content(reader, "huge.csv") is None
     assert look(reader, "locked.bin", BUILT_IN) == Found(False, GitAnnex())
 
     kept.parent.mkdir(parents=True)
     kept.write_bytes(b"binary")
-    (top / "huge.csv").write_text("a,b\n")
     reader = WorktreeReader(top, Repository(top))
     assert GitAnnex().content(reader, "locked.bin") == kept
-    assert Dvc().content(reader, "huge.csv") == top / "huge.csv"
     assert look(reader, "locked.bin", BUILT_IN) == Found(True, GitAnnex(), kept)
-    assert look(reader, "huge.csv.dvc", BUILT_IN) == Found(True)
     assert look(reader, "nothing.bin", BUILT_IN) == Found()
     head = Repository(top).head()
     assert head is not None
@@ -158,19 +143,13 @@ def test_a_link_dressed_as_git_annexs_that_leads_elsewhere_isnt_followed(tmp_pat
     assert look(reader, "dressed.bin", BUILT_IN) == Found(False, GitAnnex())
 
 
-def test_what_is_beside_a_dvc_file_is_followed_wherever_it_leads(tmp_path: Path) -> None:
-    """DVC links a file from its cache, which can be anywhere: outside the repository too."""
-    cache = tmp_path / "shared-cache" / "files" / "md5" / "0c"
-    cache.mkdir(parents=True)
-    (cache / "c175b9c0f1b6a831c399e269772661").write_text("a,b\n")
-    top = repository(tmp_path / "repo", {"huge.csv.dvc": DVC_FILE.format("huge.csv")})
-    (top / "huge.csv").symlink_to(cache / "c175b9c0f1b6a831c399e269772661")
+def test_a_file_beside_a_path_stands_in_for_nothing(tmp_path: Path) -> None:
+    """A stand-in is at the file's own path. What a tool keeps beside it, as DVC does in
+    `<path>.dvc`, is a file of its own, and the path names nothing."""
+    top = repository(tmp_path, {"huge.csv.dvc": "outs:\n- md5: 0cc1\n  path: huge.csv\n"})
     reader = WorktreeReader(top, Repository(top))
-    kept = cache / "c175b9c0f1b6a831c399e269772661"
-    assert look(reader, "huge.csv", BUILT_IN) == Found(True, Dvc(), kept)
-    # A link with no DVC file beside it is no stand-in, and is followed nowhere.
-    (top / "plain.csv").symlink_to(kept)
-    assert look(reader, "plain.csv", BUILT_IN) == Found()
+    assert look(reader, "huge.csv", BUILT_IN) == Found()
+    assert look(reader, "huge.csv.dvc", BUILT_IN) == Found(True)
 
 
 class Counting(WorktreeReader):
@@ -203,9 +182,6 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class Store:
     name: str = "store"
-
-    def place(self, path):
-        return path
 
     def recognises(self, reader, path):
         entry = reader.stat(path)

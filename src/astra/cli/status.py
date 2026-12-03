@@ -24,9 +24,9 @@ def command(path: Path | None, every: bool, as_json: bool) -> None:
     content isn't here. The records and bytes are those in the working tree. A result with no
     record is left out, and counted at the end; with --all, it is shown too, as missing.
 
-    Bytes a large-file tool keeps are shown with the tool, and nothing is fetched. A result
-    reads the same whether or not its own bytes are fetched, and so does one whose input isn't,
-    with git-annex or Git LFS. An input kept by DVC must be pulled, or its results read stale.
+    Bytes a large-file tool keeps, git-annex or Git LFS, are shown with the tool, and nothing
+    is fetched. A result reads the same whether or not its own bytes are fetched, and so does
+    one whose input isn't: what stands in for the input gives its hash.
 
     With --json, the report is printed as `astra.api.status` gives it: every result, one with
     no record too, as missing, with --all or without. Exits 0 when every result checked, each
