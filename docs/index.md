@@ -22,24 +22,13 @@ what an analysis means and what each rule asks.
 
 ## Install
 
-astra-tools needs Python 3.11 or later, and git, which it runs to read repositories.
-
 ```bash
-uv tool install astra-tools   # or: pip install astra-tools
-astra --version
+uv tool install astra-tools
 ```
 
-While astra-tools for ASTRA 0.1 has only release candidates, uv and pip skip them. Ask for them
-with `uv tool install --prerelease allow astra-tools`, or `pip install --pre astra-tools`.
-
-To run it once without installing it, name the version:
-
-```bash
-uvx astra-tools@<version> validate
-```
-
-It reads ASTRA 0.1 files, those whose `spec_version` is `0.1.x`. Files written for ASTRA 0.0.x
-need the 0.2 line of astra-tools (`astra-tools<0.3`).
+[Installation](https://astra-spec.org/0.1/installation/) on the ASTRA site has the rest:
+installing with pip, what astra-tools needs, running a particular version without installing
+it, and the version to use for ASTRA 0.0.x files.
 
 ## Where to look
 
