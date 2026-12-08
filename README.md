@@ -9,7 +9,8 @@ astra-tools is the reference tooling for [ASTRA 0.1](https://astra-spec.org/0.1/
 Schema for Transparent Research Analysis. Its command, `astra`, validates an analysis and every
 analysis it declares, shows how it looks in each universe, checks what was built against its
 records, and reads those records' history from git. It runs no recipe and plans no run: a
-runner builds the results and records them, and astra-tools' [Python API](#python-api) tells it
+runner builds the results and records them, and astra-tools'
+[Python API](https://github.com/astra-project/astra-tools#python-api) tells it
 what the results are, where each one goes and what its record holds.
 
 astra-tools reads ASTRA 0.1 files. ASTRA 0.0.x files need its 0.2 line.
@@ -22,16 +23,15 @@ uv tool install astra-tools
 
 Or `pip install astra-tools`. It needs Python 3.11 or later, and git.
 
-While astra-tools for ASTRA 0.1 has only release candidates, uv and pip skip them. Ask for them
-with `uv tool install --prerelease allow astra-tools`, or `pip install --pre astra-tools`.
-
-For ASTRA 0.0.x files, install the 0.2 line:
+For ASTRA 0.0.x files, install the 0.2 line with the 0.0.x schema it reads:
 
 ```bash
-uv tool install 'astra-tools<0.3'
+uv tool install 'astra-tools<0.3' --with 'astra-spec<0.1'
 ```
 
-[Installation](https://astra-spec.org/0.1.0rc1/installation/)
+Or `pip install 'astra-tools<0.3' 'astra-spec<0.1'`.
+
+[Installation](https://astra-spec.org/0.1/installation/)
 gives the details.
 
 ## First use
@@ -93,18 +93,20 @@ api.verify_quote(doi, quote)    # is the quote in it, and on which page
 ```
 
 A resolved analysis holds every analysis of the stack with what it declares, each universe's
-selection, and the results, each after every result it reads: its place, what each entry of
-its output's `inputs` reads, and its command as it runs. It holds what the rules give and
-not what they start from, so it has no `derived_from` and no template. It also keeps each
+selection, and the results, each after every result it reads. Each result has its place, what
+each entry of its output's `inputs` reads, and its command as it runs. It holds what the rules
+give and not what they start from, so it has no `derived_from` and no template. It also keeps each
 output's `inputs` and each switch's cases as written, so a branch no result reads can still be
 seen. It holds each fact once, so a reference is an id (`outputs.fit`,
 `stage.decisions.method`, `fit#baseline`).
 
 That is what a runner builds on. It decides itself what to build, in what order and where. A
-status report gives it one status for each of those results, by the result's id: what the result itself breaks (`why`), and
-which entries read a result that isn't unchanged (`stale_inputs`), so that it can tell, once it
-has rebuilt those, whether a result that only read them needs building too. What its run made it
-writes with `write_records`, a record at the result's place.
+status report gives it one status for each of those results, by the result's id: what the
+result itself breaks (`why`), and which entries read a result that isn't unchanged
+(`stale_inputs`). A stale result with nothing in `why` is stale only through those entries: once
+the runner has rebuilt the results they read, it can tell whether this one needs building too.
+When its run has made a result, it writes the result's record at the result's place with
+`write_records`.
 
 The status report holds none of the analysis. `resolve` and `status` each give `head`, the
 commit the repository was on, so a runner that asks for both can tell that nothing was committed
@@ -118,8 +120,8 @@ SHA-256. A git-annex key of another backend, such as the MD5E keys DataLad uses 
 gives none: an input kept that way must be fetched for the results made from it to be compared.
 
 The paper functions are apart from the rest: the paper cache is a folder of this machine,
-`add_paper` uses the network, and matching a quote against a PDF's text is astra-tools' own, as
-the specification has no rule on it.
+`add_paper` uses the network when it is given no PDF, and matching a quote against a PDF's text
+is astra-tools' own, as the specification has no rule on it.
 
 ### The data model
 
@@ -159,7 +161,8 @@ uv run --frozen --group docs zensical build --strict
 ```
 
 `tests/test_docs.py` keeps the pages in step with the code: every command and option, every
-function and parameter, every class and field, and each example run against astra-tools.
+function and parameter, every class and field, and the JSON examples of the three reports and
+the example runner, checked against astra-tools.
 
 ## Development
 
