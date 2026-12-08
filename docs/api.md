@@ -108,7 +108,8 @@ def status(path=None, *, offline=False) -> StatusReport
 
 How the analysis's results stand: for each result that `resolve` gives, its
 [`Status`](data-model.md#status), under the result's id; and the status of each evidence that
-cites an output. The records and bytes are the ones in the working tree.
+cites an output. The records and bytes are the ones in the working tree, and, for a result
+from a commit, the ones at that commit.
 
 A result's status says whether its record still holds: whether anything the result is made
 from has changed since the commit the record names. This is what the specification calls
@@ -170,8 +171,8 @@ It is idempotent: an `astra.yaml` already there is left exactly as it is. A seco
 nothing, and a folder that already holds an analysis is safe to pass.
 
 Nothing else is written or looked at, so a tool scaffolds into a folder under its own
-conventions. [`astra init`](cli.md#astra-init) calls it, and adds a `.gitignore` and a git
-repository.
+conventions. [`astra init`](cli.md#astra-init) calls it, and adds a `.gitignore` and, where no
+repository holds the folder, a git repository.
 
 Raises `OSError` where the file can't be written.
 

@@ -9,7 +9,7 @@ a file for each thing a function returns, and those files hold nothing else.
 |---|---|---|
 | `validation_report.py` | [`ValidationReport`](#validationreport) | `validate` returns it |
 | `resolved_analysis.py` | [`ResolvedAnalysis`](#resolvedanalysis) and the classes it is made of | `resolve` returns it |
-| `status_report.py` | [`StatusReport`](#statusreport), [`Status`](#status), [`EvidenceStatus`](#evidencestatus) | `status` returns it |
+| `status_report.py` | [`StatusReport`](#statusreport), [`Status`](#status), [`EvidenceStatus`](#evidencestatus), [`Bytes`](#bytes) | `status` returns it |
 | `provenance_record.py` | [`ProvenanceRecord`](#provenancerecord), [`Generation`](#generation) and its parts | a runner gives `write_records` a `Generation`; a `Status` holds the record |
 | `diagnostic.py` | [`Diagnostic`](#diagnostic), [`Location`](#location) | the reports hold them |
 | `paper.py` | [`Paper`](#paper), [`QuoteStatus`](#quotestatus) | the paper functions return them |
@@ -19,15 +19,15 @@ Every class is imported from `astra.api`.
 ## Conventions
 
 - **Plain data.** Every class is a frozen dataclass that holds what JSON holds: text, numbers,
-  true and false, lists and maps. In Python a list is a `tuple`, and a map a read-only
-  mapping.
+  true and false, lists and maps. In Python a list is a `tuple`, and a map is typed as a
+  read-only `Mapping`: it is a `dict`, not to be changed.
 - **A reference is an id, never an object.** Where one element names another, it holds the
   other's id as text, and a reader looks it up.
 - **Each fact once.** What a reader gets by following a reference isn't repeated.
 - **One JSON form.** Each class writes as a JSON object that holds every field under its name.
   An optional field is left out where it has no value, and is never `null`. A list or a map is
-  always there, empty or not. `ValidationReport`, `ResolvedAnalysis` and `StatusReport` have a
-  `to_json()` method that gives it.
+  always there, empty or not, unless the field is optional. `ValidationReport`,
+  `ResolvedAnalysis` and `StatusReport` have a `to_json()` method that gives it.
 
 In the tables below, *optional* marks a field that can have no value.
 
@@ -171,7 +171,8 @@ The model holds each universe's effective selection, each result's effective inp
 and its rendered command. It also retains authored output dependencies and switch cases
 so consumers can inspect branches with no results. Universe inheritance and
 recipe templates are not retained. What a file writes for people to read stays as written:
-labels, descriptions, rationales, claims, quotes.
+labels, descriptions, rationales, claims, quotes. A switch keeps only its decision and its
+cases.
 
 It holds **each fact once**. A result carries its place, what it reads and its command. It
 carries neither the options it is made with (its output's `decisions`, looked up in its
@@ -732,7 +733,8 @@ universes:
 ## The status report
 
 A status report says how the results of an analysis stand: one status for each result of the
-resolved analysis, with the records and bytes that are in the working tree. It holds none of
+resolved analysis, with the records and bytes that are in the working tree, or, for a result
+from a commit, at that commit. It holds none of
 the analysis itself. Each status is under its result's id, and `resolve` gives the result.
 
 A result is `unchanged` where it has a record at its place and nothing it is made from has

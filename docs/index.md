@@ -12,7 +12,8 @@ It answers three questions of an analysis, from its files and git alone:
 | How do its results stand? | [`astra status`](cli.md#astra-status) | [`status`](api.md#status) | [`StatusReport`](data-model.md#statusreport) |
 
 Each answer is plain data that writes as JSON, and a command's `--json` prints exactly what the
-function returns.
+function returns (`astra validate` with no FILE prints a list of them, one for each
+repository).
 
 astra-tools runs no recipe. A runner, such as
 [lightcone-cli](https://github.com/LightconeResearch/lightcone-cli), decides what to build, in

@@ -179,7 +179,8 @@ $ astra validate astra.yaml --json
       "related": []
     }
   ],
-  "unchecked": []
+  "unchecked": [],
+  "schema_version": "astra-tools.validation-report.v1"
 }
 ```
 

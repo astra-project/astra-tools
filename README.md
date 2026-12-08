@@ -94,9 +94,11 @@ api.verify_quote(doi, quote)    # is the quote in it, and on which page
 
 A resolved analysis holds every analysis of the stack with what it declares, each universe's
 selection, and the results, each after every result it reads: its place, what each entry of
-its output's `inputs` reads, and its command as it runs. It holds what the rules give
-and not what they start from, so it has no switch, no `derived_from` and no template, and each
-fact once, so a reference is an id (`outputs.fit`, `stage.decisions.method`, `fit#baseline`).
+its output's `inputs` reads, and its command as it runs. It holds what the rules give and
+not what they start from, so it has no `derived_from` and no template. It also keeps each
+output's `inputs` and each switch's cases as written, so a branch no result reads can still be
+seen. It holds each fact once, so a reference is an id (`outputs.fit`,
+`stage.decisions.method`, `fit#baseline`).
 
 That is what a runner builds on. It decides itself what to build, in what order and where. A
 status report gives it one status for each of those results, by the result's id: what the result itself breaks (`why`), and
@@ -129,15 +131,16 @@ a file for each, and those files hold nothing else:
 |---|---|---|
 | `validation_report.py` | `ValidationReport` | `validate` returns it |
 | `resolved_analysis.py` | `ResolvedAnalysis`, and the classes it is made of: `Analysis`, `Input`, `Decision`, `Output`, `Insight`, `Universe`, `Result` and their parts | `resolve` returns it |
-| `status_report.py` | `StatusReport`, `Status`, `EvidenceStatus` | `status` returns it |
+| `status_report.py` | `StatusReport`, `Status`, `EvidenceStatus`, `Bytes` | `status` returns it |
 | `provenance_record.py` | `ProvenanceRecord`, `Generation` and its parts | a runner gives `write_records` a `Generation`; a `Status` holds the record |
 | `diagnostic.py` | `Diagnostic`, `Location` | the reports hold them |
 | `paper.py` | `Paper`, `QuoteStatus` | the paper functions return them |
 
 Every class is a frozen dataclass that holds what JSON holds. Each writes as JSON by one rule:
 every field under its name, an optional one left out where it has no value, never null, and a
-list or a map always there. `astra validate --json`, `astra info --json` and
-`astra status --json` print the three reports exactly so.
+list or a map always there unless it is optional. `astra validate --json`, `astra info --json`
+and `astra status --json` print the three reports exactly so; `astra validate --json` with no
+FILE prints a list of them, one for each repository.
 
 ## Documentation
 
