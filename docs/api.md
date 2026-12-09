@@ -54,7 +54,8 @@ def validate(path=None, *, offline=False) -> ValidationReport
 The validator's report on the analysis: a [`Diagnostic`](data-model.md#diagnostic) for each
 parse, schema and validator rule it breaks, over its whole stack. An analysis that breaks a
 `MUST` isn't an error of the function: the report says so, in `valid` and in its diagnostics.
-A repository whose top holds no `astra.yaml` is one: its report is `MISSING_TOP_ANALYSIS`.
+A repository whose top holds no `astra.yaml` isn't an error either: its report is
+`MISSING_TOP_ANALYSIS`.
 
 ```python
 report = api.validate("my-analysis")
@@ -86,7 +87,7 @@ for result in analysis.results:
 ### Files from another commit
 
 A file of an analysis read at a commit has no place in the working tree, so a result that reads
-one, an input's file or a result from a commit's bytes, has no command. A runner that gives its
+one, an input's file or the bytes of a result from a commit, has no command. A runner that gives its
 recipe such files says where it puts them with `commits`: a folder, from the top of the
 repository, under which each is at `<commits>/<commit id>/<its path in that commit's tree>`, the path a
 [`Place`](data-model.md#place) or an [`Input`](data-model.md#input) of that commit gives. Such a
@@ -108,7 +109,8 @@ def status(path=None, *, offline=False) -> StatusReport
 
 How the analysis's results stand: for each result that `resolve` gives, its
 [`Status`](data-model.md#status), under the result's id; and the status of each evidence that
-cites an output. The records and bytes are the ones in the working tree.
+cites an output. The records and bytes are the ones in the working tree, and, for a result
+from a commit, the ones at that commit.
 
 A result's status says whether its record still holds: whether anything the result is made
 from has changed since the commit the record names. This is what the specification calls
@@ -118,7 +120,7 @@ a status reports.
 The report also says where the [bytes](data-model.md#bytes) of each result and of each input
 are, and which large-file tool keeps them. A result's state doesn't depend on its bytes: a
 clone that hasn't fetched them reads as up to date. astra-tools never fetches, so a runner
-reads what needs it:
+reads from the report what needs fetching:
 
 ```python
 for ref, content in report.inputs.items():
@@ -126,8 +128,8 @@ for ref, content in report.inputs.items():
         print(f"{ref} needs fetching with {content.kept_by}")
 ```
 
-git-annex and Git LFS are read without their content, where what stands in for a file gives
-its hash. A git-annex key of a backend other than SHA-256, such as DataLad's default MD5E,
+A file kept by git-annex or Git LFS is read without its content where its stand-in gives the
+content's hash. A git-annex key of a backend other than SHA-256, such as DataLad's default MD5E,
 gives none: an input kept that way must be fetched for the results made from it to be
 compared ([how](data-model.md#bytes)).
 
@@ -170,8 +172,8 @@ It is idempotent: an `astra.yaml` already there is left exactly as it is. A seco
 nothing, and a folder that already holds an analysis is safe to pass.
 
 Nothing else is written or looked at, so a tool scaffolds into a folder under its own
-conventions. [`astra init`](cli.md#astra-init) calls it, and adds a `.gitignore` and a git
-repository.
+conventions. [`astra init`](cli.md#astra-init) calls it, and adds a `.gitignore` and, where no
+repository holds the folder, a git repository.
 
 Raises `OSError` where the file can't be written.
 
@@ -194,8 +196,8 @@ written to a temporary file and moved into place.
 What a record says is the runner's to find out, and true of its run: this function hashes no
 file and reads no checkout.
 
-A runner that already knows the top of its staging tree can pass that directory with
-`at_top=True`. The writer places the record relative to it without invoking Git.
+A runner that already knows the top of the tree it writes in can pass that folder as `folder`,
+with `at_top=True`. The record is then placed relative to it, without running git.
 
 Raises `ValueError`, and writes nothing, where:
 

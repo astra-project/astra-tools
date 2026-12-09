@@ -9,7 +9,7 @@ a file for each thing a function returns, and those files hold nothing else.
 |---|---|---|
 | `validation_report.py` | [`ValidationReport`](#validationreport) | `validate` returns it |
 | `resolved_analysis.py` | [`ResolvedAnalysis`](#resolvedanalysis) and the classes it is made of | `resolve` returns it |
-| `status_report.py` | [`StatusReport`](#statusreport), [`Status`](#status), [`EvidenceStatus`](#evidencestatus) | `status` returns it |
+| `status_report.py` | [`StatusReport`](#statusreport), [`Status`](#status), [`EvidenceStatus`](#evidencestatus), [`Bytes`](#bytes) | `status` returns it |
 | `provenance_record.py` | [`ProvenanceRecord`](#provenancerecord), [`Generation`](#generation) and its parts | a runner gives `write_records` a `Generation`; a `Status` holds the record |
 | `diagnostic.py` | [`Diagnostic`](#diagnostic), [`Location`](#location) | the reports hold them |
 | `paper.py` | [`Paper`](#paper), [`QuoteStatus`](#quotestatus) | the paper functions return them |
@@ -19,17 +19,21 @@ Every class is imported from `astra.api`.
 ## Conventions
 
 - **Plain data.** Every class is a frozen dataclass that holds what JSON holds: text, numbers,
-  true and false, lists and maps. In Python a list is a `tuple`, and a map a read-only
-  mapping.
+  true and false, lists and maps. In Python a list is a `tuple`, and a map is typed as a
+  read-only `Mapping`: it is a `dict`, not to be changed.
 - **A reference is an id, never an object.** Where one element names another, it holds the
   other's id as text, and a reader looks it up.
 - **Each fact once.** What a reader gets by following a reference isn't repeated.
 - **One JSON form.** Each class writes as a JSON object that holds every field under its name.
   An optional field is left out where it has no value, and is never `null`. A list or a map is
-  always there, empty or not. `ValidationReport`, `ResolvedAnalysis` and `StatusReport` have a
-  `to_json()` method that gives it.
+  always there, empty or not, unless the field is optional. `ValidationReport`,
+  `ResolvedAnalysis` and `StatusReport` have a `to_json()` method that gives it.
 
 In the tables below, *optional* marks a field that can have no value.
+
+The diagrams are UML class diagrams. A filled diamond is on a class that holds another; a
+hollow diamond is on a class that refers to another by its ref or id. The number beside a class
+says how many, and `[0..1]` after a field marks an optional one, `[*]` a list.
 
 ### JSON report contract
 
@@ -61,10 +65,6 @@ Generate the schema from the Python model with
 Small, reproducible [report fixtures](https://github.com/astra-project/astra-tools/tree/main/tests/report-fixtures)
 provide expected JSON for independent implementations; they supplement the specification's
 validation conformance suite.
-
-The diagrams are UML class diagrams. A filled diamond is on a class that holds another; a
-hollow diamond is on a class that refers to another by its ref or id. The number beside a class
-says how many, and `[0..1]` after a field marks an optional one, `[*]` a list.
 
 ## Overview
 
@@ -154,7 +154,7 @@ What validating an analysis found, over its whole stack.
 |---|---|---|
 | `root` | `str` | The analysis's `astra.yaml`, as a location names a file |
 | `valid` | `bool` | Whether no `MUST` is broken. Warnings don't make an analysis invalid |
-| `diagnostics` | list of [`Diagnostic`](#diagnostic) | Each rule broken: the working tree's files first, then each commit's, each file in order of place |
+| `diagnostics` | list of [`Diagnostic`](#diagnostic) | Each rule broken: the working tree's files first, then each commit's; within a file, by line and column |
 | `unchecked` | list of `str` | The validator's codes this astra-tools doesn't check yet |
 | `schema_version` | `str` | Always `astra-tools.validation-report.v1`; the JSON report format |
 
@@ -164,14 +164,14 @@ What validating an analysis found, over its whole stack.
 
 ## The resolved analysis
 
-A resolved analysis is an analysis with every rule of the specification already applied. Two
-rules decide what is in it.
+A resolved analysis is an analysis with every rule of the specification already applied.
 
 The model holds each universe's effective selection, each result's effective inputs,
 and its rendered command. It also retains authored output dependencies and switch cases
 so consumers can inspect branches with no results. Universe inheritance and
 recipe templates are not retained. What a file writes for people to read stays as written:
-labels, descriptions, rationales, claims, quotes.
+labels, descriptions, rationales, claims, quotes. A switch keeps only its decision and its
+cases.
 
 It holds **each fact once**. A result carries its place, what it reads and its command. It
 carries neither the options it is made with (its output's `decisions`, looked up in its
@@ -189,10 +189,10 @@ universe's `selection`) nor the folder its recipe runs in (its output's analysis
   names it: its output's analysis's key, its output's id, and its universe after `#` for a
   result per universe (`fit#baseline`, `stage.fit#baseline`, `stage.fit`, `upstream.fit#v1`).
   It is what an `astra.yaml` writes to name the result from the top.
-- Every **path** is a path from the top of the repository, the analysis's folder, with `/`
-  between folders and `.` for the top itself. A file of an analysis read at a commit is in that
-  commit's tree, from the top of the repository it is read in. A diagnostic's location names
-  its file the same way.
+- Every **path** is a path from the top of the repository, the folder of the analysis at the
+  top, with `/` between folders and `.` for the top itself. A file of an analysis read at a
+  commit is in that commit's tree, from the top of the repository it is read in. A diagnostic's
+  location names its file the same way.
 
 ### The analysis and its results
 
@@ -346,12 +346,13 @@ classDiagram
 | `head` | `str`, optional | The commit the repository is on, as HEAD names it; none where it has no commit yet |
 | `analyses` | list of [`Analysis`](#analysis) | The analysis at the top, then each it declares, directly or not, by key |
 | `results` | list of [`Result`](#result) | The results, each after every result it reads |
-| `notes` | list of [`Diagnostic`](#diagnostic) | What an author may want to tidy, which breaks no rule |
+| `notes` | list of [`Diagnostic`](#diagnostic) | What an author may want to tidy, which breaks no rule a validator checks |
 | `schema_version` | `str` | Always `astra-tools.resolved-analysis.v1`; the JSON report format |
 
 The notes are `UNPLANNED_OUTPUT`, an output of the working tree with no result in any universe,
 and `NOT_BUILT`, an output with no result in a universe, as a switch has no case there, both at
-the level `note`, and the runner rule `CODE_OUTSIDE_ANALYSIS`, a warning.
+the level `note`, and the runner rule `CODE_OUTSIDE_ANALYSIS`, a warning. A switch that nothing
+reads gets a `NOT_BUILT` note too, as an output does.
 
 `head` names the commit, not the files: the analysis is read in the working tree, so where a
 file is edited and not committed, two readings at the same `head` can differ. A
@@ -579,8 +580,8 @@ of the working tree with no result in any universe is named in the notes.
 | `command` | `str`, optional | Its recipe's command as it runs, in the folder of its output's analysis, with each path relative to that folder |
 | `commit` | [`Commit`](#commit), optional | The commit whose tree its places are in, where the analysis it belongs to is read at one; none for a result whose places are in the working tree |
 
-A result has no `command` where it isn't built from the working tree alone: a result of an
-analysis read at a commit, or one that reads a file at a commit, unless
+A result has no `command` where it isn't built from the working tree alone. A result of an
+analysis read at a commit never has one; one that reads a file at a commit has one only where
 [`resolve`](api.md#files-from-another-commit) was given the folder a runner puts such files in.
 
 A result with a `commit` is a result from a commit: it is never built, its record is the one
@@ -732,7 +733,8 @@ universes:
 ## The status report
 
 A status report says how the results of an analysis stand: one status for each result of the
-resolved analysis, with the records and bytes that are in the working tree. It holds none of
+resolved analysis, with the records and bytes that are in the working tree, or, for a result
+from a commit, at that commit. It holds none of
 the analysis itself. Each status is under its result's id, and `resolve` gives the result.
 
 A result is `unchanged` where it has a record at its place and nothing it is made from has
@@ -741,8 +743,8 @@ place has no record that is the result's own.
 
 Separately, the report says where the [bytes](#bytes) of each result and of each input are:
 `present` where reading the file gives its content, and `absent` otherwise. A result's state
-doesn't depend on its bytes, so a clone that hasn't fetched what a large-file tool keeps reads
-as up to date, with those bytes `absent`.
+doesn't depend on its bytes: where a clone hasn't fetched them, the result reads as it would
+with them fetched, and its bytes are `absent`.
 
 ```mermaid
 classDiagram
@@ -786,7 +788,7 @@ classDiagram
 |---|---|---|
 | `head` | `str`, optional | The commit the repository was on when it was read, as [`ResolvedAnalysis`](#resolvedanalysis) gives it |
 | `statuses` | map of `str` to [`Status`](#status) | Each result's status, by the result's id, in the results' order |
-| `evidence` | list of [`EvidenceStatus`](#evidencestatus) | The status of each evidence that cites an output |
+| `evidence` | list of [`EvidenceStatus`](#evidencestatus) | The status of each evidence that cites an output; of an analysis read at a commit, only where it cites a result |
 | `inputs` | map of `str` to [`Bytes`](#bytes) | Where each input's content is, by the input's ref |
 | `schema_version` | `str` | Always `astra-tools.status-report.v1`; the JSON report format |
 
@@ -833,7 +835,7 @@ git-annex's default. With those, an analysis whose inputs and results aren't fet
 and its results read `unchanged`: nothing needs fetching to be compared.
 
 **Not every git-annex link gives a hash.** A key of another backend gives none, and DataLad
-uses MD5E keys by default, so a DataLad dataset's are the common case. Such a link is a
+uses MD5E keys by default, so a DataLad dataset's keys are the common case. Such a link is a
 stand-in all the same, so the analysis validates. But **an input kept that way must be
 fetched** for the results made from it to be compared: once it is, its content is hashed where
 the link leads; until then they read `stale`. A result's bytes kept that way read `absent`
