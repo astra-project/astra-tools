@@ -30,6 +30,7 @@ def test_help_names_every_command() -> None:
     for name in COMMANDS:
         assert f"  {name} " in result.stdout
     assert set(COMMANDS) == {
+        "gha",
         "guide",
         "history",
         "info",

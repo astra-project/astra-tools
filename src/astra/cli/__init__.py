@@ -6,9 +6,10 @@ the folder they are given, and say so in a note where that folder is below the t
 
 Exit codes: 0; 1 when `validate` finds an error or no `astra.yaml` under the current folder,
 `status` a result that isn't `unchanged`, `info`, `view`, `status` and `history` an
-analysis that breaks a `MUST`, `history` nothing in git of what it is asked for, or a `paper`
-command a paper or a quote that isn't there; 2 for a usage error, a broken environment or an
-internal error; 141, quietly, where what reads the output stops reading it, as `head` does.
+analysis that breaks a `MUST`, `history` nothing in git of what it is asked for, a `paper`
+command a paper or a quote that isn't there, or `init --check` or `gha --check` something
+to change; 2 for a usage error, a broken environment or an internal error; 141, quietly, where
+what reads the output stops reading it, as `head` does.
 
 Where there is no analysis, the code is each command's: 1 in a repository whose top holds no
 `astra.yaml`, an analysis that breaks a `MUST` (`MISSING_TOP_ANALYSIS`), and 2 for a folder in
@@ -40,6 +41,7 @@ if TYPE_CHECKING:
 COMMANDS = MappingProxyType(
     {
         "status": "astra.cli.status",
+        "gha": "astra.cli.gha",
         "guide": "astra.cli.guide",
         "history": "astra.cli.history",
         "info": "astra.cli.info",

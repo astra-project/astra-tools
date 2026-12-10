@@ -39,12 +39,13 @@ def init_analysis(directory: Path) -> None:
     )
 
 
-def write_text(file: Path, text: str) -> None:
-    """Write ``text`` to ``file`` atomically; its folder is made if need be."""
+def write_text(file: Path, text: str, *, newline: str | None = None) -> None:
+    """Write ``text`` to ``file`` atomically; its folder is made if need be. ``newline`` is
+    ``open``'s: ``""`` writes the line ends as ``text`` has them, on every system."""
     file.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(prefix=f".{file.name}.", dir=file.parent)
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline=newline) as stream:
             stream.write(text)
         os.chmod(temporary, 0o644)
         os.replace(temporary, file)

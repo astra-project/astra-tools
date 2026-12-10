@@ -1,5 +1,6 @@
 """Git, through its own commands: which repository holds a folder, what its index tracks, its
-commits and their objects, and the remote stores' fetches."""
+commits and their objects, and the remote stores' fetches; and, for `astra gha`, its remotes
+and branches, and whether a file has changes that aren't committed."""
 
 from __future__ import annotations
 
@@ -139,6 +140,47 @@ class Repository:
             "--filter=blob:none", "origin", f"{commit}:refs/astra/{commit}",
         )  # fmt: skip
         return self.has_commit(commit)  # also where another process kept it first
+
+    def remotes(self) -> dict[str, str]:
+        """Each remote, by name, with its URL as it is configured (`remote.<name>.url`), before
+        git rewrites it (`url.<base>.insteadOf`). Nothing is asked of a remote."""
+        result = _git("-C", str(self.top), "config", "-z", "--get-regexp", r"^remote\..*\.url$")
+        if result.returncode not in (0, 1):  # 1: there is none
+            error = os.fsdecode(result.stderr).strip()
+            raise GitError(f"git can't read the remotes of {self.top}: {error}")
+        found: dict[str, str] = {}
+        for record in os.fsdecode(result.stdout).split("\0"):  # "<key>\n<value>"
+            key, _, url = record.partition("\n")
+            if key:
+                found.setdefault(key.removeprefix("remote.").removesuffix(".url"), url)
+        return found
+
+    def default_branch(self, remote: str) -> str | None:
+        """The branch `refs/remotes/<remote>/HEAD` names, the default branch of the remote
+        `remote` as a clone or `git remote set-head` left it; None where it names none. Nothing
+        is asked of the remote."""
+        prefix = f"refs/remotes/{remote}/"
+        result = _git("-C", str(self.top), "symbolic-ref", "--quiet", f"{prefix}HEAD")
+        name = os.fsdecode(result.stdout).strip()
+        return name.removeprefix(prefix) if result.returncode == 0 and name else None
+
+    def branch(self) -> str | None:
+        """The branch checked out; None where HEAD is detached."""
+        result = _git("-C", str(self.top), "symbolic-ref", "--quiet", "HEAD")
+        name = os.fsdecode(result.stdout).strip()
+        return name.removeprefix("refs/heads/") if result.returncode == 0 and name else None
+
+    def changed(self, path: str) -> bool:
+        """Whether the file at `path`, from the top of the working tree, differs from HEAD's:
+        changed, in the index or not, or not tracked."""
+        result = _git(
+            "-C", str(self.top), "status", "--porcelain", "--untracked-files=all", "--",
+            f":(literal){path}",
+        )  # fmt: skip
+        if result.returncode != 0:
+            error = os.fsdecode(result.stderr).strip()
+            raise GitError(f"git can't read the status of {self.top}: {error}")
+        return bool(result.stdout.strip())
 
 
 class Objects:

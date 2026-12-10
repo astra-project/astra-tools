@@ -57,6 +57,7 @@ is built is current, or with `--all` whether each result is built and current.
 | Command | What it does |
 |---|---|
 | [`astra init`](https://github.com/astra-project/astra-tools/blob/main/docs/cli.md#astra-init) | Make a minimal analysis, or complete one (idempotent) |
+| [`astra gha`](https://github.com/astra-project/astra-tools/blob/main/docs/cli.md#astra-gha) | Verify the analysis on GitHub Actions, and show its badges in the README (idempotent) |
 | [`astra validate`](https://github.com/astra-project/astra-tools/blob/main/docs/cli.md#astra-validate) | Validate an analysis and its whole stack, or every analysis under the current folder |
 | [`astra info`](https://github.com/astra-project/astra-tools/blob/main/docs/cli.md#astra-info) | Show an analysis in brief |
 | [`astra view`](https://github.com/astra-project/astra-tools/blob/main/docs/cli.md#astra-view) | Show the analysis as it is in one universe |
