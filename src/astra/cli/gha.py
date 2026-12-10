@@ -4,18 +4,17 @@ in its README, idempotently."""
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import click
 
-from astra.cli import FAILED, fail
+from astra.cli import FAILED, environment, fail, write_json
 
 if TYPE_CHECKING:
     from astra._internal.sources.git import Repository
-    from astra._internal.sources.reader import WorktreeReader
+    from astra._internal.sources.reader import Reader
 
 
 @click.command("gha")
@@ -55,54 +54,44 @@ def command(directory: Path, full: bool, check_only: bool, as_json: bool) -> Non
         astra gha --check --json   # is it set up? (for scripts and agents)
     """
     from astra._internal.documents.github import WORKFLOW
-    from astra._internal.documents.scaffold import write_text
-    from astra._internal.sources.git import Repository
-    from astra._internal.sources.reader import WorktreeReader
-    from astra.errors import GitError
+    from astra._internal.sources.reader import worktree
 
-    writing = False
-    try:
-        if not directory.is_dir():
-            fail(f"{directory} isn't a folder: give a folder of the repository")
-        repo = Repository.discover(directory)
+    with environment():
+        reader, _ = worktree(directory)
+        repo = reader.repo
         if repo is None:
             fail(f"{directory} is in no git repository: an analysis is at the top of one")
         remote, repository = _remote(repo)
         branch = repo.default_branch(remote) or repo.branch() or "main"
-        reader = WorktreeReader(repo.top, repo)
         entry = reader.stat("astra.yaml")
         if entry is None or entry.kind != "file":
             fail(f"{repo.top}, the top of the repository, holds no astra.yaml: run `astra init`")
-        files, report = _converge(reader, repository, branch, full)
-        if files and not check_only:
-            if WORKFLOW in report["updated"] and repo.changed(WORKFLOW):
-                fail(
-                    f"{WORKFLOW} has changes that aren't committed, which writing it would "
-                    "lose: commit them first, or set them aside (`git stash`)"
-                )
-            writing = True
+        files, report = _converge(reader, repo.top, repository, branch, full)
+        if not check_only and WORKFLOW in report["updated"] and repo.changed(WORKFLOW):
+            fail(
+                f"{WORKFLOW} has changes that aren't committed, which writing it would lose: "
+                "commit them first, or set them aside (`git stash`)"
+            )
+    if not check_only:
+        from astra._internal.documents.scaffold import write_text
+
+        try:
             for path, text in files.items():
                 write_text(repo.top / path, text, newline="")  # the README's line ends kept
-    except GitError as error:
-        fail(str(error))
-    except OSError as error:
-        fail(f"can't {'write' if writing else 'read'} {error.filename}: {error.strerror}")
+        except OSError as error:
+            fail(f"can't write {error.filename}: {error.strerror}")
     converged = not files
     if as_json:
-        shown = {"repository": repository, "branch": branch, "converged": converged, **report}
-        click.echo(json.dumps(shown, indent=2))
+        write_json({"repository": repository, "branch": branch, "converged": converged, **report})
     elif converged:
         place = os.path.relpath(repo.top)
         click.echo(f"✓ {place} already has the ASTRA workflow and badges — nothing to do")
-    elif check_only:
-        for verb in ("create", "update"):
-            for path in report[f"{verb}d"]:
-                click.echo(f"  would {verb} {path}")
     else:
         for verb in ("created", "updated"):
             for path in report[verb]:
-                click.echo(f"✓ {verb} {path}")
-        click.echo(f"Commit and push them: the badges show once the workflow runs on {branch}.")
+                click.echo(f"  would {verb[:-1]} {path}" if check_only else f"✓ {verb} {path}")
+        if not check_only:
+            click.echo(f"Commit and push them: the badges show once the workflow runs on {branch}.")
     if check_only and not converged:
         raise click.exceptions.Exit(FAILED)
 
@@ -112,13 +101,11 @@ def _remote(repo: Repository) -> tuple[str, str]:
     `origin` where it is on GitHub, else the one remote that is."""
     from astra._internal.documents.github import repository
 
-    named = {name: repository(url) for name, url in repo.remotes().items()}
-    found = {name: each for name, each in named.items() if each is not None}
+    found = {name: named for name, url in repo.remotes().items() if (named := repository(url))}
     if "origin" in found:
         return "origin", found["origin"]
     if len(found) == 1:
-        ((name, each),) = found.items()
-        return name, each
+        return next(iter(found.items()))
     if found:
         fail(
             f"the remotes {', '.join(sorted(found))} are all on GitHub, and none is origin: "
@@ -131,13 +118,13 @@ def _remote(repo: Repository) -> tuple[str, str]:
 
 
 def _converge(
-    reader: WorktreeReader, repository: str, branch: str, full: bool
+    reader: Reader, top: Path, repository: str, branch: str, full: bool
 ) -> tuple[dict[str, str], dict[str, list[str]]]:
-    """The files to write, each path from the top with its text, and the report of each path:
-    `created`, `updated` or `unchanged`."""
+    """The files to write, each path from `top`, the top of the working tree `reader` reads, with
+    its text, and the report of each path: `created`, `updated` or `unchanged`."""
     from astra._internal.documents import github
 
-    readme = next((name for name in github.READMES if reader.stat(name) is not None), "README.md")
+    readme = github.readme(os.listdir(top))
     shown = github.badges(repository, full=full)
     before = {github.WORKFLOW: _text(reader, github.WORKFLOW), readme: _text(reader, readme)}
     wanted = {
@@ -155,7 +142,7 @@ def _converge(
     return files, report
 
 
-def _text(reader: WorktreeReader, path: str) -> str | None:
+def _text(reader: Reader, path: str) -> str | None:
     """The text of the file at `path`; None where nothing is there. Stops with exit 2 where
     something else is, or the file isn't UTF-8."""
     entry = reader.stat(path)

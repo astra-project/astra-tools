@@ -1,6 +1,6 @@
 """Git, through its own commands: which repository holds a folder, what its index tracks, its
-commits and their objects, and the remote stores' fetches; and, for `astra gha`, its remotes
-and branches, and whether a file has changes that aren't committed."""
+commits and their objects, its remotes and branches, whether a file has changes that aren't
+committed, and the remote stores' fetches."""
 
 from __future__ import annotations
 
@@ -159,22 +159,24 @@ class Repository:
         """The branch `refs/remotes/<remote>/HEAD` names, the default branch of the remote
         `remote` as a clone or `git remote set-head` left it; None where it names none. Nothing
         is asked of the remote."""
-        prefix = f"refs/remotes/{remote}/"
-        result = _git("-C", str(self.top), "symbolic-ref", "--quiet", f"{prefix}HEAD")
-        name = os.fsdecode(result.stdout).strip()
-        return name.removeprefix(prefix) if result.returncode == 0 and name else None
+        return self._symbolic(f"refs/remotes/{remote}/HEAD", f"refs/remotes/{remote}/")
 
     def branch(self) -> str | None:
         """The branch checked out; None where HEAD is detached."""
-        result = _git("-C", str(self.top), "symbolic-ref", "--quiet", "HEAD")
+        return self._symbolic("HEAD", "refs/heads/")
+
+    def _symbolic(self, ref: str, prefix: str) -> str | None:
+        """What the symbolic ref `ref` names, without `prefix`; None where it names nothing."""
+        result = _git("-C", str(self.top), "symbolic-ref", "--quiet", ref)
         name = os.fsdecode(result.stdout).strip()
-        return name.removeprefix("refs/heads/") if result.returncode == 0 and name else None
+        return name.removeprefix(prefix) if result.returncode == 0 and name else None
 
     def changed(self, path: str) -> bool:
         """Whether the file at `path`, from the top of the working tree, differs from HEAD's:
         changed, in the index or not, or not tracked."""
         result = _git(
-            "-C", str(self.top), "status", "--porcelain", "--untracked-files=all", "--",
+            "-C", str(self.top), "--no-optional-locks", "status", "--porcelain",
+            "--untracked-files=all", "--",
             f":(literal){path}",
         )  # fmt: skip
         if result.returncode != 0:

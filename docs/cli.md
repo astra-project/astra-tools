@@ -141,8 +141,8 @@ DIRECTORY, the current folder by default, and commits and pushes nothing:
 - `.github/workflows/astra.yml`, which calls the action's reusable workflow at each push to
   the default branch and in each pull request. The action fails where the analysis breaks a
   `MUST` and, from the default branch, publishes its badges to the branch `astra-badges`;
-- the badges, at the top of `README.md` (or `Readme.md`, `readme.md`), each a link to the
-  workflow's runs: ASTRA validity and FAIR, or, with `--full`, validity, data and
+- the badges, at the top of `README.md`, whatever the case of its name, each a link to
+  the workflow's runs: ASTRA validity and FAIR, or, with `--full`, validity, data and
   repository. Old ASTRA badges are put in their place, wherever the first of them was, and
   the rest of the README is kept as it is. Where there is no README, one is made, with the
   repository's name as its title; where there are no badges yet, they go below its title.

@@ -100,11 +100,11 @@ def environment() -> Iterator[None]:
     """Stop with exit 2 where the analysis can't be read: there is none, git or the cache can't
     be used, or a file can't be read. An output that is closed is no file that can't be read:
     it is the command line's to end on (`_Astra.invoke`)."""
-    from astra import api
+    from astra.errors import CacheError, GitError, NoAnalysisError
 
     try:
         yield
-    except (api.NoAnalysisError, api.CacheError, api.GitError) as error:
+    except (NoAnalysisError, CacheError, GitError) as error:
         fail(str(error))
     except BrokenPipeError:
         raise

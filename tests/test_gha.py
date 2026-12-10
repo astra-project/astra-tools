@@ -13,7 +13,7 @@ from ruamel.yaml import YAML
 
 from astra._internal.documents import github
 from astra.cli import main
-from tests.conftest import git, git_init, repository
+from tests.conftest import git, repository
 
 URL = "https://github.com/owner/name.git"
 VALIDITY, FAIR = github.badges("owner/name", full=False)
@@ -56,10 +56,31 @@ def test_the_badges_are_astra_actions() -> None:
         f"[![ASTRA validity](https://github.com/owner/name/raw/astra-badges/validity.svg)]{runs}"
     )
     assert FAIR == f"[![ASTRA FAIR](https://github.com/owner/name/raw/astra-badges/fair.svg)]{runs}"
-    assert github.badges("owner/name", full=True) == (VALIDITY, DATA, REPO)
+    assert DATA == f"[![ASTRA data](https://github.com/owner/name/raw/astra-badges/data.svg)]{runs}"
+    assert REPO == (
+        f"[![ASTRA repository](https://github.com/owner/name/raw/astra-badges/repo.svg)]{runs}"
+    )
 
 
-@pytest.mark.parametrize("branch", ["main", "master", "release/1.0", "on", "no", "a b", "x:y"])
+@pytest.mark.parametrize(
+    ("names", "found"),
+    [
+        ([], "README.md"),
+        (["astra.yaml", "README.rst"], "README.md"),
+        (["readme.md"], "readme.md"),
+        (["README.MD", "notes.md"], "README.MD"),
+        (["readme.md", "README.md"], "README.md"),
+    ],
+)
+def test_the_readme_is_found_whatever_its_case(names: list[str], found: str) -> None:
+    """As GitHub finds it, so that no second README is made beside it: on a file system that
+    ignores case, it would be written over."""
+    assert github.readme(names) == found
+
+
+@pytest.mark.parametrize(
+    "branch", ["main", "master", "release/1.0", "on", "no", "2024", "1.0", "a b", "x:y", "é"]
+)
 def test_the_workflow_runs_on_the_default_branch(branch: str) -> None:
     """It calls astra-action's reusable workflow at each push to `branch`, read as the string
     it is whatever its name, and in each pull request."""
@@ -141,24 +162,28 @@ def test_three_badges_replace_two_and_two_three() -> None:
 def project(top: Path, files: dict[str, str] | None = None, url: str | None = URL) -> Path:
     """A repository at `top` whose top holds an analysis and `files`, committed, with the
     remote `origin` at `url`."""
-    work = repository(git_init(top), {"astra.yaml": 'spec_version: "0.1.0"\n', **(files or {})})
+    work = repository(top, {"astra.yaml": 'spec_version: "0.1.0"\n', **(files or {})})
     if url is not None:
         git(work, "remote", "add", "origin", url)
     return work
 
 
+def branch(work: Path) -> str:
+    """The branch checked out in the working tree `work`."""
+    return git(work, "branch", "--show-current").strip()
+
+
 def test_gha_writes_the_workflow_and_the_badges_once(tmp_path: Path) -> None:
     work = project(tmp_path / "work", {"README.md": "# Name\n\nText.\n"})
-    branch = git(work, "branch", "--show-current").strip()
     result = astra("gha", str(work))
     assert result.exit_code == 0, result.output
     assert result.stdout.splitlines() == [
         f"✓ created {github.WORKFLOW}",
         "✓ updated README.md",
-        f"Commit and push them: the badges show once the workflow runs on {branch}.",
+        f"Commit and push them: the badges show once the workflow runs on {branch(work)}.",
     ]
     assert (work / "README.md").read_text() == f"# Name\n\n{SHOWN}\nText.\n"
-    assert (work / github.WORKFLOW).read_text() == github.workflow(branch)
+    assert (work / github.WORKFLOW).read_text() == github.workflow(branch(work))
     assert git(work, "log", "--format=%s") == "stack\n"  # nothing is committed
     again = astra("gha", str(work / ".github"))
     assert (again.exit_code, again.stdout) == (
@@ -178,7 +203,7 @@ def test_gha_check_writes_nothing_and_json_reports(tmp_path: Path) -> None:
     assert reported.exit_code == 1
     assert json.loads(reported.stdout) == {
         "repository": "owner/name",
-        "branch": git(work, "branch", "--show-current").strip(),
+        "branch": branch(work),
         "converged": False,
         "created": [github.WORKFLOW],
         "updated": ["README.md"],
@@ -206,7 +231,6 @@ def test_gha_switches_between_two_and_three_badges(tmp_path: Path) -> None:
 def test_gha_runs_on_the_default_branch_of_the_remote(tmp_path: Path) -> None:
     """The one git knows of the remote, as a clone left it, not the branch checked out."""
     remote = tmp_path / "remote.git"
-    git_init(tmp_path)
     git(tmp_path, "init", "--quiet", "--bare", str(remote))
     git(remote, "symbolic-ref", "HEAD", "refs/heads/trunk")
     seed = project(tmp_path / "seed", url=None)
@@ -231,10 +255,10 @@ def test_gha_makes_a_readme_and_keeps_line_ends(tmp_path: Path) -> None:
 
 
 def test_gha_finds_a_readme_by_another_case(tmp_path: Path) -> None:
-    work = project(tmp_path / "work", {"readme.md": "# T\n"})
+    work = project(tmp_path / "work", {"ReadMe.md": "# T\n"})
     assert astra("gha", str(work)).exit_code == 0
-    assert (work / "readme.md").read_text() == f"# T\n\n{SHOWN}"
-    assert {path.name for path in work.iterdir()} == {".git", ".github", "astra.yaml", "readme.md"}
+    assert (work / "ReadMe.md").read_text() == f"# T\n\n{SHOWN}"
+    assert {path.name for path in work.iterdir()} == {".git", ".github", "astra.yaml", "ReadMe.md"}
 
 
 def test_gha_never_writes_over_uncommitted_changes(tmp_path: Path) -> None:
@@ -247,8 +271,7 @@ def test_gha_never_writes_over_uncommitted_changes(tmp_path: Path) -> None:
     assert not (work / "README.md").exists()
     git(work, "commit", "--quiet", "--all", "--message", "mine")
     assert astra("gha", str(work)).exit_code == 0
-    branch = git(work, "branch", "--show-current").strip()
-    assert (work / github.WORKFLOW).read_text() == github.workflow(branch)
+    assert (work / github.WORKFLOW).read_text() == github.workflow(branch(work))
 
 
 @pytest.mark.parametrize(
@@ -281,7 +304,7 @@ def test_gha_picks_the_one_remote_on_github(tmp_path: Path) -> None:
 
 
 def test_gha_needs_an_analysis(tmp_path: Path) -> None:
-    work = repository(git_init(tmp_path / "work"), {"README.md": "# T\n"})
+    work = repository(tmp_path / "work", {"README.md": "# T\n"})
     git(work, "remote", "add", "origin", URL)
     result = astra("gha", str(work))
     assert result.exit_code == 2
@@ -290,6 +313,12 @@ def test_gha_needs_an_analysis(tmp_path: Path) -> None:
 
 
 def test_gha_outside_a_repository(outside: Path) -> None:
+    """The folder of an analysis in no repository is refused, as is a folder of nothing."""
+    empty = astra("gha", str(outside))
+    assert empty.exit_code == 2
+    assert "has no astra.yaml file" in empty.stderr
+    (outside / "astra.yaml").write_text('spec_version: "0.1.0"\n')
     result = astra("gha", str(outside))
     assert result.exit_code == 2
     assert "is in no git repository" in result.stderr
+    assert sorted(path.name for path in outside.iterdir()) == ["astra.yaml"]
