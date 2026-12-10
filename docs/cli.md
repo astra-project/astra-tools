@@ -21,8 +21,8 @@ reads them.
     - 0 when the command answers;
     - 1 when the analysis breaks a `MUST` (as a repository whose top holds no `astra.yaml`
       does), a result `astra status` checks isn't `unchanged`, `astra init --check` would
-      create something, or what was asked for isn't there (nothing in git, a paper, a quote,
-      or a TERM of `astra spec`);
+      create something, `astra gha --check` would write something, or what was asked for
+      isn't there (nothing in git, a paper, a quote, or a TERM of `astra spec`);
     - 2 for a usage error, a folder in no repository that holds no `astra.yaml`, an analysis
       that can't be read, a broken environment (git or the cache unusable, a folder that can't
       be written), or an internal error;
@@ -76,6 +76,7 @@ universes:
 | Command | What it does |
 |---|---|
 | [`astra init`](#astra-init) | Make a minimal analysis, or complete one |
+| [`astra gha`](#astra-gha) | Verify the analysis on GitHub Actions, and show its badges |
 | [`astra validate`](#astra-validate) | Validate an analysis and its whole stack |
 | [`astra info`](#astra-info) | Show an analysis in brief |
 | [`astra view`](#astra-view) | Show the analysis as it is in one universe |
@@ -124,6 +125,56 @@ $ cat my-analysis/astra.yaml
 
 spec_version: "0.1.0"
 label: "my-analysis"
+```
+
+## `astra gha`
+
+```text
+astra gha [DIRECTORY] [--full] [--check] [--json]
+```
+
+Sets up, in the working tree, what [astra-action](https://github.com/astra-project/astra-action)
+asks of a repository on GitHub, so that GitHub Actions verifies its analysis and the README
+shows the action's badges. It writes two files at the top of the repository that holds
+DIRECTORY, the current folder by default, and commits and pushes nothing:
+
+- `.github/workflows/astra.yml`, which calls the action's reusable workflow at each push to
+  the default branch and in each pull request. The action fails where the analysis breaks a
+  `MUST` and, from the default branch, publishes its badges to the branch `astra-badges`;
+- the badges, at the top of `README.md`, whatever the case of its name, each a link to
+  the workflow's runs: ASTRA validity and FAIR, or, with `--full`, validity, data and
+  repository. Old ASTRA badges are put in their place, wherever the first of them was, and
+  the rest of the README is kept as it is. Where there is no README, one is made, with the
+  repository's name as its title; where there are no badges yet, they go below its title.
+
+It converges, so it is safe to run again: a file that is as it would write it is left alone,
+and `--full`, or its absence, switches the badges. The workflow is written over where it
+differs, except where it has changes that aren't committed: then nothing is written, and the
+command exits 2.
+
+The repository on GitHub, which the badges' addresses name, is the one the remote `origin`
+names, or else the one remote on GitHub; with none, the command exits 2. The default branch is
+the one git knows of that remote (`refs/remotes/<remote>/HEAD`, as a clone leaves it), or else
+the branch checked out. The repository must hold an analysis at its top: `astra init` makes
+one. The FAIR and repository badges count the repository open where it is public, has an open
+license and has the topic `astra-analysis`.
+
+| Option | Meaning |
+|---|---|
+| `--full` | Show three badges, validity, data and repository, in place of validity and FAIR |
+| `--check` | Write nothing: report what would be created or updated, and exit 1 where something would |
+| `--json` | Print the report as JSON: `repository` (`OWNER/NAME`), `branch`, `converged`, and the paths `created`, `updated` and `unchanged` |
+
+```console
+$ astra gha
+✓ created .github/workflows/astra.yml
+✓ updated README.md
+Commit and push them: the badges show once the workflow runs on main.
+$ head -4 README.md
+# Example
+
+[![ASTRA validity](https://github.com/OWNER/NAME/raw/astra-badges/validity.svg)](https://github.com/OWNER/NAME/actions/workflows/astra.yml)
+[![ASTRA FAIR](https://github.com/OWNER/NAME/raw/astra-badges/fair.svg)](https://github.com/OWNER/NAME/actions/workflows/astra.yml)
 ```
 
 ## `astra validate`
