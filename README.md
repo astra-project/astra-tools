@@ -1,5 +1,10 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/astra-project/astra-spec/main/docs/assets/brand/astra-compact-dark.svg"><img src="https://raw.githubusercontent.com/astra-project/astra-spec/main/docs/assets/brand/astra-compact.svg" width="28" height="28" alt=""></picture> ASTRA Python SDK and CLI
 
+[![CI](https://github.com/astra-project/astra-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/astra-project/astra-tools/actions/workflows/ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![License](https://img.shields.io/badge/License-BSD_3--Clause-green.svg)](https://opensource.org/licenses/BSD-3-Clause)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+
 **Which results depend on a choice you made?** Use `astra-tools` to check an [ASTRA](https://github.com/astra-project/astra-spec) analysis in the terminal and inspect its results in a Python script or notebook.
 
 [Installation](https://github.com/astra-project/astra-spec/blob/main/docs/installation.md#python) · [Python API](https://github.com/astra-project/astra-tools/blob/main/docs/api.md) · [CLI reference](https://github.com/astra-project/astra-tools/blob/main/docs/cli.md)
@@ -44,5 +49,3 @@ In an analysis with recorded results, `astra status` shows which results need up
 - [Install just the CLI](https://github.com/astra-project/astra-spec/blob/main/docs/installation.md#command-line) or [choose a version for older analyses](https://github.com/astra-project/astra-spec/blob/main/docs/installation.md#supported-astra-versions).
 
 If you find the Python tools useful, [star astra-spec](https://github.com/astra-project/astra-spec) to help other researchers find ASTRA.
-
-[BSD 3-Clause](https://github.com/astra-project/astra-tools/blob/main/LICENSE)
