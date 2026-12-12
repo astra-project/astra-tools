@@ -108,9 +108,10 @@ def status(path=None, *, offline=False) -> StatusReport
 ```
 
 How the analysis's results stand: for each result that `resolve` gives, its
-[`Status`](data-model.md#status), under the result's id; and the status of each evidence that
-cites an output. The records and bytes are the ones in the working tree, and, for a result
-from a commit, the ones at that commit.
+[`Status`](data-model.md#status), under the result's id; and the status of each evidence of the
+working tree that cites an output. The evidence of an analysis declared with a `commit` is that
+analysis's own, and gets none. The records and bytes are the ones in the working tree, and, for
+a result from a commit, the ones at that commit.
 
 A result's status says whether its record still holds: whether anything the result is made
 from has changed since the commit the record names. This is what the specification calls

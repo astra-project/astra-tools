@@ -34,8 +34,8 @@ check.
 
 A result from a commit is read through its record at the declared commit, and the hashes of
 the results it reads are taken from their records; only one that a recipe reads gets a bytes
-status. Evidence gets the status of the results it cites (`STALE_EVIDENCE`): that of the working
-tree, and that of an analysis declared with a `commit` only where it cites a result. Each
+status. Evidence gets the status of the results it cites (`STALE_EVIDENCE`): only the working
+tree's, as the evidence of an analysis declared with a `commit` is that analysis's own. Each
 input's bytes are reported as a result's are, by its ref.
 """
 
@@ -80,9 +80,8 @@ _WORST: tuple[State, ...] = ("missing", "stale", "unchanged")
 
 
 def status(resolved: Resolved, remotes: Remotes | None = None) -> StatusReport:
-    """The status of every result of `resolved`, and of each evidence of the working tree and
-    each of an analysis declared with a `commit` that cites a result, its records and bytes read
-    in the working tree. Commits are got from remotes through `remotes`."""
+    """The status of every result of `resolved`, and of each evidence of the working tree, its
+    records and bytes read in the working tree. Commits are got from remotes through `remotes`."""
     context, analysis = resolved.context, resolved.analysis
     checker = _Checker(context, Contract.load(context.catalogue), remotes or Remotes())
     # Of the results from a commit, only those a recipe reads get a bytes status, and so
@@ -100,15 +99,15 @@ def status(resolved: Resolved, remotes: Remotes | None = None) -> StatusReport:
 
 
 def _evidence(resolved: Resolved, statuses: Mapping[str, Status]) -> Iterator[EvidenceStatus]:
-    """The status of each evidence that cites an output: each of the working tree, and each of
-    an analysis declared with a `commit` that cites a result, as a check covers no other."""
+    """The status of each evidence of the working tree that cites an output, as a check covers no
+    other: the evidence of an analysis declared with a `commit` is that analysis's own."""
     context = resolved.context
     identities = {key: identity for identity, key in resolved.keys.items()}
     for analysis in resolved.analysis.analyses:
         for insight in (*analysis.prior_insights, *analysis.findings):
             for index, evidence in enumerate(insight.evidence):
                 cites = evidence.cites
-                if cites is None or (analysis.commit is not None and not cites):
+                if cites is None or analysis.commit is not None:
                     continue
                 state = _worst(statuses[id_].state for id_ in cites)
                 if state == "unchanged":

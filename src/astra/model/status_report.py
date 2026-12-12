@@ -59,8 +59,8 @@ class Status:
 
 @dataclass(frozen=True)
 class EvidenceStatus:
-    """An item of evidence that cites an output, and the status it gets: the worst of the
-    results it cites, and `missing` where it cites none."""
+    """An item of the working tree's evidence that cites an output, and the status it gets: the
+    worst of the results it cites, and `missing` where it cites none."""
 
     insight: str  # the insight it backs, by ref
     index: int  # which item of the insight's `evidence`, from zero

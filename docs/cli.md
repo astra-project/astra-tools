@@ -296,9 +296,10 @@ bytes:
 
 Each result is shown with its state, its bytes' state and where its record goes, and under it
 each rule it breaks. A result with no record is left out, and counted on the last line. Then each
-evidence that cites an output gets the status of what it cites, record or not: evidence that
-cites a result with no record is `missing`. Exits 0 when every result it checks and every
-evidence is `unchanged`, and 1 otherwise.
+evidence of the working tree that cites an output gets the status of what it cites, record or
+not: evidence that cites a result with no record is `missing`. The evidence of an analysis
+declared with a `commit` is that analysis's own, and isn't shown. Exits 0 when every result it
+checks and every evidence is `unchanged`, and 1 otherwise.
 
 | Option | Meaning |
 |---|---|
