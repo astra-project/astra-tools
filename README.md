@@ -14,7 +14,7 @@
 Use Python 3.11+, Git and curl. With your Python virtual environment active, start in an empty directory. Install the SDK and CLI together and download the [Iris analysis](https://github.com/astra-project/astra-spec/blob/main/examples/iris/astra.yaml).
 
 ```bash
-python -m pip install 'astra-tools==0.3.0rc5'
+python -m pip install astra-tools
 git init
 curl -fsSLo astra.yaml https://raw.githubusercontent.com/astra-project/astra-spec/v0.1.0rc3/examples/iris/astra.yaml
 astra validate
