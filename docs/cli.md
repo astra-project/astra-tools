@@ -1,8 +1,26 @@
 # CLI reference
 
-`astra` validates ASTRA analyses, shows what they mean, and checks what was built against its
-records. It runs no recipe: a runner builds the results and writes their records, and `astra`
-reads them.
+`astra` validates analyses, resolves the choices in each universe and checks
+results against their provenance records. A runner executes the recipes.
+Use `astra --help` or `astra COMMAND --help` for help in the terminal.
+
+## Commands at a glance
+
+| Command | What it does |
+|---|---|
+| [`astra init`](#astra-init) | Make a minimal analysis, or complete one |
+| [`astra validate`](#astra-validate) | Validate an analysis and its whole stack |
+| [`astra info`](#astra-info) | Show an analysis in brief |
+| [`astra view`](#astra-view) | Show the analysis as it is in one universe |
+| [`astra status`](#astra-status) | Show how each result stands: its record and its bytes |
+| [`astra history`](#astra-history) | Show what git holds of a result's records over time |
+| [`astra spec`](#astra-spec) | Describe the fields of ASTRA files |
+| [`astra schema`](#astra-schema) | Show or export the LinkML schemas |
+| [`astra guide`](#astra-guide) | Print the guide for agents |
+| [`astra paper`](#astra-paper) | Keep cited papers, and verify quotes in them |
+
+The examples use the [catalogue fit](data-model.md#example) from the data model.
+The `baseline` universe selects `ols` for the `method` decision.
 
 ## Conventions
 
@@ -32,59 +50,15 @@ reads them.
   is a rule of the specification, listed under
   [Rules](https://astra-spec.org/0.1/specification/#rules), or one of astra-tools' own. The
   level is `error` for a `MUST` broken and `warning` for a `SHOULD`.
-- **JSON.** `validate`, `info` and `status` take `--json`, and print the
-  [data model](data-model.md) as it writes: `validate` a
-  [`ValidationReport`](data-model.md#validationreport), `info` a
-  [`ResolvedAnalysis`](data-model.md#resolvedanalysis), and `status` a
-  [`StatusReport`](data-model.md#statusreport). The paper commands that verify quotes print
-  [`QuoteStatus`](data-model.md#quotestatus). The exit code is the same with and without
-  `--json`.
+- **JSON.** Commands that accept `--json` keep their normal exit codes.
+  The [data model](data-model.md) defines the report fields.
 - **Colour** is left out where `NO_COLOR` is set, or where the output isn't a terminal.
 - **The cache** keeps the commits fetched from remotes, the hashes of files, and papers. It
   sits outside every repository:
   `$XDG_CACHE_HOME/astra` or `~/.cache/astra` on Linux, `~/Library/Caches/astra` on macOS.
   `ASTRA_CACHE_DIR`, an absolute path, moves it.
-- `astra --help`, and `--help` after any command, give each command's options.
-  `astra --version` gives astra-tools' version. `ASTRA_DEBUG=1` prints the traceback of an
-  internal error.
-
-The examples come from one small analysis:
-
-```yaml
-spec_version: "0.1.0"
-label: Example
-inputs:
-  catalog: {path: data/catalog.csv}
-decisions:
-  method:
-    options: {ols: {}, robust: {}}
-outputs:
-  fit:
-    type: metric
-    format: json
-    inputs: [catalog]
-    decisions: [method]
-    recipe:
-      command: python fit.py {inputs.catalog} {decisions.method} {output}
-universes:
-  baseline:
-    decisions: {method: ols}
-```
-
-## Commands at a glance
-
-| Command | What it does |
-|---|---|
-| [`astra init`](#astra-init) | Make a minimal analysis, or complete one |
-| [`astra validate`](#astra-validate) | Validate an analysis and its whole stack |
-| [`astra info`](#astra-info) | Show an analysis in brief |
-| [`astra view`](#astra-view) | Show the analysis as it is in one universe |
-| [`astra status`](#astra-status) | Show how each result stands: its record and its bytes |
-| [`astra history`](#astra-history) | Show what git holds of a result's records over time |
-| [`astra spec`](#astra-spec) | Describe the fields of ASTRA files |
-| [`astra schema`](#astra-schema) | Show or export the LinkML schemas |
-| [`astra guide`](#astra-guide) | Print the guide for agents |
-| [`astra paper`](#astra-paper) | Keep cited papers, and verify quotes in them |
+- `astra --version` shows the installed astra-tools version. Set `ASTRA_DEBUG=1` to
+  print a traceback on internal errors.
 
 ## `astra init`
 

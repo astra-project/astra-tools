@@ -1,7 +1,7 @@
 [project]
 
-site_name = "astra-tools"
-site_description = "The validator, resolver and checker of ASTRA analyses: its command line and its Python API."
+site_name = "ASTRA Python SDK"
+site_description = "Python API, data model and command-line reference for ASTRA 0.1."
 site_author = "ASTRA Contributors"
 copyright = "&copy; 2026 ASTRA Contributors"
 
@@ -9,9 +9,9 @@ repo_url = "https://github.com/astra-project/astra-tools"
 repo_name = "astra-project/astra-tools"
 
 nav = [
-  { "Home" = "index.md" },
+  { "Overview" = "index.md" },
+  { "API reference" = "api.md" },
   { "CLI reference" = "cli.md" },
-  { "Python API" = "api.md" },
   { "Data model" = "data-model.md" },
 ]
 

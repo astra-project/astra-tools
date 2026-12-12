@@ -1,62 +1,27 @@
-# astra-tools
+# Python SDK
 
-astra-tools is the validator, resolver and checker of [ASTRA](https://astra-spec.org/) 0.1
-analyses. It comes as a command line, `astra`, and as a Python module, `astra.api`.
+The `astra-tools` package provides the Python module `astra.api` and the `astra` command.
+Both read ASTRA 0.1 analyses from Git repositories.
 
-It answers three questions of an analysis, from its files and git alone:
+| Function | What the report tells you |
+| --- | --- |
+| [`validate`](api.md#validate) | [`ValidationReport`](data-model.md#validationreport) lists errors and warnings in the analysis. |
+| [`resolve`](api.md#resolve) | [`ResolvedAnalysis`](data-model.md#resolvedanalysis) shows results, dependencies and commands across universes. |
+| [`status`](api.md#status) | [`StatusReport`](data-model.md#statusreport) shows which files are available and whether their provenance records are current. |
 
-| Question | Command | Function | Answer |
-|---|---|---|---|
-| Is it valid? | [`astra validate`](cli.md#astra-validate) | [`validate`](api.md#validate) | [`ValidationReport`](data-model.md#validationreport) |
-| What does it mean? | [`astra info`](cli.md#astra-info), [`astra view`](cli.md#astra-view) | [`resolve`](api.md#resolve) | [`ResolvedAnalysis`](data-model.md#resolvedanalysis) |
-| How do its results stand? | [`astra status`](cli.md#astra-status) | [`status`](api.md#status) | [`StatusReport`](data-model.md#statusreport) |
+## Working with reports
 
-Each answer is plain data that writes as JSON, and a command's `--json` prints exactly what the
-function returns (`astra validate` with no FILE prints a list of them, one for each
-repository).
+The [Python API](api.md) returns typed objects. Use `report.to_json()` to get a dictionary
+with the same fields the CLI and TypeScript SDK use. See the [data model](data-model.md)
+for field definitions, relationships and example JSON.
 
-astra-tools runs no recipe. A runner, such as
-[lightcone-cli](https://github.com/LightconeResearch/lightcone-cli), decides what to build, in
-what order and where, builds it, and writes each result's record with
-[`write_records`](api.md#write_records). The [specification](https://astra-spec.org/0.1/) says
-what an analysis means and what each rule asks.
+The [CLI reference](cli.md) covers commands, options and exit codes.
+For a single report, use `astra validate astra.yaml --json`, `astra info --json` or
+`astra status --json`. Without a file argument, `astra validate --json` returns a list
+of reports, one per repository.
 
-## Install
+## Building results
 
-```bash
-uv tool install astra-tools
-```
-
-[Installation](https://astra-spec.org/0.1/installation/) on the ASTRA site has the rest:
-installing with pip, what astra-tools needs, running a particular version without installing
-it, and the version to use for ASTRA 0.0.x files.
-
-## Where to look
-
-| Page | What it holds |
-|---|---|
-| [CLI reference](cli.md) | Every `astra` command: its arguments, options, output and exit codes |
-| [Python API](api.md) | The functions of `astra.api`, and what they raise |
-| [Data model](data-model.md) | Every class the functions return, field by field, and how each writes as JSON |
-
-## A first look
-
-```console
-$ astra init my-analysis
-✓ created astra.yaml
-✓ created .gitignore
-✓ created .git
-✓ Converged ASTRA analysis scaffold: my-analysis
-$ astra validate my-analysis
-astra.yaml: valid, 0 error(s), 0 warning(s)
-```
-
-The same from Python:
-
-```python
-from astra import api
-
-report = api.validate("my-analysis")
-assert report.valid
-analysis = api.resolve("my-analysis")
-```
+The SDK resolves recipes without executing them. A [runner](api.md#a-runner-in-brief)
+chooses which results to build, runs the commands and calls
+[`write_records`](api.md#write_records) to record the inputs, environment and output of each run.

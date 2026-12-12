@@ -1,49 +1,36 @@
 # Python API
 
-`astra.api` is the whole public surface of astra-tools, and the one module another package
-imports. Everything else is private and may change.
+Import the functions, [data classes](data-model.md) and [exceptions](#errors) from `astra.api`.
 
 ```python
 from astra import api
 ```
 
-It holds eight functions, the classes they return ([Data model](data-model.md)) and the errors
-they raise ([Errors](#errors)).
-
 | Function | What it does | Returns |
-|---|---|---|
-| [`validate`](#validate) | Says whether an analysis is valid | [`ValidationReport`](data-model.md#validationreport) |
-| [`resolve`](#resolve) | Says what an analysis means | [`ResolvedAnalysis`](data-model.md#resolvedanalysis) |
-| [`status`](#status) | Says how each of its results stands: whether its record still holds | [`StatusReport`](data-model.md#statusreport) |
-| [`init_analysis`](#init_analysis) | Makes a folder an analysis, where it isn't one | nothing |
-| [`write_records`](#write_records) | Writes a result's record at its place | nothing |
-| [`paper`](#paper) | Looks a paper up in the paper cache | [`Paper`](data-model.md#paper), or `None` |
-| [`add_paper`](#add_paper) | Puts a paper in the paper cache | [`Paper`](data-model.md#paper) |
-| [`verify_quote`](#verify_quote) | Seeks a quote in a cached paper | [`QuoteStatus`](data-model.md#quotestatus) |
-
-The first three are functions of the analysis's files and of git, and nothing else. None runs a
-recipe. What to build, in what order, where and in which environment is a runner's own
-business, and nothing here says it.
+| --- | --- | --- |
+| [`validate`](#validate) | Collect diagnostics | [`ValidationReport`](data-model.md#validationreport) |
+| [`resolve`](#resolve) | Resolve results and their dependencies | [`ResolvedAnalysis`](data-model.md#resolvedanalysis) |
+| [`status`](#status) | Check records and file availability | [`StatusReport`](data-model.md#statusreport) |
+| [`init_analysis`](#init_analysis) | Create a missing `astra.yaml` | `None` |
+| [`write_records`](#write_records) | Write a provenance record | `None` |
+| [`paper`](#paper) | Look up a cached paper | [`Paper`](data-model.md#paper) or `None` |
+| [`add_paper`](#add_paper) | Add a paper to the cache | [`Paper`](data-model.md#paper) |
+| [`verify_quote`](#verify_quote) | Locate a quote in a cached paper | [`QuoteStatus`](data-model.md#quotestatus) |
 
 ## Reading an analysis
 
-`validate`, `resolve` and `status` read an analysis the same way. `path` is a folder, the
-current folder by default, and the analysis is the one at the top of the git repository that
-holds it: any folder of the repository's working tree, such as a sub-analysis's, gives the same
-analysis. The analysis is read in that working tree, and each analysis it declares is read with
-it, in the working tree or at its commit. Outside a repository, the analysis is the one whose
-`astra.yaml` is in `path`, and the report says that it breaks `NOT_IN_REPOSITORY`.
+`validate`, `resolve` and `status` accept a directory as `path`, defaulting to the current
+directory. From anywhere in a Git working tree, including a sub-analysis, they start
+at the repository's root `astra.yaml`. They follow each declaration in the working tree
+or at its specified commit.
 
-A commit of another repository is fetched into the cache, once. With `offline=True` nothing is
-fetched, and only the commits kept from earlier fetches can be read.
+Remote commits are cached on first use. Set `offline=True` to use only local and cached
+commits. None of these functions executes recipes.
 
-All three raise:
-
-- [`NoAnalysisError`](#errors) where `path` isn't a folder, or is in no repository and holds
-  no `astra.yaml`;
-- [`GitError`](#errors) where git can't be run;
-- [`CacheError`](#errors) where the cache can't be used;
-- `OSError` where a file can't be read.
+All three can raise [`NoAnalysisError`, `GitError` or `CacheError`](#errors), or
+`OSError` if a file cannot be read. An `astra.yaml` outside Git produces a
+`NOT_IN_REPOSITORY` diagnostic. A repository with no root `astra.yaml` produces
+`MISSING_TOP_ANALYSIS`.
 
 ## `validate`
 
@@ -51,11 +38,9 @@ All three raise:
 def validate(path=None, *, offline=False) -> ValidationReport
 ```
 
-The validator's report on the analysis: a [`Diagnostic`](data-model.md#diagnostic) for each
-parse, schema and validator rule it breaks, over its whole stack. An analysis that breaks a
-`MUST` isn't an error of the function: the report says so, in `valid` and in its diagnostics.
-A repository whose top holds no `astra.yaml` isn't an error either: its report is
-`MISSING_TOP_ANALYSIS`.
+Returns a [diagnostic](data-model.md#diagnostic) for each parse, schema or validation
+rule the analysis breaks. A failed `MUST` rule sets `report.valid` to `False`.
+Warnings alone leave it `True`.
 
 ```python
 report = api.validate("my-analysis")
@@ -70,13 +55,12 @@ for diagnostic in report.diagnostics:
 def resolve(path=None, *, offline=False, commits=None) -> ResolvedAnalysis
 ```
 
-The analysis, resolved: every analysis of its stack with what it declares, each universe's
-selection, and its results, each with its place, what it reads and its command as it runs. It
-also gives `head`, the commit the repository is on. Every rule of the specification is already applied, so a reader follows ids and applies
-none itself.
+Returns every declared analysis, each universe's selections and the results in
+dependency order. Each result identifies its inputs, file location and rendered
+command when available. `head` identifies the repository's current commit.
 
-Raises [`InvalidAnalysisError`](#errors) where the analysis breaks a `MUST`: only a valid
-analysis resolves. The error's `report` is the validator's report.
+Both `resolve` and `status` validate the analysis first. If it breaks a `MUST` rule,
+they raise [`InvalidAnalysisError`](#errors) with the validation report in `error.report`.
 
 ```python
 analysis = api.resolve("my-analysis")
@@ -86,20 +70,18 @@ for result in analysis.results:
 
 ### Files from another commit
 
-A file of an analysis read at a commit has no place in the working tree, so a result that reads
-one, an input's file or the bytes of a result from a commit, has no command. A runner that gives its
-recipe such files says where it puts them with `commits`: a folder, from the top of the
-repository, under which each is at `<commits>/<commit id>/<its path in that commit's tree>`, the path a
-[`Place`](data-model.md#place) or an [`Input`](data-model.md#input) of that commit gives. Such a
-result then has a command, in which the placeholder for the file gives that path:
+A working-tree recipe that reads a file from a pinned commit has no rendered
+command by default. To render it, tell the resolver where your runner stages those files.
 
 ```python
 analysis = api.resolve("my-analysis", commits=".runner/commits")
 ```
 
-Putting the files there, the right bytes at the right path, is the runner's. A result from a
-commit still has no command. Raises `ValueError` where `commits` isn't a relative path that
-stays inside the repository, below its top.
+Each historical input now appears in the command at a path relative to the recipe's folder.
+The runner must supply the file at `<commits>/<commit id>/<path in the commit>`
+under the repository root. `commits` must be a relative path strictly below that root
+or `resolve` raises `ValueError`. Results from a pinned commit remain read-only
+and have no command.
 
 ## `status`
 
@@ -107,58 +89,45 @@ stays inside the repository, below its top.
 def status(path=None, *, offline=False) -> StatusReport
 ```
 
-How the analysis's results stand: for each result that `resolve` gives, its
-[`Status`](data-model.md#status), under the result's id; and the status of each evidence of the
-working tree that cites an output. The evidence of an analysis declared with a `commit` is that
-analysis's own, and gets none. The records and bytes are the ones in the working tree, and, for
-a result from a commit, the ones at that commit.
-
-A result's status says whether its record still holds: whether anything the result is made
-from has changed since the commit the record names. This is what the specification calls
-checking, and its [check rules](https://astra-spec.org/0.1/specification/#rules) are the ones
-a status reports.
-
-The report also says where the [bytes](data-model.md#bytes) of each result and of each input
-are, and which large-file tool keeps them. A result's state doesn't depend on its bytes: a
-clone that hasn't fetched them reads as up to date. astra-tools never fetches, so a runner
-reads from the report what needs fetching:
+Look up a [status](data-model.md#status) by result ID. Its `state` tells you
+whether the provenance record still holds. Its [`bytes`](data-model.md#bytes)
+field reports whether the recorded content is available. A result can be
+`unchanged` even when its bytes are `absent`.
 
 ```python
+report = api.status("my-analysis")
+for result_id, status in report.statuses.items():
+    print(result_id, status.state, status.bytes, [item.code for item in status.why])
+
 for ref, content in report.inputs.items():
     if content.state == "absent":
         print(f"{ref} needs fetching with {content.kept_by}")
 ```
 
-A file kept by git-annex or Git LFS is read without its content where its stand-in gives the
-content's hash. A git-annex key of a backend other than SHA-256, such as DataLad's default MD5E,
-gives none: an input kept that way must be fetched for the results made from it to be
-compared ([how](data-model.md#bytes)).
+The checker reads each result in the working tree or at its declared commit.
+It also checks [evidence](data-model.md#evidencestatus) that cites outputs in the
+working tree's insights. An analysis pinned to a commit is responsible for
+checking its own evidence.
 
-The report holds none of the analysis: `resolve` gives that. Raises
-[`InvalidAnalysisError`](#errors) where the analysis breaks a `MUST`.
+The SDK reads Git LFS and git-annex stand-ins without downloading the content they
+represent. A SHA-256 digest in the stand-in is enough to compare input content.
+For other git-annex backends such as MD5E, fetch the input before comparing it.
 
-```python
-report = api.status("my-analysis")
-for id, status in report.statuses.items():
-    print(id, status.state, status.bytes, [broken.code for broken in status.why])
-```
+### Reading both reports
 
-### Asking for both
-
-A runner needs both what the results are and how each stands, so it calls `resolve` and
-`status`. Each reads the working tree, and each gives `head`, the commit the repository was on.
-Where the two differ, something was committed between the calls, and the runner asks again:
+Use `resolve` to look up the results named by `status`. Each call reads the
+working tree separately. Compare the two commits before joining the reports.
 
 ```python
+folder = "."
 analysis = api.resolve(folder)
 report = api.status(folder)
 if report.head != analysis.head:
-    raise RuntimeError("the repository moved between the two readings: ask again")
+    raise RuntimeError("The repository moved between reads. Read both reports again.")
 ```
 
-`head` names the commit, not the files. A runner builds only from a committed tree, so for it
-the same `head` is the same files. Where the working tree has uncommitted changes, two readings
-at the same `head` can still differ.
+Matching commits cannot detect uncommitted changes between reads.
+A runner can avoid this ambiguity by working in a clean checkout.
 
 ## `init_analysis`
 
@@ -166,15 +135,10 @@ at the same `head` can still differ.
 def init_analysis(directory) -> None
 ```
 
-Converges `directory` into an analysis. Where it has no `astra.yaml`, one is written with a
-`spec_version` and a label, and nothing declared. The folder is made if need be.
-
-It is idempotent: an `astra.yaml` already there is left exactly as it is. A second call changes
-nothing, and a folder that already holds an analysis is safe to pass.
-
-Nothing else is written or looked at, so a tool scaffolds into a folder under its own
-conventions. [`astra init`](cli.md#astra-init) calls it, and adds a `.gitignore` and, where no
-repository holds the folder, a git repository.
+Creates `directory` if necessary and writes a minimal `astra.yaml` with a
+`spec_version` and a label. An existing `astra.yaml` is left untouched.
+Use [`astra init`](cli.md#astra-init) to also create a `.gitignore` and initialise
+a Git repository where needed.
 
 Raises `OSError` where the file can't be written.
 
@@ -255,6 +219,7 @@ gives a page of a PDF (`page=6`), the quote is to be on that page. The arguments
 of an [`Evidence`](data-model.md#evidence), so one from a resolved analysis passes straight in:
 
 ```python
+analysis = api.resolve("my-analysis")
 for each in analysis.analyses:
     for insight in each.prior_insights:
         for evidence in insight.evidence:
@@ -286,9 +251,10 @@ Raises [`PaperError`](#errors) where the PDF's text can't be read.
 
 ## A runner, in brief
 
-This is the least a runner does with the API: ask for the analysis and for the status of its
-results, build what isn't `unchanged` in the order the results come in, and record each. It leaves out what the specification's runner rules
-ask for, such as building only from a committed tree.
+This example runs the [example analysis](data-model.md#example) from its repository
+root. It builds results in dependency order, skips unchanged results and records each run.
+Use a trusted analysis with local inputs and scripts that create their output directories.
+A production runner must also enforce a clean checkout and record the actual environment.
 
 ```python
 import hashlib
