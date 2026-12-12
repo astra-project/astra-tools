@@ -16,9 +16,10 @@ from pathlib import Path
 
 import click
 import pytest
+from click.testing import CliRunner
 
 from astra import api, errors
-from astra.cli import COMMANDS
+from astra.cli import COMMANDS, main
 from tests.conftest import repository
 
 DOCS = Path(__file__).parents[1] / "docs"
@@ -143,8 +144,14 @@ Path(output).write_text(json.dumps({"method": method}))
 def example(tmp_path: Path) -> Path:
     """The analysis the pages take their examples from, in a repository, with nothing built."""
     (spec,) = blocks(section(page("data-model.md"), "## The resolved analysis"), "yaml")
-    assert spec in page("cli.md"), "the CLI reference uses the same analysis"
     return repository(tmp_path, {"astra.yaml": spec, "data/catalog.csv": "x,y\n", "fit.py": FIT})
+
+
+def test_cli_view_uses_the_example_analysis(example: Path) -> None:
+    (shown,) = blocks(section(page("cli.md"), "## `astra view`"), "console")
+    result = CliRunner().invoke(main, ["view", "baseline", str(example)], env={"NO_COLOR": "1"})
+    assert result.exit_code == 0
+    assert shown == "$ astra view baseline\n" + result.stdout
 
 
 def test_the_json_examples_are_what_the_functions_give(example: Path) -> None:
