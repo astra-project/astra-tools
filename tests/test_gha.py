@@ -82,14 +82,32 @@ def test_the_readme_is_found_whatever_its_case(names: list[str], found: str) -> 
     "branch", ["main", "master", "release/1.0", "on", "no", "2024", "1.0", "a b", "x:y", "é"]
 )
 def test_the_workflow_runs_on_the_default_branch(branch: str) -> None:
-    """It calls astra-action's reusable workflow at each push to `branch`, read as the string
-    it is whatever its name, and in each pull request."""
+    """It runs astra-action, as the Marketplace lists it, after a checkout of the whole history,
+    at each push to `branch`, read as the string it is whatever its name, and in each pull
+    request; it publishes the badges from the default branch alone."""
     read = YAML(typ="safe").load(github.workflow(branch))
     assert read["on"] == {"push": {"branches": [branch]}, "pull_request": None}
     assert read["jobs"] == {
         "astra": {
+            "runs-on": "ubuntu-latest",
             "permissions": {"contents": "write"},
-            "uses": "astra-project/astra-action/.github/workflows/astra.yml@v1",
+            "steps": [
+                {
+                    "uses": "actions/checkout@v7",
+                    "with": {
+                        "fetch-depth": 0,
+                        "submodules": "recursive",
+                        "persist-credentials": False,
+                    },
+                },
+                {
+                    "uses": "astra-project/astra-action@v1",
+                    "with": {
+                        "badges": "${{ github.ref == format('refs/heads/{0}', "
+                        "github.event.repository.default_branch) }}"
+                    },
+                },
+            ],
         }
     }
 

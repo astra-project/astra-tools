@@ -138,8 +138,9 @@ asks of a repository on GitHub, so that GitHub Actions verifies its analysis and
 shows the action's badges. It writes two files at the top of the repository that holds
 DIRECTORY, the current folder by default, and commits and pushes nothing:
 
-- `.github/workflows/astra.yml`, which calls the action's reusable workflow at each push to
-  the default branch and in each pull request. The action fails where the analysis breaks a
+- `.github/workflows/astra.yml`, which runs the action, `astra-project/astra-action@v1` as the
+  GitHub Marketplace lists it, after a checkout of the whole history, at each push to the
+  default branch and in each pull request. The action fails where the analysis breaks a
   `MUST` and, from the default branch, publishes its badges to the branch `astra-badges`;
 - the badges, at the top of `README.md`, whatever the case of its name, each a link to
   the workflow's runs: ASTRA validity and FAIR, or, with `--full`, validity, data and

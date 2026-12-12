@@ -1,9 +1,10 @@
 """What `astra gha` writes: the workflow that runs the ASTRA action on a repository's
 analysis, and the badges the action publishes, in the repository's README.
 
-The action is astra-project/astra-action's reusable workflow. From a run on the default branch,
-it publishes a badge for each question it answers to the branch `astra-badges` of the
-repository. A README shows a badge by its address there, as a link to the workflow's runs.
+The action is astra-project/astra-action, as the GitHub Marketplace lists it: a step of the
+workflow, after a checkout of the whole history. From a run on the default branch, it
+publishes a badge for each question it answers to the branch `astra-badges` of the repository.
+A README shows a badge by its address there, as a link to the workflow's runs.
 """
 
 from __future__ import annotations
@@ -18,8 +19,15 @@ WORKFLOW = ".github/workflows/astra.yml"
 README = "README.md"
 """The README made where a repository has none."""
 
-_ACTION = "astra-project/astra-action/.github/workflows/astra.yml@v1"
-"""The reusable workflow the workflow calls."""
+_ACTION = "astra-project/astra-action@v1"
+"""The action the workflow runs."""
+
+_CHECKOUT = "actions/checkout@v7"
+"""The checkout before it: the whole history, as a rule can name any commit of it, and the
+submodules, as an analysis can be one."""
+
+_DEFAULT_BRANCH = "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+"""Whether the run is on the default branch, the one run that publishes the badges."""
 
 _ALT = {
     "validity": "ASTRA validity",
@@ -69,8 +77,9 @@ def readme(names: Iterable[str]) -> str:
 
 def workflow(branch: str) -> str:
     """The workflow, which runs the action at each push to `branch`, the default branch, and in
-    each pull request. The action publishes the badges from the default branch alone, and
-    `contents: write` lets it. The branch is quoted, so YAML reads it as the string it is."""
+    each pull request. The action publishes the badges from a run on the repository's default
+    branch alone, as GitHub names it at the run, and `contents: write` lets it. The branch is
+    quoted, so YAML reads it as the string it is."""
     return f"""\
 # Verifies the ASTRA analysis of this repository at each push to {branch} and in each pull
 # request, and publishes its badges from {branch}: https://github.com/astra-project/astra-action
@@ -84,9 +93,18 @@ on:
 
 jobs:
   astra:
+    runs-on: ubuntu-latest
     permissions:
       contents: write
-    uses: {_ACTION}
+    steps:
+      - uses: {_CHECKOUT}
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - uses: {_ACTION}
+        with:
+          badges: ${{{{ {_DEFAULT_BRANCH} }}}}
 """
 
 
