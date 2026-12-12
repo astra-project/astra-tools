@@ -5,6 +5,7 @@ Downloads papers by DOI, with special handling for arXiv papers.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -149,16 +150,29 @@ def is_valid_pdf(content: bytes) -> bool:
     return content[:4] == b"%PDF"
 
 
-def _is_arxiv_doi(doi: str) -> bool:
-    """Check if DOI is an arXiv DOI."""
-    return doi.startswith("10.48550/arXiv.")
+_ARXIV_DOI = "10.48550/arxiv."
 
 
 def _extract_arxiv_id(doi: str) -> str | None:
-    """Extract arXiv ID from arXiv DOI."""
-    if _is_arxiv_doi(doi):
-        return doi.replace("10.48550/arXiv.", "")
-    return None
+    """The arXiv ID of an arXiv DOI, None for any other. A DOI's case doesn't matter."""
+    return doi[len(_ARXIV_DOI) :] if doi.lower().startswith(_ARXIV_DOI) else None
+
+
+def _get(url: str, attempts: int = 3) -> Any:
+    """GET `url`, again after a pause where the connection fails or arXiv answers 406, 429 or
+    5xx, as it now and then does; the last answer's error is raised."""
+    for attempt in range(1, attempts + 1):
+        try:
+            response = httpx.get(url, follow_redirects=True, timeout=60.0)
+        except httpx.TransportError:
+            if attempt == attempts:
+                raise
+        else:
+            code = response.status_code
+            if attempt == attempts or not (code in (406, 429) or code >= 500):
+                response.raise_for_status()
+                return response
+        time.sleep(attempt)
 
 
 def _download_arxiv_pdf(arxiv_id: str, doi: str, version: int | None = None) -> PaperDownloadResult:
@@ -181,8 +195,7 @@ def _download_arxiv_pdf(arxiv_id: str, doi: str, version: int | None = None) -> 
         url = f"https://arxiv.org/pdf/{arxiv_id}.pdf"
 
     try:
-        response = httpx.get(url, follow_redirects=True, timeout=60.0)
-        response.raise_for_status()
+        response = _get(url)
 
         # Check if we got a PDF (arXiv returns application/pdf or application/octet-stream)
         content_type = response.headers.get("content-type", "")
