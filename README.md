@@ -11,21 +11,22 @@
 
 ## Quick start
 
-Use Python 3.11+, Git and curl. With your Python virtual environment active, start in an empty directory. Install the SDK and CLI together and download the [Iris analysis](https://github.com/astra-project/astra-spec/blob/main/examples/iris/astra.yaml).
+Use Git, curl and [uv](https://github.com/astra-project/astra-spec/blob/main/docs/installation.md#install-uv). In an empty directory, make a uv project, add the SDK and CLI together and download the [Iris analysis](https://github.com/astra-project/astra-spec/blob/main/examples/iris/astra.yaml).
 
 ```bash
-python -m pip install astra-tools
 git init
+uv init --bare
+uv add astra-tools
 curl -fsSLo astra.yaml https://raw.githubusercontent.com/astra-project/astra-spec/main/examples/iris/astra.yaml
-astra validate
-astra view svm_focused
+uv run astra validate
+uv run astra view svm_focused
 ```
 
 Validation should report zero errors and warnings. Look for `--model svm` in the training command. The CLI previews the plan without running it.
 
 ## Locate the accuracy files
 
-The Iris analysis compares a random forest with a support vector machine. Each set of choices is called a **universe**. Run this Python snippet in the same directory to see where each universe would store its accuracy score.
+The Iris analysis compares a random forest with a support vector machine. Each set of choices is called a **universe**. Run this Python snippet in the same directory, with `uv run python`, to see where each universe would store its accuracy score.
 
 ```python
 from astra import api

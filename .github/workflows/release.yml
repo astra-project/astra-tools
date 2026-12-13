@@ -39,7 +39,7 @@ jobs:
           name: distribution-files
           path: dist/
 
-  # Tests the built wheel as users install it: pip takes astra-spec from PyPI, the newest release
+  # Tests the built wheel as users install it: uv takes astra-spec from PyPI, the newest release
   # the wheel's requirement accepts.
   test:
     name: Test built package
@@ -58,8 +58,8 @@ jobs:
           path: astra-tools
           persist-credentials: false
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - name: Install uv and Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@v8.0.0
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -69,19 +69,18 @@ jobs:
           name: distribution-files
           path: dist/
 
-      - name: Install the wheel, and pytest
+      # --no-project: the environment holds the wheel and pytest only, not the checkout's
+      # project, so the tests import the package as built.
+      - name: Run tests on the wheel
+        working-directory: astra-tools
         run: |
-          wheels=(dist/*.whl)
+          wheels=(../dist/*.whl)
           if [[ ${#wheels[@]} -ne 1 ]]; then
             echo "::error::dist/ holds ${#wheels[@]} wheels, not one"
             exit 1
           fi
-          python -m pip install --upgrade pip
-          python -m pip install "${wheels[0]}" "pytest >= 8.3"
-
-      - name: Run tests
-        working-directory: astra-tools
-        run: pytest -q -p no:cacheprovider
+          uv run --no-project --isolated --with "${wheels[0]}" --with "pytest >= 8.3" \
+            pytest -q -p no:cacheprovider
 
   pypi-publish:
     name: Publish to PyPI

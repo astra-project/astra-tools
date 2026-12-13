@@ -3,10 +3,10 @@
 Uses arXiv:1603.01599 "High Resolution Weak Lensing Mass-Mapping Combining
 Shear and Flexion" by Lanusse et al.
 
-These tests require network access and optional dependencies:
-    pip install httpx pypdf
+These tests require network access. httpx and pypdf are dependencies of astra-tools, which
+`uv sync` installs.
 
-Run with: pytest tests/test_evidence_verification.py -v
+Run with: uv run pytest tests/test_evidence_verification.py -v
 """
 
 import shutil
@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 
 # Check for optional dependencies
-httpx = pytest.importorskip("httpx", reason="httpx required: pip install httpx")
-pypdf = pytest.importorskip("pypdf", reason="pypdf required: pip install pypdf")
+httpx = pytest.importorskip("httpx", reason="httpx required: uv sync")
+pypdf = pytest.importorskip("pypdf", reason="pypdf required: uv sync")
 
 # Mark all tests as requiring network and verify deps
 pytestmark = [
