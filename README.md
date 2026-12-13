@@ -16,7 +16,7 @@ Use Python 3.11+, Git and curl. With your Python virtual environment active, sta
 ```bash
 python -m pip install astra-tools
 git init
-curl -fsSLo astra.yaml https://raw.githubusercontent.com/astra-project/astra-spec/v0.1.0/examples/iris/astra.yaml
+curl -fsSLo astra.yaml https://raw.githubusercontent.com/astra-project/astra-spec/main/examples/iris/astra.yaml
 astra validate
 astra view svm_focused
 ```
