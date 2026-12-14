@@ -220,7 +220,8 @@ def _require_pypdf() -> None:
         from pypdf import PdfReader as _PdfReader
     except ImportError:
         raise ImportError(
-            "pypdf is required for PDF extraction. Install with: pip install pypdf"
+            "pypdf is required for PDF extraction. It comes with astra-tools: reinstall it, "
+            "with `uv tool install --reinstall astra-tools` for the CLI"
         ) from None
     PdfReader = _PdfReader
 

@@ -7,8 +7,8 @@
   },
   "specification": {
     "repository": "https://github.com/astra-project/astra-spec",
-    "release": "0.1.0rc3",
-    "tag": "v0.1.0rc3",
+    "release": "0.1.0",
+    "tag": "v0.1.0",
     "commit": "0000000000000000000000000000000000000000",
     "document_version": "0.1.0"
   },

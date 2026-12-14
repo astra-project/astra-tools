@@ -24,7 +24,8 @@ def _require_httpx() -> None:
         import httpx as _httpx  # type: ignore[import-not-found,unused-ignore]
     except ImportError:
         raise ImportError(
-            "httpx is required for paper downloading. Install with: pip install astra[verify]"
+            "httpx is required for paper downloading. It comes with astra-tools: reinstall it, "
+            "with `uv tool install --reinstall astra-tools` for the CLI"
         ) from None
     httpx = _httpx
 
